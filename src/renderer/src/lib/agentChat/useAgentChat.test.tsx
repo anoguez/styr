@@ -48,6 +48,7 @@ const fakePort = (): FakePort => ({
   onConversation: vi.fn<AgentChatPort['onConversation']>(() => () => undefined),
   sendPrompt: vi.fn<AgentChatPort['sendPrompt']>(() => Promise.resolve(true)),
   approval: vi.fn<AgentChatPort['approval']>(() => Promise.resolve()),
+  answerQuestion: vi.fn<AgentChatPort['answerQuestion']>(() => Promise.resolve()),
   write: vi.fn<AgentChatPort['write']>()
 })
 
@@ -135,6 +136,25 @@ describe('useAgentChat', () => {
     }
   })
 
+  it('carries the agent’s question to the card and answers it through the port', async () => {
+    const question = {
+      id: 'q1',
+      questions: [
+        {
+          question: 'Which?',
+          header: 'Pick',
+          multiSelect: false,
+          options: [{ label: 'A', description: '' }]
+        }
+      ]
+    }
+    const { approval: _, ...rest } = conversation
+    const { chat, port } = probe({ conversation: { ...rest, question } })
+    expect(chat.approval?.question).toBe(question)
+    await chat.onAnswerQuestion('q1', [{ labels: ['A'] }])
+    expect(port.answerQuestion).toHaveBeenCalledWith('t1', 'q1', [{ labels: ['A'] }])
+  })
+
   it('pastes an image with the CLI’s own key', () => {
     const { chat, write } = probe({})
     chat.onPasteImage?.()
@@ -156,6 +176,7 @@ describe('useAgentChat', () => {
         onSubmit: chat.onSubmit,
         onInterrupt: chat.onInterrupt,
         onAnswer: chat.onAnswer,
+        onAnswerQuestion: chat.onAnswerQuestion,
         onPasteImage: chat.onPasteImage,
         onShowTui: () => undefined
       })

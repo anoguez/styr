@@ -84,7 +84,7 @@ describe('approvalRequest', () => {
     expect(bash?.options.length).toBeGreaterThan(0)
   })
 
-  it('sends questions the agent asks to the terminal, never answering them by keys', () => {
+  it('carries the questions the agent asks to the question card, never answering them by keys', () => {
     const item = (question: string) => ({ question, header: 'H', multiSelect: false, options: [] })
     const one = {
       at: 'a',
@@ -96,7 +96,7 @@ describe('approvalRequest', () => {
       prompt: 'Which library?',
       options: [],
       keys: false,
-      inTui: true
+      question: one.question
     })
     const two = {
       ...one,

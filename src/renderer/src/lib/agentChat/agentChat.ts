@@ -1,9 +1,9 @@
-import type { AgentConversation, ApprovalOption } from '@core/agentConversation.js'
+import type { AgentConversation, ApprovalOption, QuestionAnswer } from '@core/agentConversation.js'
 import { promptRoute } from '../nativeTerminal/commandInput.js'
 
 /**
  * The pure half of an agent tab's chat, shared by both terminal engines: how the conversation is
- * watched, where a prompt goes, how an approval is answered and when a slash command's TUI hands
+ * watched, where a prompt goes, how an approval or a question is answered and when a slash command's TUI hands
  * back. `useAgentChat` binds it to React and `window.api`; tests bind it to fakes.
  */
 
@@ -15,6 +15,12 @@ export interface AgentChatPort {
   ) => () => void
   sendPrompt: (terminalId: string, text: string) => Promise<boolean>
   approval: (terminalId: string, approvalId: string, optionId: string) => Promise<void>
+  /** Answers the conversation's `question`: per question, in order, the labels and "Other". */
+  answerQuestion: (
+    terminalId: string,
+    questionId: string,
+    answers: QuestionAnswer[]
+  ) => Promise<void>
   /** Types into the session's PTY. */
   write: (terminalId: string, data: string) => void
 }
@@ -27,6 +33,7 @@ export function windowChatPort(): AgentChatPort {
     onConversation: usage.onConversation,
     sendPrompt: usage.sendPrompt,
     approval: usage.approval,
+    answerQuestion: usage.answerQuestion,
     write: terminal.write
   }
 }

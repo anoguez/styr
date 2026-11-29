@@ -276,17 +276,19 @@ phone app's chat (`styr-app`, `lib/ui/session/chat/widgets/`), mapped to the des
 the person's prompts in bubbles on the right with a copy button on hover, the agent's replies as
 markdown (`ChatMarkdown`) beside Styr's avatar (`StyrMark`, on the first row of each turn), tool calls as folded bordered rows (a failed one outlined in
 `danger`), "• Working…" while a turn runs, the approval pinned under the conversation as the app's
-card (Deny beside the wider Allow, the CLI's other answers under them), "Jump to latest" once
+card (Deny beside the wider Allow, the CLI's other answers under them) or the question card,
+"Jump to latest" once
 scrolled up, and the app's composer: a note on what happens to a message now, a rounded field and a
 round Send button. The conversation keeps to an 800px column, centred, on a wide tab. The composer
 keeps the `❯` input's keys (`useCommandInput` in `CommandInput.tsx`: history, the slash-command
 menu, Escape to interrupt, image paste), which the native engine's shell input shares.
 
 - `lib/agentChat/useAgentChat.ts` — the conversation (`agent:conversation` and its pushes), prompt
-  sending (`agent:prompt`, else typed), approvals (`agent:approval`, else keys), pasted images and
-  a slash command's "show the TUI until the conversation moves on". Its pure half is
-  `agentChat.ts` (`watchConversation`, `sendChatPrompt`, `answerApproval`, `commandSettled`, over
-  an `AgentChatPort`); `agentApproval.ts` builds the approval card.
+  sending (`agent:prompt`, else typed), approvals (`agent:approval`, else keys), questions
+  (`onAnswerQuestion`, over `agent:answerQuestion`), pasted images and a slash command's "show the
+  TUI until the conversation moves on". Its pure half is `agentChat.ts` (`watchConversation`,
+  `sendChatPrompt`, `answerApproval`, `commandSettled`, over an `AgentChatPort`);
+  `agentApproval.ts` builds the approval card, carrying the conversation's `question` to it.
 - **xterm.js**: `TerminalEngineView` keeps `TerminalView` in the same wrapper whatever happens, so
   it never remounts; `XtermAgentChat` (`components/AgentChatView.tsx`) lies over it while Chat is
   on, and the terminal is only made `invisible`, so its scrollback, scroll position and PTY stay.
@@ -294,10 +296,20 @@ menu, Escape to interrupt, image paste), which the native engine's shell input s
 - **Styr Terminal**: `NativeTerminalView` takes the switch as `chat`; agent mode is
   `ready && chat && !tuiRequested`. "<agent> view" and "Answer in <agent>" turn the switch off.
 - What the chat cannot draw says so with **Switch to Terminal** (`chatGap`: no adapter, the agent
-  not running, no conversation yet). A question the agent asks (the file's `question`, see
-  Questions above; or, from an older mod, an approval whose tool `ConversationAdapter.asksInTui`
-  names) offers only "Answer in Terminal": Allow/Deny or the status's keys would answer nothing, or
-  pick an option. Drawing the question card in the chat is a follow-up to TASK-0030.
+  not running, no conversation yet).
+- **Question card** (`AgentQuestionCard.tsx`, the phone's `chat_question_card.dart`): the file's
+  `question` (see Questions above) is answered in the chat. One question at a time with a stepper
+  ("1 of 2"), each option a radio or a checkbox with its description, then "Other" with a field;
+  Back, Next, and Submit on the last. The draft is pure (`lib/agentChat/questionDraft.ts`:
+  `pickNth`, `draftAnswers` → the `{ labels?, other? }` payload). Keys while focus is in the card,
+  which takes it when it appears: 1–9 pick, ↑/↓ move (and pick, on a single-select), Enter goes on
+  or submits, Escape goes back. Sending disables the card (a `fieldset`); a refusal shows inline
+  and Submit becomes Try again. "Answer in Terminal" stays as the way out. Once taken,
+  `AgentBlockList` swaps it for the answered card ("You chose …"), which stays after the question
+  leaves the feed until another request comes or the person sends a message. A long list scrolls
+  inside the card so its buttons stay in sight. From an older mod, an approval whose tool
+  `ConversationAdapter.asksInTui` names still offers only "Answer in Terminal": Allow/Deny would
+  answer nothing.
 - The switch is remembered per tab (`lib/agentChat/agentView.ts`, by session id, in memory and
   `localStorage`); a tab never switched opens as Settings → Folders & terminal → "Open agent tabs
   in" says (`agentTabView`, global, default Terminal). `terminalChat` (⌘⇧M / Ctrl+Shift+M; Ctrl+Shift+T is New tab inside a terminal where `mod` is Ctrl)

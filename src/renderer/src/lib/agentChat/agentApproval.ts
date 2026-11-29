@@ -15,9 +15,9 @@ export function approvalRequest(
   adapter: ConversationAdapter | undefined,
   waiting: string | null
 ): ApprovalRequest | null {
-  // Questions the agent asks (AskUserQuestion): its picker is answered in the terminal for now;
-  // the status's keys must not stand in for it, since Enter there picks an option.
-  // TODO(TASK-0030): draw the question card and answer it over `agent:answerQuestion`.
+  // Questions the agent asks (AskUserQuestion), answered in the chat's question card over
+  // `agent:answerQuestion`; the status's keys must not stand in for it, since Enter there picks an
+  // option.
   const question = conversation?.question
   if (question) {
     const first = question.questions[0]?.question ?? 'The agent has a question for you.'
@@ -26,7 +26,7 @@ export function approvalRequest(
       prompt: more > 0 ? `${first} (and ${more} more)` : first,
       options: [],
       keys: false,
-      inTui: true
+      question
     }
   }
   const approval = conversation?.approval

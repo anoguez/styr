@@ -118,6 +118,7 @@ export const claudeConversation: ConversationAdapter = {
   describeTool,
   // Claude Code reads an image off the clipboard on Ctrl+V (Cmd+V pastes only text).
   pasteImageKey: '\x16',
-  // TODO(TASK-0030): draw AskUserQuestion's own question card once the feed carries `question`.
+  // An older mod sends AskUserQuestion as a permission request, which carries no `question` for the
+  // chat's question card: only the terminal answers it.
   asksInTui: (tool) => tool === 'AskUserQuestion'
 }
