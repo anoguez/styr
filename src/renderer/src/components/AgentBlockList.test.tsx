@@ -45,6 +45,7 @@ function draw(props: Partial<Props> = {}): { elements: Element[]; props: Props }
     onSubmit: vi.fn(),
     onInterrupt: vi.fn(),
     onAnswer: vi.fn(),
+    onAnswerQuestion: vi.fn(() => Promise.resolve()),
     onShowTui: vi.fn(),
     ...props
   }

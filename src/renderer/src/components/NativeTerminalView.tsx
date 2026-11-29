@@ -234,6 +234,7 @@ export function NativeTerminalView({
           onSubmit={agent.onSubmit}
           onInterrupt={agent.onInterrupt}
           onAnswer={agent.onAnswer}
+          onAnswerQuestion={agent.onAnswerQuestion}
           onPasteImage={agent.onPasteImage}
           onShowTui={() => (onChatChange ? onChatChange(false) : agent.showTui())}
         />

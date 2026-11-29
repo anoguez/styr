@@ -1,4 +1,12 @@
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject
+} from 'react'
 import type {
   AgentMessageBlock,
   AgentToolCallBlock,
@@ -6,12 +14,19 @@ import type {
   StyrBlock
 } from '@core/types/blocks.js'
 import { CommandMenu, useCommandInput } from './CommandInput.js'
-import type { AgentCommand, ApprovalOption } from '@core/agentConversation.js'
+import type {
+  AgentCommand,
+  AgentQuestion,
+  ApprovalOption,
+  QuestionAnswer
+} from '@core/agentConversation.js'
 import { quiet } from './quiet.js'
 import { editRows } from '@core/diffView.js'
 import { ChatMarkdown, chatProse } from './ChatMarkdown.js'
 import { ChevronIcon, CopyIcon } from './icons.js'
 import { StyrAvatar } from './StyrMark.js'
+import { AgentQuestionCard, AnsweredQuestionCard } from './AgentQuestionCard.js'
+import { cardLink, keyHint, primaryButton, StatusLabel, waitingCard } from './chatCards.js'
 
 /** Rows of a diff shown before "Show all". */
 const DIFF_PREVIEW = 16
@@ -41,6 +56,14 @@ export interface ApprovalRequest {
   keys: boolean
   /** Answered only in the CLI's own interface (a question it asks there); no options are offered. */
   inTui?: boolean
+  /** Questions the agent asks (AskUserQuestion), answered in the question card. */
+  question?: AgentQuestion
+}
+
+/** Questions answered from the chat, and what was chosen. */
+interface Answered {
+  question: AgentQuestion
+  answers: QuestionAnswer[]
 }
 
 /**
@@ -66,6 +89,7 @@ export function AgentBlockList({
   onSubmit,
   onInterrupt,
   onAnswer,
+  onAnswerQuestion,
   onPasteImage,
   onShowTui
 }: {
@@ -85,6 +109,8 @@ export function AgentBlockList({
   onSubmit: (text: string) => void
   onInterrupt: () => void
   onAnswer: (option: ApprovalOption) => void
+  /** Answers the question `questionId`; rejects with why it was refused. */
+  onAnswerQuestion: (questionId: string, answers: QuestionAnswer[]) => Promise<void>
   /** An image was pasted into the input; absent when the CLI cannot take one. */
   onPasteImage?: () => void
   /** Shows the CLI's own interface instead (for its menus and dialogs). */
@@ -103,6 +129,14 @@ export function AgentBlockList({
   const rows = blocks.filter(
     (block): block is ChatRow => block.kind === 'agent-message' || block.kind === 'agent-tool-call'
   )
+  // The questions answered from here show what was chosen while the agent takes them and after it
+  // moves on, until something else waits on the person or they send a message.
+  const [answered, setAnswered] = useState<Answered | null>(null)
+  const waitsOnOther = approval !== null && approval.question?.id !== answered?.question.id
+  useEffect(() => {
+    if (waitsOnOther) setAnswered(null)
+  }, [waitsOnOther])
+  const showAnswered = answered !== null && !waitsOnOther
 
   return (
     <div
@@ -164,23 +198,46 @@ export function AgentBlockList({
           </button>
         ) : null}
       </div>
-      {approval ? (
+      {showAnswered || approval ? (
         // Pinned under the conversation, as on the phone; a long one scrolls inside its own space.
-        <div className="max-h-[60%] shrink-0 overflow-y-auto">
-          <div className={`${COLUMN} py-2`}>
-            <Approval request={approval} label={label} onAnswer={onAnswer} onShowTui={onShowTui} />
+        // The question card scrolls its own choices so its buttons stay in sight; the others scroll
+        // here whole.
+        <div className="flex max-h-[60%] shrink-0 flex-col">
+          <div className={`${COLUMN} flex min-h-0 flex-col overflow-y-auto py-2`}>
+            {showAnswered ? (
+              <AnsweredQuestionCard question={answered.question} answers={answered.answers} />
+            ) : approval?.question ? (
+              <AgentQuestionCard
+                key={approval.question.id}
+                question={approval.question}
+                label={label}
+                onSubmit={(answers) => onAnswerQuestion(approval.question!.id, answers)}
+                onAnswered={(answers) => setAnswered({ question: approval.question!, answers })}
+                onShowTui={onShowTui}
+              />
+            ) : approval ? (
+              <Approval
+                request={approval}
+                label={label}
+                onAnswer={onAnswer}
+                onShowTui={onShowTui}
+              />
+            ) : null}
           </div>
         </div>
       ) : null}
       <Composer
         label={label}
         working={working}
-        question={approval?.inTui ?? false}
+        question={Boolean(approval?.inTui || (approval?.question && !showAnswered))}
         attachedImages={attachedImages}
         inputRef={inputRef}
         history={history}
         commands={commands}
-        onSubmit={onSubmit}
+        onSubmit={(text) => {
+          setAnswered(null)
+          onSubmit(text)
+        }}
         onInterrupt={onInterrupt}
         onPasteImage={onPasteImage}
         onShowTui={onShowTui}
@@ -494,20 +551,6 @@ function Working(): ReactNode {
   )
 }
 
-/** A card's status line: a dot and its words, in the warning colour. */
-function StatusLabel({ children }: { children: ReactNode }): ReactNode {
-  return (
-    <div className="flex items-center gap-1.5 text-[12.5px] font-medium text-[var(--color-col-review-text)]">
-      <span aria-hidden className="bg-col-review size-1.5 rounded-full" />
-      {children}
-    </div>
-  )
-}
-
-const primaryButton =
-  'bg-accent hover:bg-accent/90 inline-flex h-10 min-w-0 items-center justify-center gap-1.5 rounded-[10px] px-3 text-[14px] font-semibold text-[var(--color-on-accent)]'
-const keyHint = 'font-mono text-[10.5px] font-normal opacity-70'
-
 /**
  * The permission the agent waits on, as the phone's card has it: "Waiting on you", what it asks,
  * the command or edit, Deny beside the wider Allow, the CLI's other answers under them. A question
@@ -532,7 +575,7 @@ function Approval({
     <section
       role="alertdialog"
       aria-label={`${label} is waiting on you`}
-      className="border-col-review/35 bg-card rounded-[14px] border p-4"
+      className={`${waitingCard} shrink-0`}
     >
       <StatusLabel>{inTui ? 'Asked you a question' : 'Waiting on you'}</StatusLabel>
       <p className="mt-3 text-[15px] leading-[1.45] break-words">{prompt}</p>
@@ -588,11 +631,7 @@ function Approval({
               {option.label}
             </button>
           ))}
-          <button
-            type="button"
-            className="text-faint hover:text-ink mt-1 flex min-h-8 w-full items-center justify-center rounded-[10px] px-3 text-[12.5px] font-medium"
-            onClick={onShowTui}
-          >
+          <button type="button" className={`${cardLink} mt-1 flex w-full`} onClick={onShowTui}>
             Answer in {label}
           </button>
         </>
