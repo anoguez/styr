@@ -206,6 +206,7 @@ export function AgentChatPane({
           onSubmit={agent.onSubmit}
           onInterrupt={agent.onInterrupt}
           onAnswer={agent.onAnswer}
+          onAnswerQuestion={agent.onAnswerQuestion}
           onPasteImage={agent.onPasteImage}
           onShowTui={onShowTerminal}
         />

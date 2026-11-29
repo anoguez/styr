@@ -65,6 +65,7 @@ const chat = (extra: Partial<AgentChat> = {}): AgentChat => ({
   working: false,
   onSubmit: noop,
   onAnswer: noop,
+  onAnswerQuestion: () => Promise.resolve(),
   onPasteImage: undefined,
   onInterrupt: noop,
   showTui: noop,
@@ -98,6 +99,7 @@ const list = (props: {
       onSubmit: noop,
       onInterrupt: noop,
       onAnswer: noop,
+      onAnswerQuestion: () => Promise.resolve(),
       onShowTui: noop
     })
   )
@@ -357,6 +359,7 @@ describe('dropping files on the chat', () => {
         onSubmit: noop,
         onInterrupt: noop,
         onAnswer: noop,
+        onAnswerQuestion: () => Promise.resolve(),
         onShowTui: noop
       })
     )

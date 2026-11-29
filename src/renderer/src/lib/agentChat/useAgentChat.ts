@@ -3,7 +3,8 @@ import {
   agentBlocks,
   promptHistory,
   type AgentConversation,
-  type ApprovalOption
+  type ApprovalOption,
+  type QuestionAnswer
 } from '@core/agentConversation.js'
 import { conversationAdapter } from '@core/providers/conversation.js'
 import type { AgentProviderId } from '@core/providers/types.js'
@@ -136,6 +137,9 @@ export function useAgentChat({
   }
   const onAnswer = (option: ApprovalOption): void =>
     answerApproval({ port, terminalId: sessionId, conversation, option })
+  /** Answers the question `questionId` through the agent's channel; rejects with why it refused. */
+  const onAnswerQuestion = (questionId: string, answers: QuestionAnswer[]): Promise<void> =>
+    port.answerQuestion(sessionId, questionId, answers)
   const onPasteImage = adapter?.pasteImageKey
     ? () => {
         write(adapter.pasteImageKey!)
@@ -180,6 +184,7 @@ export function useAgentChat({
     working: conversation?.working ?? false,
     onSubmit,
     onAnswer,
+    onAnswerQuestion,
     onPasteImage,
     /** Escape, as the CLI takes it: interrupts a turn. */
     onInterrupt: () => port.write(sessionId, '\x1b'),
