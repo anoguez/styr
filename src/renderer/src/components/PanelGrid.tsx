@@ -84,13 +84,13 @@ export function PanelGrid({
     const { dock } = layout[panel]
     const side = isSideDock(dock)
     const start = side ? event.clientX : event.clientY
-    const { size: startSize, room: panelRoom } = sizes[panel]
+    const { size: startSize, room: panelRoom, keep } = sizes[panel]
     let latest = startSize
     const previousCursor = document.body.style.cursor
     document.body.style.cursor = side ? 'col-resize' : 'row-resize'
     const onMove = (move: PointerEvent): void => {
       const delta = (side ? move.clientX : move.clientY) - start
-      latest = resizedPanelSize(panel, dock, startSize, delta, panelRoom)
+      latest = resizedPanelSize(panel, dock, startSize, delta, panelRoom, keep)
       setLive({ [panel]: latest })
     }
     const onUp = (): void => {
@@ -132,7 +132,9 @@ export function PanelGrid({
   return (
     <div
       ref={areaRef}
-      className="relative grid min-h-0 flex-1"
+      // min-w-0 and overflow-hidden: whatever the panels' floors add up to, the page never scrolls
+      // sideways; only the board's own scroller does.
+      className="relative grid min-h-0 min-w-0 flex-1 overflow-hidden"
       style={{
         gridTemplateAreas: grid.areas,
         gridTemplateColumns: grid.columns,
