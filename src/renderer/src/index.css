@@ -77,11 +77,20 @@ body {
   overflow: hidden;
 }
 
-/* One focus treatment for the whole app */
+/* One focus treatment for the whole app. The outline follows the element's own border-radius. */
 :focus-visible {
   outline: 2px solid color-mix(in oklab, var(--color-accent) 70%, transparent);
   outline-offset: 2px;
-  border-radius: 4px;
+}
+
+/*
+ * A soft corner for a focused element with no radius of its own. In the base layer, so a control's
+ * own `rounded-*` wins: unlayered, this squared every rounded field and button while it had focus.
+ */
+@layer base {
+  :focus-visible {
+    border-radius: 4px;
+  }
 }
 
 ::-webkit-scrollbar {

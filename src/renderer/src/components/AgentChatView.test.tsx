@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentConversation } from '@core/agentConversation.js'
 import { conversationAdapter } from '@core/providers/conversation.js'
-import type { AgentChat } from '../lib/agentChat/useAgentChat.js'
+import type { AgentChat, PendingBubble, TurnStatus } from '../lib/agentChat/useAgentChat.js'
 import {
   AgentChatPane,
   BackToChat,
@@ -63,6 +63,8 @@ const chat = (extra: Partial<AgentChat> = {}): AgentChat => ({
   approval: null,
   history: [],
   working: false,
+  pending: [],
+  turn: null,
   onSubmit: noop,
   onAnswer: noop,
   onAnswerQuestion: () => Promise.resolve(),
@@ -87,11 +89,15 @@ const list = (props: {
   working?: boolean
   approval?: ApprovalRequest | null
   blocks?: StyrBlock[]
+  pending?: PendingBubble[]
+  turn?: TurnStatus | null
 }): string =>
   renderToStaticMarkup(
     createElement(AgentBlockList, {
       blocks: props.blocks ?? [],
       working: props.working ?? false,
+      pending: props.pending,
+      turn: props.turn,
       label: 'Claude Code',
       approval: props.approval ?? null,
       inputRef: createRef<HTMLTextAreaElement>(),
@@ -196,6 +202,86 @@ describe('agent block list', () => {
     expect(list({ working: true })).toContain('Interrupt')
     expect(list({})).not.toContain('Working…')
     expect(list({})).toContain('Nothing here yet')
+  })
+
+  it('draws a prompt just sent as a dimmed bubble saying where it is, with “Working…” under it', () => {
+    const html = list({
+      working: true,
+      turn: { phase: 'Thinking…', elapsed: '0s' },
+      blocks: [message('m1', 'user', 'One'), message('m2', 'assistant', 'Reply')],
+      pending: [
+        {
+          id: 'p0',
+          text: 'Fix the flaky test',
+          images: [{ id: 'i0', name: 'shot.png', preview: 'data:image/png;base64,AA==' }],
+          status: 'sending',
+          note: 'Sending…'
+        }
+      ]
+    })
+    expect(html).toMatch(
+      /aria-label="Your message, not recorded yet" data-pending="sending".*opacity-70.*Fix the flaky test.*Sending…/
+    )
+    // Its image goes with it, as a thumbnail.
+    expect(html).toMatch(
+      /aria-label="Images sent".*src="data:image\/png;base64,AA==" alt="shot.png"/
+    )
+    // The turn's line after it: the phase, then the time, kept from a screen reader's announcements.
+    expect(html.indexOf('Fix the flaky test')).toBeLessThan(html.indexOf('Thinking…'))
+    expect(html).toMatch(/Thinking….*<span aria-hidden="true"[^>]*tabular-nums">0s</)
+    // The bubble starts the agent's turn: "Working…" carries the avatar.
+    expect(html.match(/bg-accent\/15 grid size-7/g)).toHaveLength(2)
+  })
+
+  it('puts a pending prompt before the reply already streaming for it', () => {
+    const streaming: StyrBlock = {
+      ...message('streaming', 'assistant', 'Looking at it'),
+      state: 'streaming'
+    }
+    const html = list({
+      working: true,
+      turn: { phase: 'Writing…', elapsed: '4s' },
+      blocks: [message('m1', 'user', 'One'), message('m2', 'assistant', 'Reply'), streaming],
+      pending: [{ id: 'p0', text: 'Two', images: [], status: 'sent', note: 'Sent' }]
+    })
+    expect(html.indexOf('>Two<')).toBeLessThan(html.indexOf('Looking at it'))
+    expect(html).toContain('aria-label="Claude Code&#x27;s message, arriving"')
+    expect(html).toMatch(/Writing….*4s/)
+  })
+
+  it('names the tool running in the turn’s line', () => {
+    const html = list({
+      working: true,
+      turn: { phase: 'Bash yarn test', elapsed: '1m 05s' },
+      blocks: [message('m1', 'user', 'Test it'), toolCall('t1', 'Bash', 'yarn test', 'streaming')]
+    })
+    expect(html).toMatch(/role="status"[^>]*>.*Bash yarn test.*1m 05s/)
+  })
+
+  it('draws a queued prompt under the running turn, and a quiet note when it is not confirmed', () => {
+    const queued = list({
+      working: true,
+      turn: { phase: 'Thinking…', elapsed: '3s' },
+      blocks: [message('m1', 'user', 'One')],
+      pending: [{ id: 'p0', text: 'Then this', images: [], status: 'queued', note: 'Queued' }]
+    })
+    expect(queued.indexOf('Thinking…')).toBeLessThan(queued.indexOf('Then this'))
+    expect(queued).toContain('data-pending="queued"')
+    expect(queued).toContain('Queued')
+    const lost = list({
+      pending: [
+        {
+          id: 'p0',
+          text: 'Hello?',
+          images: [],
+          status: 'unconfirmed',
+          note: 'Not confirmed yet. Check the terminal.'
+        }
+      ]
+    })
+    expect(lost).toContain('Not confirmed yet. Check the terminal.')
+    expect(lost).not.toContain('text-danger')
+    expect(lost).not.toContain('Nothing here yet')
   })
 
   it('offers the CLI’s own options for an approval', () => {

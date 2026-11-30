@@ -22,6 +22,10 @@ export type ChatItem = { row: ChatRow; avatar: boolean } | { row: ToolGroup; ava
 export const isRunning = (state: AgentToolCallBlock['state']): boolean =>
   state === 'streaming' || state === 'pending' || state === 'awaiting-input'
 
+/** What a running call is doing, in a line: the first line of what it works on. */
+export const liveLine = (call: AgentToolCallBlock): string =>
+  (call.payload.summary.split('\n')[0] ?? '').trim()
+
 const isUserMessage = (row: ChatRow | undefined): boolean =>
   row?.kind === 'agent-message' && row.payload.role === 'user'
 

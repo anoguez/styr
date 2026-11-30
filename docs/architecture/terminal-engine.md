@@ -293,6 +293,20 @@ removed. On send its path goes into the CLI's own input as one bracketed paste (
 Claude Code attaches it, and the prompt is then typed after it. Any other file goes into the field
 at the cursor as its path.
 
+**Live feedback after a send** (`lib/agentChat/pendingPrompts.ts`, pure). The transcript lags a
+send: Claude's mod re-reads the messages only on a tool call and at turn end, so the prompt itself
+used to appear late. A prompt sent from the chat is now drawn at once as a dimmed bubble (with its
+images' thumbnails) saying Sending…, Sent (the CLI wrote since), Queued (sent while a turn ran;
+the chat shows it under that turn's line) or, past `UNCONFIRMED_AFTER_MS` with no turn, "Not
+confirmed yet. Check the terminal." `reconcilePending` drops it once the transcript holds a _new_
+copy (`recordedBefore` counts the copies there at send, so a repeated prompt waits for its own), or
+once a whole turn ran and ended without one. A slash command gets no bubble. "Working…" starts on
+the send (`pendingWorking`) and becomes a status line: the phase (`turnPhase`: the running tool as
+its group row names it, "Writing…" while the reply streams, "Waiting on you", else "Thinking…")
+and the elapsed time from the send (`turnStartedAt`, `formatElapsed`), kept out of the screen
+reader's announcements. The hook ticks a one-second clock only while a turn or a pending prompt is
+on screen.
+
 - `lib/agentChat/useAgentChat.ts` — the conversation (`agent:conversation` and its pushes), prompt
   sending (`agent:prompt`, else typed), approvals (`agent:approval`, else keys), questions
   (`onAnswerQuestion`, over `agent:answerQuestion`), pasted images and a slash command's "show the

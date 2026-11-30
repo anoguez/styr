@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   agentBlocks,
   promptHistory,
@@ -22,6 +22,19 @@ import {
   type AgentChatPort,
   type CommandSent
 } from './agentChat.js'
+import {
+  PENDING_STATUS_TEXT,
+  formatElapsed,
+  isRecorded,
+  pendingPrompt,
+  pendingStatus,
+  pendingWorking,
+  reconcilePending,
+  turnPhase,
+  turnStartedAt,
+  type PendingPrompt,
+  type PendingStatus
+} from './pendingPrompts.js'
 
 /** The conversation of the agent CLI in a terminal, as its provider's source writes it. */
 export function useAgentConversation(sessionId: string): AgentConversation | null {
@@ -32,6 +45,38 @@ export function useAgentConversation(sessionId: string): AgentConversation | nul
   }, [sessionId])
   return conversation
 }
+
+/** A clock for what the chat counts while `running`: re-read each second, still otherwise. */
+function useClock(running: boolean, now: () => number): number {
+  const [time, setTime] = useState(now)
+  const read = useRef(now)
+  read.current = now
+  useEffect(() => {
+    if (!running) return
+    setTime(read.current())
+    const tick = setInterval(() => setTime(read.current()), 1000)
+    return () => clearInterval(tick)
+  }, [running])
+  return time
+}
+
+/** A prompt sent from the chat, drawn as a bubble until the transcript has it. */
+export interface PendingBubble {
+  id: string
+  text: string
+  images: PendingPrompt['images']
+  status: PendingStatus
+  /** What it says under the bubble: "Sending…", "Sent", "Queued", or to check the terminal. */
+  note: string
+}
+
+/** The line under a running turn: what it does and for how long. */
+export interface TurnStatus {
+  phase: string
+  elapsed: string
+}
+
+const systemNow = (): number => Date.now()
 
 /**
  * An agent CLI's session as a chat, for either terminal engine: its conversation drawn as blocks
@@ -50,7 +95,8 @@ export function useAgentChat({
   agentWaiting,
   conversation,
   write,
-  port: given
+  port: given,
+  now: givenNow = systemNow
 }: {
   sessionId: string
   run: string | null
@@ -62,8 +108,14 @@ export function useAgentChat({
   write: (data: string) => void
   /** Where prompts and answers go; `window.api` unless a test passes its own. */
   port?: AgentChatPort
+  /** The clock pending prompts and the turn's time are read from; a test passes its own. */
+  now?: () => number
 }) {
   const adapter = provider ? conversationAdapter(provider) : undefined
+  // Read through a ref, so a clock passed inline does not restart what depends on it.
+  const clockRef = useRef(givenNow)
+  clockRef.current = givenNow
+  const now = useCallback(() => clockRef.current(), [])
   const port = useMemo(() => given ?? windowChatPort(), [given])
   // The run whose TUI a slash command asked for; the chat steps aside for it.
   const [tuiFor, setTuiFor] = useState<string | null>(null)
@@ -79,11 +131,15 @@ export function useAgentChat({
   const [attachedImages, setAttachedImages] = useState(0)
   // Images dropped on the chat: shown as cards, pasted into the CLI's input on the next prompt.
   const [images, setImages] = useState<ChatImage[]>([])
+  // Prompts sent from here that the transcript has not recorded yet (`pendingPrompts.ts`).
+  const [pending, setPending] = useState<PendingPrompt[]>([])
   useEffect(() => {
     setAttachedImages(0)
     setImages([])
+    setPending([])
   }, [sessionId])
   const nextImage = useRef(0)
+  const nextPrompt = useRef(0)
 
   /** Types a prompt into the CLI's own input, for a CLI without a channel or when it refused. */
   const typePrompt = (text: string): void => {
@@ -109,6 +165,27 @@ export function useAgentChat({
     () => (conversation && adapter ? agentBlocks(conversation, sessionId, adapter, provider) : []),
     [conversation, adapter, sessionId, provider]
   )
+  // Each write reconciles what is pending with the transcript.
+  useEffect(() => {
+    if (!conversation) return
+    const snapshot = { at: conversation.at, working: conversation.working, blocks }
+    setPending((current) =>
+      current.length === 0 ? current : reconcilePending(current, snapshot, now())
+    )
+  }, [conversation, blocks, now])
+  // Recorded since the last reconcile: never drawn twice, not even for a frame.
+  const shownPending = useMemo(
+    () => pending.filter((prompt) => !isRecorded(prompt, blocks)),
+    [pending, blocks]
+  )
+  const conversationAt = conversation?.at ?? null
+  const clock = useClock(Boolean(conversation?.working) || shownPending.length > 0, now)
+  const working =
+    (conversation?.working ?? false) || pendingWorking(shownPending, conversationAt, clock)
+  // When the turn on screen started: from the send, held while it runs.
+  const [startedAt, setStartedAt] = useState<number | null>(null)
+  const turnStart = turnStartedAt(startedAt, working, shownPending, now())
+  useEffect(() => setStartedAt(turnStart), [turnStart])
   const approval = useMemo(
     () => approvalRequest(conversation, adapter, agentWaiting ?? null),
     [conversation, adapter, agentWaiting]
@@ -119,6 +196,22 @@ export function useAgentChat({
   )
 
   const onSubmit = (text: string): void => {
+    // A command may never be recorded as a message (it opens a picker, or clears the
+    // conversation), so it is not waited for: the CLI's own interface answers it.
+    if (!isSlashCommand(text) && (text.trim() || images.length > 0)) {
+      const snapshot = conversation
+        ? { at: conversation.at, working: conversation.working, blocks }
+        : null
+      const sent = pendingPrompt({
+        id: `prompt-${nextPrompt.current++}`,
+        text,
+        images: images.map(({ id, name, preview }) => ({ id, name, preview })),
+        now: now(),
+        conversation: snapshot,
+        pending: shownPending
+      })
+      setPending((current) => [...current, sent])
+    }
     if (images.length > 0) write(imagesPaste(images))
     sendChatPrompt({
       port,
@@ -181,7 +274,27 @@ export function useAgentChat({
     blocks,
     approval,
     history,
-    working: conversation?.working ?? false,
+    /** A turn runs, or a prompt sent from here is on its way to one. */
+    working,
+    /** Prompts sent from here, drawn as bubbles until the transcript has them. */
+    pending: shownPending.map((prompt): PendingBubble => {
+      const status = pendingStatus(prompt, conversationAt, clock)
+      return {
+        id: prompt.id,
+        text: prompt.text,
+        images: prompt.images,
+        status,
+        note: PENDING_STATUS_TEXT[status]
+      }
+    }),
+    /** What the running turn does and for how long; null when none runs. */
+    turn:
+      working && turnStart !== null
+        ? ({
+            phase: turnPhase(blocks, approval !== null),
+            elapsed: formatElapsed(clock - turnStart)
+          } satisfies TurnStatus)
+        : null,
     onSubmit,
     onAnswer,
     onAnswerQuestion,
