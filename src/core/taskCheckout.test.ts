@@ -395,8 +395,11 @@ describe('diff stats', () => {
     expect(stat).toEqual({
       added: diff.totalAdditions,
       removed: diff.totalDeletions,
-      files: diff.totalFiles
+      files: diff.totalFiles,
+      paths: expect.any(Array)
     })
+    // It names the files the full diff lists, so the Inbox needs no git of its own.
+    expect([...(stat?.paths ?? [])].sort()).toEqual(diff.files.map((file) => file.path).sort())
     expect(asyncGit.length).toBeGreaterThan(0)
     expect(asyncGit.some((args) => args.includes('--no-index'))).toBe(false)
   })

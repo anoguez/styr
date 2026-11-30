@@ -496,6 +496,74 @@ describe('remote router: merged workspace views', () => {
     expect(await t.call('workspaces:activity')).toMatchObject({ byWorkspace: {} })
   })
 
+  it("merges each server's Needs you into inbox:all under its stubs, dropping the empty stubs", async () => {
+    const t = setup()
+    const entry = (id: string, at: string) => ({
+      id,
+      group: 'needs',
+      kind: 'waiting',
+      reason: 'Asks: Which?',
+      at,
+      task: {
+        id,
+        title: id,
+        status: 'in_progress',
+        priority: 'medium',
+        readiness: 'ready',
+        tags: [],
+        updatedAt: at
+      },
+      triage: { state: 'open', unread: true }
+    })
+    t.devbox.server.handlers['inbox:all'] = () => ({
+      workspaces: [
+        { workspaceId: 'client', workspaceName: 'Client', unread: 1, needs: 1 },
+        { workspaceId: 'unknown', workspaceName: 'Nope', unread: 4, needs: 4 }
+      ],
+      items: [
+        {
+          ...entry('TASK-0009', '2026-01-02T00:00:00Z'),
+          workspaceId: 'client',
+          workspaceName: 'Client'
+        },
+        {
+          ...entry('TASK-0001', '2026-01-03T00:00:00Z'),
+          workspaceId: 'unknown',
+          workspaceName: 'Nope'
+        }
+      ],
+      unread: 5
+    })
+    t.router.refresh()
+    await t.connectAll()
+    const merged = (await Promise.resolve(
+      t.router.invoke('inbox:all', [], () => ({
+        workspaces: [
+          { workspaceId: 'default', workspaceName: 'Default', unread: 2, needs: 2 },
+          { workspaceId: 'remote-client', workspaceName: 'Devbox client', unread: 0, needs: 0 }
+        ],
+        items: [
+          {
+            ...entry('TASK-0001', '2026-01-01T00:00:00Z'),
+            workspaceId: 'default',
+            workspaceName: 'Default'
+          }
+        ],
+        unread: 2
+      }))
+    )) as {
+      workspaces: { workspaceId: string; unread: number }[]
+      items: { workspaceId: string }[]
+      unread: number
+    }
+    expect(merged.workspaces.map((w) => [w.workspaceId, w.unread])).toEqual([
+      ['default', 2],
+      ['remote-client', 1]
+    ])
+    expect(merged.items.map((item) => item.workspaceId)).toEqual(['remote-client', 'default'])
+    expect(merged.unread).toBe(3)
+  })
+
   it('re-reads the stubs after a workspace is created or removed', async () => {
     const t = setup()
     t.router.refresh()

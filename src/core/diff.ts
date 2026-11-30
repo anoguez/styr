@@ -48,10 +48,18 @@ export function emptyDiff(kind: DiffKind): TaskDiff {
 }
 
 /** What a card shows: totals for a task's branch against its base. */
+/** Paths a `DiffStat` names at most. */
+export const DIFF_STAT_PATHS = 50
+
 export interface DiffStat {
   added: number
   removed: number
   files: number
+  /**
+   * The changed files' paths, at most `DIFF_STAT_PATHS` (`files` counts them all), so the Inbox can
+   * name them without another git run. A multi-repo task's are prefixed with the repository name.
+   */
+  paths?: string[]
   /** A multi-repo task: the totals above are the sum of these, one per repository. */
   repos?: { name: string; added: number; removed: number; files: number }[]
 }

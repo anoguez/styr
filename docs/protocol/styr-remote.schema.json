@@ -759,6 +759,109 @@
         "maxItems": 2
       }
     },
+    "inbox:get": {
+      "kind": "invoke",
+      "params": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "array",
+        "prefixItems": [],
+        "items": false,
+        "maxItems": 0
+      }
+    },
+    "inbox:all": {
+      "kind": "invoke",
+      "params": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "array",
+        "prefixItems": [],
+        "items": false,
+        "maxItems": 0
+      }
+    },
+    "inbox:markSeen": {
+      "kind": "invoke",
+      "params": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "array",
+        "prefixItems": [
+          {
+            "maxItems": 1000,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            }
+          }
+        ],
+        "items": false,
+        "minItems": 1,
+        "maxItems": 1
+      }
+    },
+    "inbox:handle": {
+      "kind": "invoke",
+      "params": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        ],
+        "items": false,
+        "minItems": 1,
+        "maxItems": 1
+      }
+    },
+    "inbox:snooze": {
+      "kind": "invoke",
+      "params": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        ],
+        "items": false,
+        "minItems": 1,
+        "maxItems": 2
+      }
+    },
+    "inbox:unsnooze": {
+      "kind": "invoke",
+      "params": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        ],
+        "items": false,
+        "minItems": 1,
+        "maxItems": 1
+      }
+    },
     "worklog:load": {
       "kind": "invoke",
       "params": {
@@ -1585,6 +1688,7 @@
     "tasks:changed": "none: re-read tasks:list",
     "agents:changed": "none: re-read agents:list (an agent starting or stopping a wait on a question or a permission changes it: `waitingOn`)",
     "review:changed": "the task id whose review changed",
+    "inbox:changed": "none: re-read inbox:get (and inbox:all). Sent after tasks or agents change, after a triage write, and when diff stats arrive. An answered question or approval leaves Needs you with the agents:changed and inbox:changed that follow the answer",
     "sources:state": "SourceSyncState[]",
     "orchestrate:autoState": "AutoDispatchState",
     "orchestrate:autoStarted": "the session Auto-run started",

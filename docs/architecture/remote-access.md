@@ -421,7 +421,10 @@ a QR is open can spend it with one bad attempt, forcing a rescan.
 - `workspaces:list` / `switch` / `rename` / `delete` answers list only open workspaces; `switch`,
   `rename`, `delete` of another one are refused, `create` always is. `activeId` is `''` while the
   active workspace is not open. The rollups (`workspaces:activity`, `:boardSummary`) and the tray
-  (`server:tray`, rows and titles) are filtered to open workspaces.
+  (`server:tray`, rows and titles) are filtered to open workspaces. So is `inbox:all`: its
+  workspaces and items are only the open ones, and its `unread` their sum. `inbox:get` and the
+  triage writes (`inbox:markSeen` / `handle` / `snooze` / `unsnooze`) are board channels;
+  `inbox:changed` is a board broadcast.
 - **A channel the gate does not name is refused.** Every channel in `channelTable.ts` is listed in
   `gate.ts` (`BOARD`, `SESSION_FIRST`, `WITHOUT_ACTIVE`, `NEVER`); `gate.test.ts` fails until a new
   one is classified, so it stays closed to devices until someone decides. Board channels need the

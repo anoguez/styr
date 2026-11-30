@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { AGENT_STATES, AGENT_WAITS } from './agentState.js'
+import { INBOX_GROUPS, INBOX_KINDS, PULL_REQUEST_STATES } from './inbox.js'
 import {
   ANSI_COLOURS,
   DEFAULT_AUTO_LIMITS,
@@ -749,6 +750,94 @@ export const remoteConversationSchema = z.object({
     })
     .optional(),
   question: questionSchema.optional()
+})
+
+const inboxPayloadSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('question'),
+    terminalId: remoteSessionIdSchema.optional(),
+    question: questionSchema
+  }),
+  z.object({
+    kind: z.literal('approval'),
+    terminalId: remoteSessionIdSchema.optional(),
+    approvalId: short,
+    prompt: line,
+    tool: short.optional(),
+    command: message.optional(),
+    summary: line.optional(),
+    options: list(approvalOptionSchema, 20)
+  }),
+  z.object({
+    kind: z.literal('review'),
+    diff: z.object({ files: count, added: count, removed: count }).optional(),
+    files: list(remotePathSchema, 100).optional(),
+    filesOmitted: count.optional(),
+    pr: z
+      .object({
+        url: line,
+        number: count.optional(),
+        state: z.enum(PULL_REQUEST_STATES).optional().catch(undefined)
+      })
+      .optional(),
+    summary: message.optional()
+  })
+])
+
+/** One Inbox row (`InboxEntry`): the item, its triage and a slim task. */
+const inboxEntrySchema = z.object({
+  id: short,
+  group: z.enum(INBOX_GROUPS),
+  kind: z.enum(INBOX_KINDS),
+  reason: line,
+  at: short,
+  queuedAt: count.optional(),
+  blockers: list(short).optional(),
+  agent: remoteAgentStatusSchema.optional(),
+  // A kind a later host adds reads as no payload, not as a broken Inbox.
+  payload: inboxPayloadSchema.optional().catch(undefined),
+  task: z.object({
+    id: short,
+    title: line,
+    status: taskStatusSchema,
+    priority: taskPrioritySchema,
+    readiness: taskReadinessSchema,
+    tags: list(short),
+    updatedAt: short,
+    project: line.optional(),
+    prUrl: line.optional(),
+    doneAt: short.optional(),
+    archivedAt: short.optional(),
+    orchestrate: z.boolean().optional()
+  }),
+  triage: z.object({
+    state: z.enum(['open', 'handled', 'snoozed']),
+    unread: z.boolean(),
+    seenAt: short.optional(),
+    snoozedUntil: short.optional()
+  })
+})
+
+/** `inbox:get` and the triage writes' answer (`InboxSnapshot`). */
+export const remoteInboxSnapshotSchema = z.object({
+  workspaceId: short,
+  groups: z.object({
+    needs: list(inboxEntrySchema),
+    running: list(inboxEntrySchema),
+    next: list(inboxEntrySchema),
+    done: list(inboxEntrySchema)
+  }),
+  unread: count,
+  needs: count
+})
+
+/** `inbox:all` (`InboxOverview`). */
+export const remoteInboxOverviewSchema = z.object({
+  workspaces: list(
+    z.object({ workspaceId: short, workspaceName: line, unread: count, needs: count })
+  ),
+  items: list(inboxEntrySchema.extend({ workspaceId: short, workspaceName: line })),
+  unread: count
 })
 
 export const remoteWorklogSchema = z.object({

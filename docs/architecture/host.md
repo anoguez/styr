@@ -99,6 +99,11 @@ src/core/  (types, schemas, taskStore, pure rules)
   the settings, the index and `diskRepoGit` (`taskCheckout` and the `core/worktree.ts` reads).
 - `worklogService.ts`: `worklog:load`, the Worklog for a span, yielding between tasks through
   `yieldTurn` (`nextTurn` for real). Its ports are the index, the transcripts (`diskWorklogSources`) and `yieldTurn`.
+- `inboxService.ts`: the `inbox:*` channels (see `tasks.md`, Inbox on the host): the Inbox with
+  the triage every client shares, and `inbox:all` across workspaces. Its ports are the index, the
+  agents service's `agentInbox` and `settleBackground`, the Orchestrate plan, the git service's
+  `diffStats` and the triage files (`diskInboxStore`). `changed()` only broadcasts
+  `inbox:changed`; the tasks and agents services call it as `notifyInbox`.
 - `reviewService.ts`: review comments on a task's diff and Request changes (see `ui.md`, Changes
   review): `review:get`, `review:save`, `review:prepare` and `review:requestChanges`. Its ports
   are the review files (`diskReviewStore`), the index and task writes, the git service's diff and

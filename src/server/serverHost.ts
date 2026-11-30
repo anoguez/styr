@@ -24,6 +24,7 @@ import { createAgentsService, diskAgentStore, diskGit } from '@host/agentsServic
 import { CodexMonitor, prepareCodex } from '@host/codexMonitor.js'
 import { createDiagnostics } from '@host/diagnostics.js'
 import { createDispatchService, diskDispatchSettings, realClock } from '@host/dispatchService.js'
+import { createInboxService, diskInboxStore } from '@host/inboxService.js'
 import { createGitService, diskRepoGit, nextTurn } from '@host/gitService.js'
 import { createLanding, diskLandingStore, landingRequests, mergedWorkCheck } from '@host/landing.js'
 import type { HostPorts } from '@host/ports.js'
@@ -137,6 +138,7 @@ export function createServerHost(ports: ServerHostPorts) {
     observeTasks: sources.observeTasks,
     recordNotifyDuration: diagnostics.recordNotifyDuration,
     requestAutoRun: () => dispatchService.requestAutoRun(),
+    notifyInbox: () => inboxService.changed(),
     notifyAgents: () => notifyAgentsChanged()
   })
 
@@ -195,10 +197,13 @@ export function createServerHost(ports: ServerHostPorts) {
     planLaunch,
     updateTray: (statuses: AgentStatus[], titles: Map<string, string>) =>
       broadcast('server:tray', { statuses, titles: Object.fromEntries(titles) }),
-    requestAutoRun: () => dispatchService.requestAutoRun()
+    requestAutoRun: () => dispatchService.requestAutoRun(),
+    notifyInbox: () => inboxService.changed()
   })
   // A question or approval an agent starts or stops waiting on changes what agents:list says.
-  usage.onWaitChange(() => notifyAgentsChanged())
+  usage.onWaitChange((terminalId, ended) =>
+    ended ? agentsService.waitAnswered(terminalId, ended) : notifyAgentsChanged()
+  )
 
   const gitService = createGitService({
     loadSettings: () => loadSettings(),
@@ -262,7 +267,19 @@ export function createServerHost(ports: ServerHostPorts) {
     mcpEntry: ports.mcpEntry
   })
 
+  /** The Inbox every client reads (`inbox:*`), with the triage state they share. */
+  const inboxService = createInboxService({
+    broadcast,
+    ...diskInboxStore((statuses) => agentsService.settleBackground(statuses)),
+    activeTasks: () => queryTasks(),
+    agentInbox: () => agentsService.agentInbox(),
+    queued: () =>
+      new Map(dispatchService.plan().dispatch.map((entry, index) => [entry.taskId, index + 1])),
+    diffStats: () => gitService.diffStats()
+  })
+
   const { invoke, send } = createChannelTable({
+    inboxService,
     sources,
     tasksService,
     gitService,

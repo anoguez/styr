@@ -234,6 +234,50 @@ describe('network policy: calls', () => {
   })
 })
 
+describe('network policy: the Inbox', () => {
+  const TRIAGE = ['inbox:markSeen', 'inbox:handle', 'inbox:snooze', 'inbox:unsnooze']
+
+  it('lets a device read and triage the Inbox of a shared active workspace', () => {
+    const { policy } = setup()
+    expect(refused(() => policy.check('inbox:get', []))).toBe(false)
+    for (const method of TRIAGE) expect(refused(() => policy.check(method, ['TASK-1']))).toBe(false)
+  })
+
+  it('refuses the Inbox and its triage while the active workspace is not shared', () => {
+    const { policy } = setup({ shared: ['other'], active: 'open' })
+    expect(refused(() => policy.check('inbox:get', []))).toBe(true)
+    for (const method of TRIAGE) expect(refused(() => policy.check(method, ['TASK-1']))).toBe(true)
+  })
+
+  it('serves inbox:all whatever is active, with only the shared workspaces in it', () => {
+    const { policy } = setup({ shared: ['open'], active: 'closed' })
+    expect(refused(() => policy.check('inbox:all', []))).toBe(false)
+    const all = {
+      workspaces: [
+        { workspaceId: 'open', workspaceName: 'Open', unread: 2, needs: 3 },
+        { workspaceId: 'closed', workspaceName: 'Closed', unread: 5, needs: 5 }
+      ],
+      items: [
+        { id: 'TASK-1', workspaceId: 'open' },
+        { id: 'TASK-1', workspaceId: 'closed' },
+        { id: 'TASK-2' }
+      ],
+      unread: 7
+    }
+    expect(policy.result('inbox:all', [], all)).toEqual({
+      workspaces: [{ workspaceId: 'open', workspaceName: 'Open', unread: 2, needs: 3 }],
+      items: [{ id: 'TASK-1', workspaceId: 'open' }],
+      unread: 2
+    })
+    expect(policy.result('inbox:all', [], null)).toEqual({ workspaces: [], items: [], unread: 0 })
+  })
+
+  it('sends inbox:changed only while the active workspace is shared', () => {
+    expect(setup().policy.broadcast('inbox:changed', undefined)).toEqual({ payload: undefined })
+    expect(setup({ shared: [] }).policy.broadcast('inbox:changed', undefined)).toBeNull()
+  })
+})
+
 describe('network policy: answers', () => {
   it('lists only shared workspaces and hides an active one that is not shared', () => {
     const { policy } = setup({ shared: ['open'], active: 'closed' })

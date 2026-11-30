@@ -48,6 +48,68 @@ from `useTasks().allTasks` — unfiltered by search. A manual launch of a blocke
 proceeds on confirm**, never refuses (`launchAgent` in `App`); resuming a task that has a chat never
 asks. This follows the shortcut rule: warn, do not force the user to undo something first.
 
+## Inbox on the host: items, triage, answered waits
+
+The Inbox every client shows (desktop and phone) comes from the host: `host/inboxService.ts` runs
+the same pure `buildInbox` the board's tasks and agents feed, and adds what only the host knows.
+
+**Channels** (`channelTable.ts`, all in `core/channelCatalog.ts`):
+
+| Channel                     | Route            | What                                                                                                                                                               |
+| --------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `inbox:get`                 | active, snapshot | `InboxSnapshot`: every group's items with their triage, `unread` (the badge) and `needs`                                                                           |
+| `inbox:markSeen(ids)`       | active, write    | marks the items seen at their current `at`; answers the new snapshot                                                                                               |
+| `inbox:handle(id)`          | active, write    | handled until the item changes (a new `at` or `kind`)                                                                                                              |
+| `inbox:snooze(id, until?)`  | active, write    | until an ISO time, or until the item changes when `until` is null                                                                                                  |
+| `inbox:unsnooze(id)`        | active, write    | open again (clears handled too)                                                                                                                                    |
+| `inbox:all`                 | special          | `InboxOverview`: Needs you of every workspace, each item tagged with `workspaceId` / `workspaceName`, per-workspace `unread` / `needs`                             |
+| `inbox:changed` (broadcast) | board            | no payload: re-read. Sent after every `notifyTasksChanged` and `notifyAgentsChanged` (coalesced to one per turn), after a triage write, and when diff stats arrive |
+
+Triage is per workspace and acts on the active one; `inbox:all` is read-only. On the desktop the
+router merges each connected server's `inbox:all` under its stubs (`remote/workspaces.ts`).
+
+**Items** (`core/inbox.ts`). Every item has a stable `id` (its task id), a clean one-line `reason`
+(`oneLine` strips markdown and collapses whitespace) and, where a UI can act in place, a `payload`:
+
+- `question` (a waiting agent's AskUserQuestion, whole, with the `terminalId` to answer through
+  `agent:answerQuestion`); reason `Asks: <first question> (+n more)`.
+- `approval` (`approvalId`, tool, command or summary, the CLI's options for `agent:approval`);
+  reason `Wants to run: <command | tool target>`. With hooks alone (no conversation), a
+  permission `Notification`'s line reads the same way, without a payload.
+- `review` (diff stat, changed paths capped at `INBOX_FILES_SHOWN`, the PR's url and number, the
+  agent's final message as markdown capped at `INBOX_SUMMARY_CHARS`); reason
+  `<n> files · +a −b · PR #n`. The PR's state is shown only when known (`InboxExtras.prState`);
+  nothing on the host reads PR state yet.
+
+No new git per render: the diff stat (with up to `DIFF_STAT_PATHS` paths) is the git service's
+`git:diffStats`, run at most once per change and only while a review is in Needs you; the wait
+payloads are the conversations `agents:list` already reads.
+
+**Triage** (`core/inboxTriage.ts`, pure; stored by `core/inboxTriageStore.ts` in
+`<workspace>/.styr/inbox/triage.json`, never in task markdown, so it does not churn git). Each entry
+remembers the item version (`at` + `kind`) it was made for: unread = `at` newer than `seenAt`;
+handled/snoozed hold only while the version is the same, so a new question always shows. A timed
+snooze also ends on a change. Entries of items that left the board are pruned on write. The badge
+(`unreadCount`) counts unread, open items in Needs you only: the header's Inbox tab
+(`useInboxBadge`, which also marks Needs you seen while the Inbox is on screen), `inbox:get.unread`
+and `inbox:all.unread` for devices.
+
+**Answered questions stay answered** (`core/answeredWaits.ts`). The bug it fixes: answering a
+question left it in Needs you while the agent worked on. A question's `waiting` has two sources and
+neither clears on the answer: the hook record stays at the AskUserQuestion's permission
+`Notification` until the agent's next `PreToolUse` or `Stop` (nothing fires when the answer
+lands, so while the agent thinks or writes it stays waiting), and a conversation read just before
+the mod drops the question still shows it. So the agents service keeps a ledger of answered waits
+(`question:<id>` / `approval:<id>`, per `monitorKey`), recorded when `agent:answerQuestion` or
+`agent:approval` is accepted (`channelTable.ts`) and when a conversation stops showing a wait
+(`usage.onWaitChange`'s `ended`: answered in the TUI, in desktop Chat, on a phone), and it
+broadcasts at once. `settleAgentWait` then never shows an answered id, and reads a `waiting` hook
+record no newer than the last answer (plus `LATE_HOOK_MS` when there is a conversation that would
+show a new wait itself) as working, or idle once the conversation written after the answer says the
+turn ended. A new question has a new id and shows; any hook event after the answer shows as it is.
+The ledger is in memory: conversation files are cleared on start, so nothing stale survives a
+restart.
+
 ## Diagnostics
 
 Command palette → "Show performance" opens `PerformanceDialog`: per-process CPU and memory

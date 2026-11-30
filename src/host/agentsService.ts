@@ -8,7 +8,9 @@ import {
   recordSubagentEvent
 } from '@core/agentStore.js'
 import type { AgentConversation } from '@core/agentConversation.js'
-import { withConversationWait, type AgentStatus } from '@core/agentState.js'
+import type { AgentStatus } from '@core/agentState.js'
+import { createAnsweredLedger, settleAgentWait, withoutAnswered } from '@core/answeredWaits.js'
+import type { InboxExtras } from '@core/inbox.js'
 import { renderPrompt, workingDirFor } from '@core/launch.js'
 import { shouldArchiveOnExit } from '@core/archiveOnExit.js'
 import { finishedReviewRuns } from '@core/reviewRun.js'
@@ -111,7 +113,9 @@ export interface AgentsServicePorts extends Pick<HostPorts, 'broadcast'> {
     answerApproval: (approvalId: string, option: string) => Promise<void>
   ): void
   /** The conversation a terminal's agent shows now (`usage.ts`), for what it waits on. */
-  conversation(terminalId: string): Pick<AgentConversation, 'question' | 'approval'> | null
+  conversation(
+    terminalId: string
+  ): Pick<AgentConversation, 'question' | 'approval' | 'at' | 'working'> | null
   /** The agent's own prompt channel in a terminal (`usage.ts`), for Request changes. */
   prompts: Pick<SessionPorts, 'promptInbox' | 'promptAgent'>
   ensureAgentCli: SessionPorts['ensureAgentCli']
@@ -121,7 +125,14 @@ export interface AgentsServicePorts extends Pick<HostPorts, 'broadcast'> {
   updateTray(statuses: AgentStatus[], titles: Map<string, string>): void
   /** Arms an Auto-run pass; the runner coalesces a burst of requests into one. */
   requestAutoRun(): void
+  /** Tells the Inbox its items may have changed (`inbox:changed`); cheap, it computes nothing. */
+  notifyInbox?(): void
+  /** The clock, for when an answer was accepted. A test passes its own. */
+  now?(): Date
 }
+
+/** What a live terminal's agent waits on, after answered waits are taken out (`InboxExtras.wait`). */
+export type AgentWaits = Map<string, NonNullable<InboxExtras['wait']>>
 
 /**
  * The agents: their records, the refresh that follows every change to one (sidebar, tray,
@@ -130,23 +141,95 @@ export interface AgentsServicePorts extends Pick<HostPorts, 'broadcast'> {
  */
 export function createAgentsService(ports: AgentsServicePorts) {
   const { store, tasks, terminals } = ports
+  const now = ports.now ?? (() => new Date())
+
+  /**
+   * Questions and approvals already answered, per agent (`monitorKey`): an answer accepted here
+   * or a wait the conversation was seen to drop (answered in the terminal). See `answeredWaits.ts`
+   * for why the hook record and the transcript alone leave an answered question in Needs you.
+   */
+  const answered = createAnsweredLedger()
+
+  /**
+   * One agent record as every client sees it: what its live terminal's conversation waits on
+   * (a question reads as one, not as working), minus anything already answered, and the wait
+   * itself for the Inbox to answer in place.
+   */
+  function settle(
+    record: AgentStatus,
+    workspaceId: string
+  ): { status: AgentStatus; wait?: NonNullable<InboxExtras['wait']> } {
+    const session = terminals.findSessionByTask(record.taskId, workspaceId)
+    const done = answered.get(monitorKey(workspaceId, record.taskId))
+    const conversation = session ? ports.conversation(session.id) : null
+    const status = settleAgentWait(record, conversation, done)
+    const live = withoutAnswered(conversation, done)
+    if (!session || status.state !== 'waiting' || !(live?.question || live?.approval)) {
+      return { status }
+    }
+    return {
+      status,
+      wait: {
+        terminalId: session.id,
+        ...(live.question ? { question: live.question } : {}),
+        ...(live.approval && !live.question ? { approval: live.approval } : {})
+      }
+    }
+  }
 
   /**
    * Agent records from disk, each tagged with the branch its working directory is on so the UI can
-   * show where the work is actually landing, and with what it waits on as its live terminal's
-   * conversation shows it (`withConversationWait`): a question reads as one, not as working.
+   * show where the work is actually landing, and settled (`settle`) against its conversation and
+   * the answered waits. `waits` collects what the waiting ones wait on, by task id.
    */
-  function agentStatuses(): AgentStatus[] {
+  function collect(waits?: AgentWaits): AgentStatus[] {
     const settings = store.loadSettings()
     const byId = new Map(tasks.query().map((task) => [task.id, task]))
     return store.readAgentStatuses(settings).map((record) => {
-      const session = terminals.findSessionByTask(record.taskId, settings.activeWorkspaceId)
-      const status = session ? withConversationWait(record, ports.conversation(session.id)) : record
+      const { status, wait } = settle(record, settings.activeWorkspaceId)
+      if (wait) waits?.set(status.taskId, wait)
       const task = byId.get(status.taskId)
       const dir = task ? (task.worktreePath ?? workingDirFor(settings, task)) : undefined
       const branch = dir ? ports.git.branch(dir) : undefined
       return branch ? { ...status, branch } : status
     })
+  }
+
+  function agentStatuses(): AgentStatus[] {
+    return collect()
+  }
+
+  /** The active workspace's agents and what the waiting ones wait on, for the Inbox. */
+  function agentInbox(): { statuses: AgentStatus[]; waits: AgentWaits } {
+    const waits: AgentWaits = new Map()
+    return { statuses: collect(waits), waits }
+  }
+
+  /** Another workspace's agent records, settled like the active one's. */
+  function settleBackground(statuses: AgentStatus[]): AgentStatus[] {
+    return statuses.map((record) =>
+      record.workspaceId ? settle(record, record.workspaceId).status : record
+    )
+  }
+
+  /** The workspace and task of a terminal's agent, when it runs one. */
+  function agentOf(terminalId: string): string | undefined {
+    const session = terminals.listSessions().find((entry) => entry.id === terminalId)
+    if (!session?.taskId) return undefined
+    return monitorKey(session.workspaceId ?? store.loadSettings().activeWorkspaceId, session.taskId)
+  }
+
+  /**
+   * Records `wait` (`waitKey`'s `question:<id>` / `approval:<id>`) of the agent in `terminalId` as
+   * answered and pushes the change at once, so it leaves Needs you on every client before the
+   * agent's hook or transcript says so. Called when an answer is accepted (`agent:answerQuestion`,
+   * `agent:approval`) and when its conversation stops showing the wait (answered in the terminal).
+   */
+  function waitAnswered(terminalId: string, wait: string): void {
+    const key = agentOf(terminalId)
+    if (!key || !wait) return
+    answered.record(key, wait, now().toISOString())
+    notifyAgentsChanged()
   }
 
   /**
@@ -165,12 +248,16 @@ export function createAgentsService(ports: AgentsServicePorts) {
     closeFinishedReviews(statuses)
 
     const settings = store.loadSettings()
+    const background = store.readBackgroundAgents(settings, settings.activeWorkspaceId)
     const model = buildTrayModel(
       settings,
       store.listWorkspaces(settings),
       statuses,
       tasks.query(),
-      store.readBackgroundAgents(settings, settings.activeWorkspaceId)
+      {
+        ...background,
+        statuses: settleBackground(background.statuses)
+      }
     )
     ports.updateTray(model.statuses, model.titles)
     latestActivity = {
@@ -178,6 +265,7 @@ export function createAgentsService(ports: AgentsServicePorts) {
       byWorkspace: workspaceActivity(model)
     }
     ports.broadcast('workspaces:activity', latestActivity)
+    ports.notifyInbox?.()
     ports.requestAutoRun()
   }
 
@@ -290,6 +378,7 @@ export function createAgentsService(ports: AgentsServicePorts) {
       terminals.killSession(live.id)
     }
     monitor.release(monitorKey(workspaceId, taskId))
+    answered.forget(monitorKey(workspaceId, taskId))
     store.clearAgentStatus(settings, taskId)
     tasks.removeAgent(taskId)
   }
@@ -329,6 +418,9 @@ export function createAgentsService(ports: AgentsServicePorts) {
 
   return {
     agentStatuses,
+    agentInbox,
+    settleBackground,
+    waitAnswered,
     notifyAgentsChanged,
     activity,
     markAgentExited,

@@ -38,6 +38,7 @@ import { createRollup } from './rollup.js'
 import { createRemoteSettings } from './settings.js'
 import { createRemoteTerminals } from './terminals.js'
 import { NotificationGuard, validatingConnection } from './validation.js'
+import type { InboxOverview } from '@core/inboxTriage.js'
 import { createRemoteWorkspaces } from './workspaces.js'
 
 /**
@@ -315,6 +316,8 @@ export function createRemoteRouter(ports: RouterPorts) {
         return rollup.mergedActivity()
       case 'workspaces:boardSummary':
         return workspaces.mergeSummaries((await local()) as Record<string, WorkspaceBoardSummary>)
+      case 'inbox:all':
+        return workspaces.mergeInbox((await local()) as InboxOverview)
       case 'workspaces:switch':
         return switchTo(String(args[0]), local)
       case 'workspaces:create':

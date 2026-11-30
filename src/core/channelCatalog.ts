@@ -73,6 +73,15 @@ export const CHANNEL_CATALOG = {
   'agents:cliStatus': { route: 'active' },
   'agents:mcpStatus': { route: 'active' },
 
+  // The Inbox and its triage, shared by every client (`docs/architecture/tasks.md`, Inbox).
+  // `inbox:all` spans workspaces, so the router merges each connected server's into the local one.
+  'inbox:get': { route: 'active', snapshot: true, offline: 'none' },
+  'inbox:all': { route: 'special' },
+  'inbox:markSeen': { route: 'active', write: true },
+  'inbox:handle': { route: 'active', write: true },
+  'inbox:snooze': { route: 'active', write: true },
+  'inbox:unsnooze': { route: 'active', write: true },
+
   'worklog:load': { route: 'active', snapshot: true },
 
   'review:get': { route: 'active' },
