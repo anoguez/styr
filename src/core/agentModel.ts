@@ -1,4 +1,4 @@
-import type { PromptTemplate, Task } from './types.js'
+import { AGENT_EFFORT_LEVELS, type AgentEffort, type PromptTemplate, type Task } from './types.js'
 
 type ProviderId = 'claude' | 'codex'
 
@@ -22,6 +22,25 @@ export function launchModel(
   const fromTemplate =
     template?.model?.provider === provider ? template.model.name.trim() : undefined
   return own || fromTemplate || undefined
+}
+
+/**
+ * The effort a launch asks the CLI for, or undefined to leave it to the CLI's own configuration.
+ * The same rules as `launchModel`: the task's effort while the launch uses the task's provider, then
+ * the template's when it names this provider. A level the CLI does not accept counts as unset.
+ */
+export function launchEffort(
+  task: Pick<Task, 'provider' | 'effort'>,
+  defaultProvider: ProviderId,
+  provider: ProviderId,
+  template?: Pick<PromptTemplate, 'effort'>
+): AgentEffort | undefined {
+  const accepts = (level: AgentEffort | undefined): AgentEffort | undefined =>
+    level && AGENT_EFFORT_LEVELS[provider].includes(level) ? level : undefined
+  const own = (task.provider ?? defaultProvider) === provider ? accepts(task.effort) : undefined
+  const fromTemplate =
+    template?.effort?.provider === provider ? accepts(template.effort.level) : undefined
+  return own ?? fromTemplate
 }
 
 /** `models` with `name` registered: trimmed, and not twice. Unchanged for a blank or known name. */

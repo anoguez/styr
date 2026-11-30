@@ -4,6 +4,8 @@ import {
   blockerState,
   changesTitle,
   choosePreset,
+  effortFor,
+  inheritedEffort,
   inheritedModel,
   modelOptions,
   initialForm,
@@ -28,7 +30,8 @@ const settings = {
       id: 'spec',
       name: 'Spec the task',
       template: '',
-      model: { provider: 'claude', name: ' opus ' }
+      model: { provider: 'claude', name: ' opus ' },
+      effort: { provider: 'claude', level: 'max' }
     },
     { id: 'implement', name: 'Implement the task', template: '' }
   ],
@@ -193,6 +196,29 @@ describe('inheritedModel', () => {
     expect(
       inheritedModel(settings, { ...blank, promptTemplateId: 'spec', provider: 'codex' })
     ).toBeUndefined()
+  })
+})
+
+describe('inheritedEffort', () => {
+  it('names the effort the effective template sets for the task provider', () => {
+    expect(inheritedEffort(settings, blank)).toBeUndefined()
+    expect(inheritedEffort(settings, { ...blank, promptTemplateId: 'spec' })).toBe('max')
+    expect(
+      inheritedEffort(settings, { ...blank, promptTemplateId: 'spec', provider: 'codex' })
+    ).toBeUndefined()
+  })
+})
+
+describe('the effort field', () => {
+  it('saves a chosen effort and leaves Default unset', () => {
+    expect(taskPayload({ ...blank, effort: 'high' }).effort).toBe('high')
+    expect(taskPayload({ ...blank, effort: '' }).effort).toBeUndefined()
+  })
+
+  it('keeps a level across a provider switch only while that CLI accepts it', () => {
+    expect(effortFor('codex', 'xhigh')).toBe('xhigh')
+    expect(effortFor('codex', '')).toBe('')
+    expect(effortFor('claude', 'turbo' as never)).toBe('')
   })
 })
 

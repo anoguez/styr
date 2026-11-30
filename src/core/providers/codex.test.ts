@@ -57,6 +57,35 @@ describe('codexCommand', () => {
     ).not.toContain('--model')
   })
 
+  it('passes a chosen effort as a quoted config override to fresh, resumed and forked threads', () => {
+    const base = {
+      sessionId: 'id',
+      cwd: '/w',
+      effort: 'xhigh' as const,
+      syntax: syntaxFor('posix')
+    }
+    expect(codexCommand(settings, { ...base, resume: false })).toContain(
+      `--cd '/w' -c 'model_reasoning_effort=xhigh' --sandbox`
+    )
+    expect(codexCommand(settings, { ...base, resume: true })).toBe(
+      `codex resume --remote unix:// --cd '/w' -c 'model_reasoning_effort=xhigh' id`
+    )
+    expect(codexCommand(settings, { ...base, resume: false, forkFrom: 'src' })).toContain(
+      `-c 'model_reasoning_effort=xhigh' --sandbox`
+    )
+  })
+
+  it('passes no effort override when none is chosen', () => {
+    expect(
+      codexCommand(settings, {
+        sessionId: 'id',
+        resume: false,
+        cwd: '/w',
+        syntax: syntaxFor('posix')
+      })
+    ).not.toContain('model_reasoning_effort')
+  })
+
   it('quotes a working directory containing spaces and quotes', () => {
     const command = codexCommand(settings, {
       sessionId: 'id',

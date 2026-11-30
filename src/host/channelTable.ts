@@ -1,7 +1,12 @@
 import { z } from 'zod'
 import { loadSettings } from '@core/settingsStore.js'
 import { sourceProviders } from '@core/sources/index.js'
-import { questionAnswersSchema, taskStatusSchema } from '@core/taskSchema.js'
+import {
+  questionAnswersSchema,
+  taskDraftSchema,
+  taskPatchSchema,
+  taskStatusSchema
+} from '@core/taskSchema.js'
 import { uploadImage } from '@host/attachments.js'
 import { listDirectories } from '@host/directories.js'
 import type { createAgentCliChecks } from '@host/agentCli.js'
@@ -153,8 +158,9 @@ export function createChannelTable(services: ChannelServices): {
     'tasks:get': channel(z.tuple([str]), (id) => tasksService.get(id)),
     'tasks:problems': channel(none, () => tasksService.problems()),
     'tasks:removeWorktree': channel(z.tuple([str]), (id) => tasksService.removeWorktree(id)),
-    'tasks:create': channel(z.tuple([z.unknown()]), (draft) => tasksService.create(draft)),
-    'tasks:update': channel(z.tuple([str, z.unknown()]), (id, patch) =>
+    // Spelled out, so the protocol schema tells a device (the phone) which fields it may send.
+    'tasks:create': channel(z.tuple([taskDraftSchema]), (draft) => tasksService.create(draft)),
+    'tasks:update': channel(z.tuple([str, taskPatchSchema]), (id, patch) =>
       tasksService.update(id, patch)
     ),
     'tasks:note': channel(z.tuple([str, str, str]), (id, author, message) =>

@@ -371,7 +371,218 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "array",
         "prefixItems": [
-          {}
+          {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string",
+                "minLength": 1
+              },
+              "description": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "backlog",
+                  "in_progress",
+                  "in_review",
+                  "done"
+                ]
+              },
+              "priority": {
+                "type": "string",
+                "enum": [
+                  "low",
+                  "medium",
+                  "high",
+                  "urgent"
+                ]
+              },
+              "readiness": {
+                "type": "string",
+                "enum": [
+                  "ready",
+                  "needs_spec"
+                ]
+              },
+              "project": {
+                "type": "string"
+              },
+              "tags": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "repoPath": {
+                "type": "string"
+              },
+              "orchestrate": {
+                "type": "boolean"
+              },
+              "useWorktree": {
+                "type": "boolean"
+              },
+              "baseBranch": {
+                "type": "string"
+              },
+              "worktreePath": {
+                "type": "string"
+              },
+              "extraRepos": {
+                "maxItems": 5,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "repoPath": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "baseBranch": {
+                      "type": "string"
+                    },
+                    "worktreePath": {
+                      "type": "string"
+                    },
+                    "prUrl": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "repoPath"
+                  ]
+                }
+              },
+              "blockedBy": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^TASK-\\d+$"
+                }
+              },
+              "contextFiles": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "promptTemplateId": {
+                "type": "string"
+              },
+              "provider": {
+                "type": "string",
+                "enum": [
+                  "claude",
+                  "codex"
+                ]
+              },
+              "model": {
+                "type": "string"
+              },
+              "effort": {
+                "type": "string",
+                "enum": [
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh",
+                  "max"
+                ]
+              },
+              "sessions": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "provider": {
+                      "default": "claude",
+                      "type": "string",
+                      "enum": [
+                        "claude",
+                        "codex"
+                      ]
+                    },
+                    "startedAt": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "templateId": {
+                      "type": "string"
+                    },
+                    "dispatch": {
+                      "type": "string",
+                      "enum": [
+                        "spec",
+                        "implement",
+                        "review"
+                      ]
+                    },
+                    "sentBack": {
+                      "type": "boolean",
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "startedAt",
+                    "label"
+                  ]
+                }
+              },
+              "externalRef": {
+                "type": "object",
+                "properties": {
+                  "provider": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "url": {
+                    "type": "string"
+                  },
+                  "sourceId": {
+                    "type": "string"
+                  },
+                  "target": {
+                    "type": "string"
+                  },
+                  "remoteUpdatedAt": {
+                    "type": "string"
+                  },
+                  "syncedHash": {
+                    "type": "string"
+                  },
+                  "syncedTitleHash": {
+                    "type": "string"
+                  },
+                  "syncedBodyHash": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "provider",
+                  "id"
+                ]
+              },
+              "prUrl": {
+                "type": "string"
+              },
+              "order": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "title"
+            ]
+          }
         ],
         "items": false,
         "minItems": 1,
@@ -387,7 +598,232 @@
           {
             "type": "string"
           },
-          {}
+          {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string",
+                "minLength": 1
+              },
+              "description": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "backlog",
+                  "in_progress",
+                  "in_review",
+                  "done"
+                ]
+              },
+              "priority": {
+                "type": "string",
+                "enum": [
+                  "low",
+                  "medium",
+                  "high",
+                  "urgent"
+                ]
+              },
+              "readiness": {
+                "type": "string",
+                "enum": [
+                  "ready",
+                  "needs_spec"
+                ]
+              },
+              "project": {
+                "type": "string"
+              },
+              "tags": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "repoPath": {
+                "type": "string"
+              },
+              "orchestrate": {
+                "type": "boolean"
+              },
+              "useWorktree": {
+                "type": "boolean"
+              },
+              "baseBranch": {
+                "type": "string"
+              },
+              "worktreePath": {
+                "type": "string"
+              },
+              "extraRepos": {
+                "maxItems": 5,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "repoPath": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "baseBranch": {
+                      "type": "string"
+                    },
+                    "worktreePath": {
+                      "type": "string"
+                    },
+                    "prUrl": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "repoPath"
+                  ]
+                }
+              },
+              "blockedBy": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^TASK-\\d+$"
+                }
+              },
+              "contextFiles": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "promptTemplateId": {
+                "type": "string"
+              },
+              "provider": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "claude",
+                      "codex"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "model": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "effort": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "low",
+                      "medium",
+                      "high",
+                      "xhigh",
+                      "max"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "sessions": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "provider": {
+                      "default": "claude",
+                      "type": "string",
+                      "enum": [
+                        "claude",
+                        "codex"
+                      ]
+                    },
+                    "startedAt": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "templateId": {
+                      "type": "string"
+                    },
+                    "dispatch": {
+                      "type": "string",
+                      "enum": [
+                        "spec",
+                        "implement",
+                        "review"
+                      ]
+                    },
+                    "sentBack": {
+                      "type": "boolean",
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "startedAt",
+                    "label"
+                  ]
+                }
+              },
+              "externalRef": {
+                "type": "object",
+                "properties": {
+                  "provider": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "url": {
+                    "type": "string"
+                  },
+                  "sourceId": {
+                    "type": "string"
+                  },
+                  "target": {
+                    "type": "string"
+                  },
+                  "remoteUpdatedAt": {
+                    "type": "string"
+                  },
+                  "syncedHash": {
+                    "type": "string"
+                  },
+                  "syncedTitleHash": {
+                    "type": "string"
+                  },
+                  "syncedBodyHash": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "provider",
+                  "id"
+                ]
+              },
+              "prUrl": {
+                "type": "string"
+              },
+              "order": {
+                "type": "number"
+              }
+            }
+          }
         ],
         "items": false,
         "minItems": 2,

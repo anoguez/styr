@@ -1,4 +1,4 @@
-import type { OrchestrationLane } from './agents.js'
+import type { AgentEffort, OrchestrationLane } from './agents.js'
 
 export const TASK_STATUSES = ['backlog', 'in_progress', 'in_review', 'done'] as const
 export type TaskStatus = (typeof TASK_STATUSES)[number]
@@ -75,6 +75,11 @@ export interface Task {
    * Unset leaves the choice to the prompt template, then to the CLI's own default.
    */
   model?: string
+  /**
+   * The effort the task's own provider runs with (`--effort` for Claude Code, Codex's
+   * `model_reasoning_effort`). Unset leaves it to the prompt template, then to the CLI's own setting.
+   */
+  effort?: AgentEffort
   agentSession?: { provider: 'claude' | 'codex'; id: string }
   sessions: TaskSessionRef[]
   externalRef?: ExternalRef

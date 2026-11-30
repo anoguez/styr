@@ -8,14 +8,16 @@ import {
   presetFields,
   presetFromFields
 } from '@core/taskPreset.js'
-import type {
-  ExtraRepo,
-  Settings,
-  Task,
-  TaskPreset,
-  TaskPriority,
-  TaskReadiness,
-  TaskStatus
+import {
+  AGENT_EFFORT_LEVELS,
+  type AgentEffort,
+  type ExtraRepo,
+  type Settings,
+  type Task,
+  type TaskPreset,
+  type TaskPriority,
+  type TaskReadiness,
+  type TaskStatus
 } from '@core/types.js'
 import { fileName } from './terminalPath.js'
 
@@ -40,6 +42,8 @@ export interface TaskForm {
   provider: 'claude' | 'codex'
   /** Empty leaves the model to the prompt template, then to the CLI. */
   model: string
+  /** Empty leaves the effort to the prompt template, then to the CLI's own configuration. */
+  effort: AgentEffort | ''
   description: string
 }
 
@@ -63,6 +67,7 @@ export function toForm(task: Task | null, settings: Settings): TaskForm {
     promptTemplateId: task?.promptTemplateId ?? '',
     provider: task?.provider ?? settings.defaultProvider,
     model: task?.model ?? '',
+    effort: task?.effort ?? '',
     description: task?.description ?? ''
   }
 }
@@ -72,7 +77,8 @@ export function withPreset(form: TaskForm, preset: TaskPreset, settings: Setting
   const fields = presetFields(preset, settings)
   // A model is named for one provider, so it does not survive a preset that switches provider.
   const model = fields.provider === form.provider ? form.model : ''
-  return { ...form, ...fields, model, title: fields.title || form.title }
+  const effort = effortFor(fields.provider, form.effort)
+  return { ...form, ...fields, model, effort, title: fields.title || form.title }
 }
 
 function formPresetFields(form: TaskForm): ReturnType<typeof presetFields> {
@@ -171,6 +177,7 @@ export function taskPayload(form: TaskForm) {
     promptTemplateId: form.promptTemplateId || undefined,
     provider: form.provider,
     model: form.model.trim() || undefined,
+    effort: form.effort || undefined,
     description: form.description
   }
 }
@@ -200,6 +207,28 @@ export function inheritedModel(
 ): string | undefined {
   const { model } = resolveTemplateFor(settings, form)
   return model?.provider === form.provider ? model.name.trim() || undefined : undefined
+}
+
+/**
+ * The effort the task would run with when its own Effort is left empty: the one the prompt template
+ * Start runs names for the task's provider, or undefined for the CLI's own configuration.
+ */
+export function inheritedEffort(
+  settings: Settings,
+  form: Pick<TaskForm, 'status' | 'readiness' | 'promptTemplateId' | 'provider'>
+): AgentEffort | undefined {
+  const { effort } = resolveTemplateFor(settings, form)
+  return effort?.provider === form.provider
+    ? effortFor(form.provider, effort.level) || undefined
+    : undefined
+}
+
+/** `effort` if `provider`'s CLI accepts it, else empty (Default): kept across a provider switch. */
+export function effortFor(
+  provider: 'claude' | 'codex',
+  effort: AgentEffort | ''
+): AgentEffort | '' {
+  return effort && AGENT_EFFORT_LEVELS[provider].includes(effort) ? effort : ''
 }
 
 /**

@@ -7,6 +7,7 @@ import {
   DEFAULT_DONE_CAP,
   DEFAULT_SHORTCUTS,
   DEFAULT_TERMINAL_PALETTE,
+  EFFORT_LEVELS,
   MAX_EXTRA_REPOS,
   MAX_TASK_PRESETS,
   ORCHESTRATION_LANES,
@@ -136,6 +137,7 @@ export const taskFrontmatterSchema = z.object({
   promptTemplateId: z.string().optional(),
   provider: z.enum(['claude', 'codex']).optional(),
   model: z.string().optional(),
+  effort: z.enum(EFFORT_LEVELS).optional(),
   agentSession: z.object({ provider: z.enum(['claude', 'codex']), id: z.string() }).optional(),
   sessions: z.array(taskSessionRefSchema).default([]),
   externalRef: externalRefSchema.optional(),
@@ -172,13 +174,25 @@ export const taskDraftSchema = z.object({
   promptTemplateId: z.string().optional(),
   provider: z.enum(['claude', 'codex']).optional(),
   model: z.string().optional(),
+  effort: z.enum(EFFORT_LEVELS).optional(),
   sessions: z.array(taskSessionRefSchema).optional(),
   externalRef: externalRefSchema.optional(),
   prUrl: z.string().optional(),
   order: z.number().optional()
 })
 
-export const taskPatchSchema = taskDraftSchema.partial()
+/** An optional field a patch may clear: JSON has no `undefined`, so a client sends `null` instead. */
+const clearable = <T extends z.ZodType>(schema: T) =>
+  schema
+    .nullable()
+    .transform((value) => value ?? undefined)
+    .optional()
+
+export const taskPatchSchema = taskDraftSchema.partial().extend({
+  provider: clearable(z.enum(['claude', 'codex'])),
+  model: clearable(z.string()),
+  effort: clearable(z.enum(EFFORT_LEVELS))
+})
 
 export const taskFilterSchema = z.object({
   status: z.union([taskStatusSchema, z.array(taskStatusSchema)]).optional(),
@@ -192,7 +206,10 @@ export const promptTemplateSchema = z.object({
   id: z.string(),
   name: z.string(),
   template: z.string(),
-  model: z.object({ provider: z.enum(['claude', 'codex']), name: z.string().min(1) }).optional()
+  model: z.object({ provider: z.enum(['claude', 'codex']), name: z.string().min(1) }).optional(),
+  effort: z
+    .object({ provider: z.enum(['claude', 'codex']), level: z.enum(EFFORT_LEVELS) })
+    .optional()
 })
 
 export const promptRoutingSchema = z.object({

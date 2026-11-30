@@ -16,6 +16,7 @@ async function setup() {
     baseBranch: 'main',
     provider: 'codex',
     model: 'gpt',
+    effort: 'high',
     contextFiles: ['a.md'],
     readiness: 'needs_spec'
   })
@@ -42,6 +43,7 @@ describe('splitTask', () => {
         baseBranch: 'main',
         provider: 'codex',
         model: 'gpt',
+        effort: 'high',
         contextFiles: ['a.md'],
         readiness: 'ready'
       })

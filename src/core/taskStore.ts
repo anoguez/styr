@@ -222,6 +222,7 @@ export function createTask(draft: TaskDraft): Task {
     promptTemplateId: draft.promptTemplateId,
     provider: draft.provider,
     model: draft.model?.trim() || undefined,
+    effort: draft.effort,
     sessions: draft.sessions ?? [],
     externalRef: draft.externalRef,
     prUrl: draft.prUrl,

@@ -3,9 +3,12 @@ import { AGENT_PROVIDER_LABELS, type PromptTemplate } from '@core/types.js'
 import { Hint, Select, inputBase } from '../ui.js'
 import {
   addTemplate,
+  effortChoices,
+  effortValue,
   insertToken,
   modelChoices,
   modelValue,
+  parseEffortValue,
   parseModelValue,
   removeTemplate,
   routedTo
@@ -181,6 +184,37 @@ export function TemplatesSection({
               {selected.model
                 ? `Used when ${AGENT_PROVIDER_LABELS[selected.model.provider]} runs this template; a model set on the task wins.`
                 : 'Each CLI runs its own default. Register models under Agents to pick one here.'}
+            </Hint>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-center gap-2.5">
+              <span className="text-[12px] text-dim">Effort</span>
+              <div className="w-full max-w-[260px]">
+                <Select
+                  compact
+                  aria-label="Template effort"
+                  value={effortValue(selected.effort)}
+                  onChange={(event) =>
+                    updateTemplate({ effort: parseEffortValue(event.target.value) })
+                  }
+                >
+                  <option value="">Default</option>
+                  {effortChoices(draft, selected.effort).map((group) => (
+                    <optgroup key={group.provider} label={AGENT_PROVIDER_LABELS[group.provider]}>
+                      {group.levels.map((level) => (
+                        <option key={level} value={`${group.provider}:${level}`}>
+                          {level}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </Select>
+              </div>
+            </div>
+            <Hint>
+              {selected.effort
+                ? `Used when ${AGENT_PROVIDER_LABELS[selected.effort.provider]} runs this template; an effort set on the task wins.`
+                : 'Each CLI runs at its configured effort.'}
             </Hint>
           </div>
           <textarea

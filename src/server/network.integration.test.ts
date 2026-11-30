@@ -204,6 +204,22 @@ describe.skipIf(!enabled)('styr serve --listen (integration)', { timeout: 60_000
     // The task is a file on the "Mac", and the owner's board sees it at once.
     const seen = (await owner.request('tasks:list', [])) as Task[]
     expect(seen.map((each) => each.id)).toContain(task.id)
+    // The phone sets how an agent runs the task, and clears it with null (JSON has no undefined).
+    await expect(
+      first.peer.request('tasks:update', [
+        task.id,
+        { provider: 'claude', model: 'opus', effort: 'high' }
+      ])
+    ).resolves.toMatchObject({ provider: 'claude', model: 'opus', effort: 'high' })
+    const cleared = (await first.peer.request('tasks:update', [
+      task.id,
+      { model: null, effort: null }
+    ])) as Task
+    expect(cleared).toMatchObject({ provider: 'claude' })
+    expect(cleared.model ?? cleared.effort).toBeUndefined()
+    await expect(
+      first.peer.request('tasks:update', [task.id, { effort: 'turbo' }])
+    ).rejects.toThrow()
 
     const session = (await first.peer.request('terminal:create', [
       { shell: '/bin/bash', title: 'phone shell' }

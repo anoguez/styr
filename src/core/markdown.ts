@@ -1,7 +1,14 @@
 import matter from 'gray-matter'
 import { migrateProviderFields } from './migrateTask.js'
 import { TASK_ID_RE, taskFrontmatterSchema } from './taskSchema.js'
-import { MAX_EXTRA_REPOS, type ActivityEntry, type ExtraRepo, type Task } from './types.js'
+import {
+  EFFORT_LEVELS,
+  MAX_EXTRA_REPOS,
+  type ActivityEntry,
+  type AgentEffort,
+  type ExtraRepo,
+  type Task
+} from './types.js'
 
 const ACTIVITY_MARKER = '<!-- styr:activity -->'
 // A hand-written file may carry the heading without the marker; the marker is only ever written by us.
@@ -66,6 +73,12 @@ export function hasFrontmatter(raw: string): boolean {
 function normaliseModel(value: unknown): unknown {
   const text = typeof value === 'number' ? String(value) : value
   return typeof text === 'string' ? text.trim() || undefined : text
+}
+
+/** A hand-written effort, any case; one no CLI knows is dropped rather than failing the file. */
+function normaliseEffort(value: unknown): AgentEffort | undefined {
+  const text = typeof value === 'string' ? value.trim().toLowerCase() : ''
+  return (EFFORT_LEVELS as readonly string[]).includes(text) ? (text as AgentEffort) : undefined
 }
 
 function normaliseToken(value: unknown): unknown {
@@ -203,6 +216,7 @@ function tolerate(data: Record<string, unknown>): Record<string, unknown> {
   }
   if ('blockedBy' in out) out.blockedBy = normaliseBlockers(out.blockedBy)
   if ('model' in out) out.model = normaliseModel(out.model)
+  if ('effort' in out) out.effort = normaliseEffort(out.effort)
   if ('extraRepos' in out) out.extraRepos = normaliseExtraRepos(out.extraRepos, out.repoPath)
   for (const field of TIMESTAMP_FIELDS) {
     if (out[field] instanceof Date) out[field] = out[field].toISOString()
@@ -239,6 +253,7 @@ export function serialiseTask(task: Task): string {
     ...(task.promptTemplateId ? { promptTemplateId: task.promptTemplateId } : {}),
     ...(task.provider ? { provider: task.provider } : {}),
     ...(task.model ? { model: task.model } : {}),
+    ...(task.effort ? { effort: task.effort } : {}),
     ...(task.agentSession ? { agentSession: task.agentSession } : {}),
     ...(task.sessions.length > 0 ? { sessions: task.sessions } : {}),
     ...(task.externalRef ? { externalRef: task.externalRef } : {}),

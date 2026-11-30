@@ -144,6 +144,29 @@ describe('task Markdown', () => {
     expect(serialiseTask({ ...task, model: undefined })).not.toContain('model:')
   })
 
+  it('reads a hand-written effort in any case, dropping one no CLI knows', () => {
+    const read = (effort: string): string | undefined =>
+      parseTaskMarkdown(
+        [
+          '---',
+          'id: TASK-0046',
+          'title: Effort',
+          `effort: ${effort}`,
+          'createdAt: 2026-10-01T07:00:00.000Z',
+          'updatedAt: 2026-10-01T07:00:00.000Z',
+          '---',
+          ''
+        ].join('\n'),
+        '/t/TASK-0046.md'
+      ).effort
+
+    expect(read(' High ')).toBe('high')
+    expect(read('turbo')).toBeUndefined()
+    expect(read('""')).toBeUndefined()
+    expect(serialiseTask({ ...task, effort: 'xhigh' })).toContain('effort: xhigh')
+    expect(serialiseTask({ ...task, effort: undefined })).not.toContain('effort:')
+  })
+
   it('writes no blockedBy key when there are none', () => {
     expect(serialiseTask({ ...task, blockedBy: [] })).not.toContain('blockedBy')
   })

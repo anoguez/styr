@@ -3,7 +3,7 @@ import { closeSync, existsSync, openSync, readSync, readdirSync, statSync } from
 import { homedir } from 'node:os'
 import { join, relative, sep } from 'node:path'
 import type { ShellSyntax } from '../shell.js'
-import type { Settings } from '../types.js'
+import type { AgentEffort, Settings } from '../types.js'
 import { parseMcpGet } from './mcpGet.js'
 import type { AgentProvider, TranscriptUsage, TranscriptUsageReader } from './types.js'
 
@@ -200,6 +200,8 @@ export interface CodexCommandInput {
   cwd: string
   /** The model to run; undefined leaves Codex's configured default. */
   model?: string
+  /** The reasoning effort (`model_reasoning_effort`); undefined leaves Codex's configured one. */
+  effort?: AgentEffort
   prompt?: string
   /** The task's other repositories, made writable beside `cwd` with `--add-dir`. */
   extraDirs?: readonly string[]
@@ -214,14 +216,26 @@ export interface CodexCommandInput {
  */
 export function codexCommand(
   settings: Pick<Settings, 'codexCommand' | 'codexApprovalReviewer'>,
-  { sessionId, resume, forkFrom, cwd, model, prompt, extraDirs = [], syntax }: CodexCommandInput
+  {
+    sessionId,
+    resume,
+    forkFrom,
+    cwd,
+    model,
+    effort,
+    prompt,
+    extraDirs = [],
+    syntax
+  }: CodexCommandInput
 ): string {
   const codex = syntax.invoke(settings.codexCommand)
   const modelArg = model ? ` --model ${syntax.quote(model)}` : ''
+  // A config override, which the TUI, `resume` and `fork` all accept.
+  const effortArg = effort ? ` -c ${syntax.quote(`model_reasoning_effort=${effort}`)}` : ''
   // `--add-dir` is accepted by the TUI, `resume` and `fork` alike; it widens the workspace-write
   // sandbox to the other repositories' worktrees.
   const dirArgs = extraDirs.map((dir) => ` --add-dir ${syntax.quote(dir)}`).join('')
-  const daemonArgs = `--remote unix:// --cd ${syntax.quote(cwd)}${dirArgs}${modelArg}`
+  const daemonArgs = `--remote unix:// --cd ${syntax.quote(cwd)}${dirArgs}${modelArg}${effortArg}`
   if (resume) return `${codex} resume ${daemonArgs} ${sessionId}${prompt ? ` ${prompt}` : ''}`
 
   // `--approve-for-me` brings its own workspace-write sandbox and codex rejects it alongside `--sandbox`.
@@ -241,13 +255,25 @@ export const codexProvider: AgentProvider = {
   id: 'codex',
   label: 'Codex',
   newSessionId: () => randomUUID(),
-  buildCommand({ settings, sessionId, resume, forkFrom, cwd, model, prompt, extraDirs, syntax }) {
+  buildCommand({
+    settings,
+    sessionId,
+    resume,
+    forkFrom,
+    cwd,
+    model,
+    effort,
+    prompt,
+    extraDirs,
+    syntax
+  }) {
     return codexCommand(settings, {
       sessionId,
       resume,
       forkFrom,
       cwd,
       model,
+      effort,
       prompt,
       extraDirs,
       syntax
