@@ -672,7 +672,10 @@ function Detail({
           <span className={`text-[11.5px] font-medium ${itemDot(item)}`}>{itemStatus(item)}</span>
           <span className="ml-auto font-mono text-[10.5px] text-faint">{timeAgo(item.at)}</span>
         </span>
-        <p className="m-0 text-[13px] leading-[1.5] text-ink">{item.reason}</p>
+        {/* A question or approval card says it itself. */}
+        {wait?.terminalId ? null : (
+          <p className="m-0 text-[13px] leading-[1.5] text-ink">{item.reason}</p>
+        )}
         {wait ? (
           <WaitCard
             key={waitKey(item)}
