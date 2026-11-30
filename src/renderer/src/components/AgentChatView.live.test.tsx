@@ -1,0 +1,195 @@
+// @vitest-environment happy-dom
+import { act, createElement, createRef, type ReactNode } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { AgentConversation, ConversationMessage } from '@core/agentConversation.js'
+import type { AgentChatPort } from '../lib/agentChat/agentChat.js'
+import { UNCONFIRMED_AFTER_MS } from '../lib/agentChat/pendingPrompts.js'
+import { useAgentChat, type AgentChat } from '../lib/agentChat/useAgentChat.js'
+import { AgentChatPane, type AgentRun } from './AgentChatView.js'
+
+/**
+ * The chat's live feedback, driven as the person sees it: a prompt sent, then the conversation
+ * file catching up write by write, on a fake clock.
+ */
+
+declare global {
+  var IS_REACT_ACT_ENVIRONMENT: boolean
+}
+
+const run: AgentRun = { id: 'cmd-1', provider: 'claude' }
+const said = (role: 'user' | 'assistant', text: string): ConversationMessage => ({
+  role,
+  text,
+  toolUses: []
+})
+const before = [said('user', 'Hi'), said('assistant', 'Hello! What shall we do?')]
+const write = (at: number, extra: Partial<AgentConversation>): AgentConversation => ({
+  at: new Date(at).toISOString(),
+  working: false,
+  promptInbox: true,
+  messages: before,
+  ...extra
+})
+
+const port = (): AgentChatPort => ({
+  conversation: () => Promise.resolve(null),
+  onConversation: () => () => undefined,
+  sendPrompt: vi.fn(() => Promise.resolve(true)),
+  approval: () => Promise.resolve(),
+  answerQuestion: () => Promise.resolve(),
+  write: vi.fn()
+})
+
+let host: HTMLDivElement
+let root: Root
+let chat: AgentChat
+const chatPort = port()
+
+function Chat({ conversation }: { conversation: AgentConversation }): ReactNode {
+  chat = useAgentChat({
+    sessionId: 't1',
+    run: run.id,
+    provider: 'claude',
+    conversation,
+    write: vi.fn(),
+    port: chatPort,
+    now: () => Date.now()
+  })
+  return createElement(AgentChatPane, {
+    agent: chat,
+    run,
+    inputRef: createRef<HTMLTextAreaElement>(),
+    onShowTerminal: () => undefined
+  })
+}
+
+const show = (conversation: AgentConversation): void =>
+  act(() => root.render(createElement(Chat, { conversation })))
+const pending = (): HTMLElement[] => [...host.querySelectorAll<HTMLElement>('[data-pending]')]
+const status = (): string =>
+  [...host.querySelectorAll('[role="status"]')].map((node) => node.textContent).join(' | ')
+const yours = (text: string): number =>
+  [...host.querySelectorAll('section[aria-label^="Your message"]')].filter((node) =>
+    node.textContent?.includes(text)
+  ).length
+const tick = (ms: number): void => act(() => void vi.advanceTimersByTime(ms))
+
+beforeEach(() => {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  vi.useFakeTimers({ now: 0 })
+  vi.stubGlobal('requestAnimationFrame', (next: () => void) => {
+    next()
+    return 0
+  })
+  host = document.createElement('div')
+  document.body.append(host)
+  root = createRoot(host)
+})
+
+afterEach(() => {
+  act(() => root.unmount())
+  host.remove()
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
+
+describe('the chat after a send', () => {
+  it('shows the message and “Thinking…” at once, then the stream, then the transcript’s copy alone', () => {
+    show(write(0, {}))
+    act(() => chat.onSubmit('Fix the flaky test'))
+    // At once: nothing from the CLI yet.
+    expect(pending().map((node) => node.dataset.pending)).toEqual(['sending'])
+    expect(status()).toContain('Sending…')
+    expect(status()).toMatch(/Thinking….*0s/)
+
+    // The CLI took it: a turn runs, its transcript still the old one.
+    tick(800)
+    show(write(800, { working: true }))
+    expect(pending().map((node) => node.dataset.pending)).toEqual(['sent'])
+
+    // Its reply streams in, under the message it answers.
+    tick(2_400)
+    show(write(3_200, { working: true, streaming: 'The test races the' }))
+    expect(status()).toMatch(/Writing….*3s/)
+    const html = host.innerHTML
+    expect(html.indexOf('Fix the flaky test')).toBeLessThan(html.indexOf('The test races the'))
+    expect(host.querySelector('[aria-busy="true"]')?.textContent).toContain('The test races the')
+
+    // A tool runs.
+    tick(1_000)
+    show(
+      write(4_200, {
+        working: true,
+        messages: [
+          ...before,
+          said('user', 'Fix the flaky test'),
+          {
+            role: 'assistant',
+            text: 'The test races the watcher.',
+            toolUses: [{ id: 'b1', tool: 'Bash', input: { command: 'yarn test watcher' } }]
+          }
+        ]
+      })
+    )
+    // The transcript has it now: one bubble, the real one.
+    expect(pending()).toEqual([])
+    expect(yours('Fix the flaky test')).toBe(1)
+    expect(status()).toMatch(/Bash yarn test watcher.*4s/)
+
+    // The turn ends: the final reply in place of the stream, no line left running.
+    tick(61_000)
+    show(
+      write(65_200, {
+        messages: [
+          ...before,
+          said('user', 'Fix the flaky test'),
+          said('assistant', 'The test races the watcher. Fixed.')
+        ]
+      })
+    )
+    expect(yours('Fix the flaky test')).toBe(1)
+    expect(host.querySelector('[aria-busy="true"]')).toBeNull()
+    expect(host.textContent).toContain('The test races the watcher. Fixed.')
+    expect(status()).not.toContain('Thinking')
+    expect(chat.working).toBe(false)
+  })
+
+  it('times the turn and says to check the terminal when the CLI never answers', () => {
+    show(write(0, {}))
+    act(() => chat.onSubmit('Anyone there?'))
+    tick(5_000)
+    expect(status()).toMatch(/Thinking….*5s/)
+    tick(UNCONFIRMED_AFTER_MS - 5_000)
+    expect(status()).toContain('Not confirmed yet. Check the terminal.')
+    // Quietly: the bubble stays, "Working…" stops, nothing alarms.
+    expect(chat.working).toBe(false)
+    expect(status()).not.toContain('Thinking')
+    expect(host.querySelector('.text-danger')).toBeNull()
+  })
+
+  it('queues a message sent while the agent works, until its own turn', () => {
+    const busy = write(0, { working: true, messages: [...before, said('user', 'Go')] })
+    show(busy)
+    act(() => chat.onSubmit('And then the docs'))
+    expect(pending().map((node) => node.dataset.pending)).toEqual(['queued'])
+    tick(UNCONFIRMED_AFTER_MS * 2)
+    expect(status()).toContain('Queued')
+    // The CLI takes it into the running turn.
+    show(
+      write(UNCONFIRMED_AFTER_MS * 2, {
+        ...busy,
+        messages: [...busy.messages, said('user', 'And then the docs')]
+      })
+    )
+    expect(pending()).toEqual([])
+    expect(yours('And then the docs')).toBe(1)
+  })
+
+  it('waits on no slash command: the CLI’s own interface answers it', () => {
+    show(write(0, {}))
+    act(() => chat.onSubmit('/compact'))
+    expect(pending()).toEqual([])
+    expect(chat.working).toBe(false)
+  })
+})

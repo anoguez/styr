@@ -195,6 +195,8 @@ export function AgentChatPane({
         <AgentBlockList
           blocks={agent.blocks}
           working={agent.working}
+          pending={agent.pending}
+          turn={agent.turn}
           label={label}
           approval={agent.approval}
           inputRef={inputRef}

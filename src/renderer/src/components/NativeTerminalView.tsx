@@ -225,6 +225,8 @@ export function NativeTerminalView({
         <AgentBlockList
           blocks={agent.blocks}
           working={agent.working}
+          pending={agent.pending}
+          turn={agent.turn}
           label={AGENT_PROVIDER_LABELS[provider]}
           approval={agent.approval}
           inputRef={inputRef}

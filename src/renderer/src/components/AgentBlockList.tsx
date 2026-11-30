@@ -1,7 +1,9 @@
 import type { ChatImage } from '../lib/agentChat/agentChat.js'
+import type { PendingBubble, TurnStatus } from '../lib/agentChat/useAgentChat.js'
 import {
   groupToolCalls,
   isRunning,
+  liveLine,
   summarizeToolGroup,
   type ChatRow,
   type ToolGroup
@@ -88,6 +90,8 @@ interface Answered {
 export function AgentBlockList({
   blocks,
   working,
+  pending = NO_PENDING,
+  turn = null,
   label,
   approval,
   inputRef,
@@ -105,6 +109,10 @@ export function AgentBlockList({
 }: {
   blocks: StyrBlock[]
   working: boolean
+  /** Prompts sent from here that the transcript has not recorded yet, drawn as pending bubbles. */
+  pending?: PendingBubble[]
+  /** What the running turn does and for how long, in its "Working…" line. */
+  turn?: TurnStatus | null
   /** The agent CLI's name, e.g. "Claude Code". */
   label: string
   /** The agent waits on the person (a permission, a question). */
@@ -139,8 +147,16 @@ export function AgentBlockList({
   const diffs = new Map(
     blocks.filter((block): block is DiffBlock => block.kind === 'diff').map((d) => [d.parentId, d])
   )
-  const rows = blocks.filter(
+  const conversationRows = blocks.filter(
     (block): block is ChatRow => block.kind === 'agent-message' || block.kind === 'agent-tool-call'
+  )
+  // A prompt on its way goes where its turn starts: before the reply already streaming for it. One
+  // queued behind a running turn waits under that turn's "Working…".
+  const bubbles = new Map(pending.map((bubble) => [pendingRowId(bubble.id), bubble]))
+  const queued = pending.filter((bubble) => bubble.status === 'queued')
+  const rows = withPending(
+    conversationRows,
+    pending.filter((bubble) => bubble.status !== 'queued')
   )
   // The questions answered from here show what was chosen while the agent takes them and after it
   // moves on, until something else waits on the person or they send a message.
@@ -174,7 +190,9 @@ export function AgentBlockList({
               </p>
             ) : null}
             {groupToolCalls(rows).map(({ row, avatar }) =>
-              row.kind === 'agent-message' && row.payload.role === 'user' ? (
+              bubbles.has(row.id) ? (
+                <PendingMessage key={row.id} bubble={bubbles.get(row.id)!} />
+              ) : row.kind === 'agent-message' && row.payload.role === 'user' ? (
                 <Message key={row.id} block={row} label={label} />
               ) : (
                 <AgentRow
@@ -194,9 +212,12 @@ export function AgentBlockList({
             )}
             {working ? (
               <AgentRow avatar={startsTurn(rows, rows.length)} pad="pt-1">
-                <Working />
+                <Working turn={turn} />
               </AgentRow>
             ) : null}
+            {queued.map((bubble) => (
+              <PendingMessage key={pendingRowId(bubble.id)} bubble={bubble} />
+            ))}
           </div>
         </div>
         {away ? (
@@ -260,6 +281,28 @@ export function AgentBlockList({
       />
     </div>
   )
+}
+
+const NO_PENDING: PendingBubble[] = []
+
+const pendingRowId = (id: string): string => `pending:${id}`
+
+/** The rows with pending prompts as the person's messages, before a reply streaming in for them. */
+function withPending(rows: ChatRow[], pending: PendingBubble[]): ChatRow[] {
+  if (pending.length === 0) return rows
+  const last = rows.at(-1)
+  const streaming = last?.kind === 'agent-message' && last.state === 'streaming'
+  const head = streaming ? rows.slice(0, -1) : rows
+  const prompts = pending.map((bubble): AgentMessageBlock => ({
+    id: pendingRowId(bubble.id),
+    sessionId: '',
+    state: 'pending',
+    createdAt: 0,
+    updatedAt: 0,
+    kind: 'agent-message',
+    payload: { role: 'user', text: bubble.text }
+  }))
+  return [...head, ...prompts, ...(streaming ? [last] : [])]
 }
 
 const isUserMessage = (block: ChatRow): boolean =>
@@ -454,7 +497,7 @@ function ToolCallGroup({
   const changes = group.calls.flatMap((call) => diffs.get(call.id) ?? [])
   const added = changes.reduce((sum, diff) => sum + diff.payload.additions, 0)
   const removed = changes.reduce((sum, diff) => sum + diff.payload.deletions, 0)
-  const live = running ? (running.payload.summary.split('\n')[0] ?? '') : ''
+  const live = running ? liveLine(running) : ''
   const count = `${group.calls.length} calls`
   return (
     <section
@@ -625,13 +668,68 @@ function Diff({ patch: change }: { patch: Patch }): ReactNode {
   )
 }
 
-/** "• Working…" while the agent runs a turn, as on the phone. */
-function Working(): ReactNode {
+/**
+ * "• Working…" while the agent runs a turn, as on the phone: what the turn does now ("Thinking…",
+ * "Writing…", the tool running) and for how long. The time is left out of what a screen reader
+ * announces, so it is not read out each second.
+ */
+function Working({ turn }: { turn: TurnStatus | null }): ReactNode {
   return (
-    <div role="status" className="flex shrink-0 items-center gap-2 py-2">
-      <span aria-hidden className="bg-col-progress wd-pulse size-2 rounded-full" />
-      <span className="text-dim wd-pulse text-[14px]">Working…</span>
+    <div role="status" className="flex min-w-0 shrink-0 items-center gap-2 py-2">
+      <span aria-hidden className="bg-col-progress wd-pulse size-2 shrink-0 rounded-full" />
+      <span className="text-dim wd-pulse min-w-0 truncate text-[14px]">
+        {turn?.phase ?? 'Working…'}
+      </span>
+      {turn ? (
+        <span aria-hidden className="text-faint shrink-0 font-mono text-[12px] tabular-nums">
+          {turn.elapsed}
+        </span>
+      ) : null}
     </div>
+  )
+}
+
+/**
+ * A prompt sent from here, drawn at once as the person's bubble, dimmed until the transcript has it,
+ * with what became of it under it: sending, sent, queued behind the running turn, or not heard of.
+ */
+function PendingMessage({ bubble }: { bubble: PendingBubble }): ReactNode {
+  const unconfirmed = bubble.status === 'unconfirmed'
+  return (
+    <section
+      aria-label="Your message, not recorded yet"
+      data-pending={bubble.status}
+      className="flex shrink-0 flex-col items-end gap-1 py-1"
+    >
+      <div className="border-edge-strong bg-raised max-w-[82%] min-w-0 rounded-[16px] rounded-br-[4px] border px-3 py-2 text-[15px] leading-[1.45] break-words whitespace-pre-wrap opacity-70">
+        {bubble.images.length > 0 ? (
+          <ul aria-label="Images sent" className="flex flex-wrap gap-1.5 pb-1.5">
+            {bubble.images.map((image) => (
+              <li
+                key={image.id}
+                title={image.name}
+                className="border-edge bg-card size-12 overflow-hidden rounded-[8px] border"
+              >
+                {image.preview ? (
+                  <img src={image.preview} alt={image.name} className="size-full object-cover" />
+                ) : (
+                  <span className="text-faint grid size-full place-items-center text-[10px]">
+                    …
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {bubble.text}
+      </div>
+      <span
+        role="status"
+        className={`text-[11.5px] ${unconfirmed ? 'text-dim' : 'text-faint'} ${bubble.status === 'sending' ? 'wd-pulse' : ''}`}
+      >
+        {bubble.note}
+      </span>
+    </section>
   )
 }
 
@@ -850,9 +948,9 @@ function Composer({
               aria-label={`Message ${label}`}
               aria-expanded={choice ? true : undefined}
               aria-controls={choice ? 'styr-command-menu' : undefined}
-              className="border-edge-strong bg-surface text-ink placeholder:text-faint focus:border-accent-soft block w-full resize-none rounded-[14px] border px-4 py-2.5 text-[15px] leading-[1.4]"
+              className="border-edge-strong bg-surface text-ink placeholder:text-faint focus:border-accent-soft block w-full resize-none rounded-[14px] border px-4 py-2.5 text-[15px] leading-[1.4] focus:shadow-[0_0_0_3px_color-mix(in_oklab,var(--color-accent)_22%,transparent)]"
               // Inline, because the app's focus ring is an unlayered rule that utilities cannot beat;
-              // the field's border shows focus instead.
+              // the field's border and a soft ring of its own shape show focus instead.
               style={{ outline: 'none' }}
               onChange={input.onChange}
               onKeyDown={input.onKeyDown}
