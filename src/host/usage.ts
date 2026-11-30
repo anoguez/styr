@@ -42,6 +42,14 @@ export interface UsagePorts extends Pick<HostPorts, 'broadcast' | 'appPaths'> {
   watch(path: string, options: { depth?: number }, onChange: (path: string) => void): void
 }
 
+/**
+ * How long a file must stay unchanged before it is reported, and how often chokidar checks while
+ * it waits. The check runs only between a write and its settling (an idle file is never polled),
+ * so the 15 ms interval, as `watcher.ts` uses, costs nothing while no agent writes; chokidar's
+ * default of 100 ms held every conversation update back by at least that long.
+ */
+export const WRITE_SETTLE = { stabilityThreshold: 60, pollInterval: 15 }
+
 /** Watches with chokidar, reporting a file once its writer has finished with it. */
 export function watchFiles(
   path: string,
@@ -49,7 +57,7 @@ export function watchFiles(
   onChange: (path: string) => void
 ): void {
   chokidar
-    .watch(path, { ignoreInitial: true, ...options, awaitWriteFinish: { stabilityThreshold: 60 } })
+    .watch(path, { ignoreInitial: true, ...options, awaitWriteFinish: WRITE_SETTLE })
     .on('add', onChange)
     .on('change', onChange)
 }

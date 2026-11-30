@@ -4,12 +4,13 @@ const FILE = '/styr/usage/conversation/t1.json'
 
 test('streams the reply into the conversation file as it arrives', async ($, on) => {
   mock.env(on, { STYR_CONVERSATION_FILE: FILE })
-  const writes: { streaming?: string; working: boolean }[] = []
+  const writes: { streaming?: string; working: boolean; messages: { text: string }[] }[] = []
   on('fs.write', async (_$, e) => {
     if (e.path === FILE) writes.push(JSON.parse(e.text))
     return { value: undefined }
   })
-  on('session.messages', async () => ({ value: [] }))
+  // The prompt just submitted is in the messages by the time the step starts.
+  on('session.messages', async () => ({ value: [{ role: 'user', text: 'hi', toolUses: [] }] }))
   on('turn.step', async function* (_$, e) {
     yield { kind: 'text', index: 0, text: 'Hello' }
     yield { kind: 'text', index: 0, text: ', world' }
@@ -31,8 +32,11 @@ test('streams the reply into the conversation file as it arrives', async ($, on)
   // The chunks pass through untouched, and so does the result.
   expect(texts).toEqual(['Hello', ', world'])
   expect(step.value.answer).toBe('Hello, world')
+  // The step reads the messages first, so the prompt lands before any reply text.
+  expect(writes[0]).toMatchObject({ working: true, messages: [{ text: 'hi' }] })
+  expect(writes[0]?.streaming).toBeUndefined()
   // The first piece is written at once; the next, inside the coalescing window, waits.
-  expect(writes[0]).toMatchObject({ working: true, streaming: 'Hello' })
+  expect(writes[1]).toMatchObject({ working: true, streaming: 'Hello', messages: [{ text: 'hi' }] })
 })
 
 test('leaves a subagent’s steps alone', async ($, on) => {

@@ -216,6 +216,11 @@ and is provider-agnostic end to end:
   sent as `agent:conversation`. Whatever a provider's source is, it lands there in that shape. Claude
   Code's mod (`resources/claude/usage-mod`) writes it from `$.session.messages()` on session start,
   prompt submit, each tool call and turn end, and on each streamed step and permission request. Codex has no source yet, so it keeps its TUI.
+  At prompt submit the new prompt is not in the messages yet, so the mod reads them again at the
+  start of each main-loop `turn.step` (once per step, not per chunk): the real message lands at the
+  model's first step and the step's streamed writes carry it. `claudeUsageMod.test.ts` (host) loads
+  the mod's hooks with a fake engine, since `claude plugin test` does not run here. `watchFiles`
+  settles a write with `WRITE_SETTLE` (60 ms, polled every 15 ms, as `watcher.ts`).
 - What differs per CLI when drawing — its tool names, the notes it wraps a prompt in — is a
   `ConversationAdapter` in `core/providers/conversation.ts` (Claude's in `claudeConversation.ts`),
   keyed by provider id like `AGENT_PROVIDER_LABELS`. Which CLI a command starts comes from

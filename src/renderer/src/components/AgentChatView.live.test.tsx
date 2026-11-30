@@ -155,6 +155,40 @@ describe('the chat after a send', () => {
     expect(chat.working).toBe(false)
   })
 
+  it('replaces the bubble once when the very first write already holds the message', () => {
+    show(write(0, {}))
+    act(() => chat.onSubmit('Rename the flag'))
+    expect(pending().map((node) => node.dataset.pending)).toEqual(['sending'])
+
+    // The mod reads the messages as the model's first step starts: the CLI's first write after
+    // the send is the real message, with the turn running and nothing streamed yet.
+    const recorded = [...before, said('user', 'Rename the flag')]
+    tick(300)
+    show(write(300, { working: true, messages: recorded }))
+    expect(pending()).toEqual([])
+    expect(yours('Rename the flag')).toBe(1)
+
+    // Each streamed write carries it again: still one bubble, the reply under it.
+    for (const [at, streaming] of [
+      [450, 'Renaming'],
+      [600, 'Renaming the flag'],
+      [750, 'Renaming the flag in three files']
+    ] as const) {
+      tick(150)
+      show(write(at, { working: true, messages: recorded, streaming }))
+      expect(pending()).toEqual([])
+      expect(yours('Rename the flag')).toBe(1)
+    }
+    const html = host.innerHTML
+    expect(html.indexOf('Rename the flag')).toBeLessThan(html.indexOf('Renaming the flag in'))
+
+    // The turn ends without the bubble coming back.
+    tick(5_000)
+    show(write(5_750, { messages: [...recorded, said('assistant', 'Renamed.')] }))
+    expect(pending()).toEqual([])
+    expect(yours('Rename the flag')).toBe(1)
+  })
+
   it('times the turn and says to check the terminal when the CLI never answers', () => {
     show(write(0, {}))
     act(() => chat.onSubmit('Anyone there?'))

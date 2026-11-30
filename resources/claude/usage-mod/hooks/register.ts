@@ -458,9 +458,10 @@ export const register: Register = on => {
     const stream = next(e)
     const file = e.agentId === undefined ? await $.env.get('STYR_CONVERSATION_FILE') : undefined
     if (!file) return yield* stream
-    // A step is a turn's: the turn runs, whatever was last written.
-    working = true
-    streaming = ''
+    // A step is a turn's: the turn runs, whatever was last written. The messages are read again
+    // once per step, before its first piece: the prompt just submitted (missing at prompt.submit)
+    // or one queued during the turn is in them now, and the step's streamed writes reuse them.
+    await conversation($, true)
     for await (const chunk of stream) {
       yield chunk
       if (chunk.kind === 'text' && streaming.length < TEXT) {
