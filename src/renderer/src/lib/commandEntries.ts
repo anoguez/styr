@@ -11,6 +11,7 @@ import {
   type WorkspaceOverview
 } from '@core/types.js'
 import type { AgentRow } from './agentRows.js'
+import { INBOX_KEYS, sendInboxCommand } from './inboxKeys.js'
 import { DOCKS, DOCK_LABELS, PANEL_LABELS, type Dock, type PanelId } from './panelLayout.js'
 import type { CommandEntry } from '../components/CommandPalette.js'
 import { SECTIONS } from '../components/settings/sections.js'
@@ -39,6 +40,8 @@ export interface PaletteSource {
   terminalDock: Dock
   agentsDock: Dock
   autoRunOn: boolean
+  /** The Inbox is on screen: its keys are listed, and picking one runs it there. */
+  inboxOpen?: boolean
   /** The running version of a packaged build; absent in a dev build, which has no What's new. */
   whatsNewVersion?: string
 }
@@ -90,6 +93,20 @@ export function buildCommandEntries(
     keywords: KEYWORDS[command],
     run: () => actions.runCommand(command)
   }))
+
+  if (source.inboxOpen) {
+    for (const entry of INBOX_KEYS) {
+      entries.push({
+        id: `inbox:${entry.command}`,
+        label: `Inbox: ${entry.label}`,
+        group: 'Actions',
+        mode: 'command',
+        hint: entry.keys,
+        keywords: 'inbox triage keyboard keys',
+        run: () => sendInboxCommand(entry.command)
+      })
+    }
+  }
 
   for (const preset of source.presets) {
     entries.push({

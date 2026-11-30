@@ -129,6 +129,12 @@ describe('triage', () => {
     expect(h.sent.filter((channel) => channel === 'inbox:changed')).toHaveLength(1)
   })
 
+  it('marks a seen item unread again', () => {
+    const inbox = createInboxService(h.ports)
+    expect(inbox.markSeen(['A']).unread).toBe(1)
+    expect(inbox.markUnread('A').unread).toBe(2)
+  })
+
   it('handles an item until it changes', () => {
     const inbox = createInboxService(h.ports)
     expect(inbox.handle('A').groups.needs.find((item) => item.id === 'A')?.triage.state).toBe(

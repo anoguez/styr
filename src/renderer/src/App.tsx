@@ -24,7 +24,7 @@ import { DoneFooter, hasDoneFooter } from './components/DoneFooter.js'
 import { AppHeader, BrandMark } from './components/header/AppHeader.js'
 import { DispatchButton } from './components/header/DispatchButton.js'
 import { ViewTabs } from './components/header/ViewTabs.js'
-import { Inbox } from './components/Inbox.js'
+import { Inbox, type InboxScope } from './components/Inbox.js'
 import { Worklog } from './components/worklog/Worklog.js'
 import { OrchestrateDialog, StopAutoRunDialog } from './components/OrchestrateDialog.js'
 import { PanelDropOverlay, PanelGrid, PanelMenu, usePanelMove } from './components/PanelGrid.js'
@@ -46,7 +46,7 @@ import { NewWorkspaceDialog, WorkspaceSwitcher } from './components/WorkspaceSwi
 import { useCommands } from './hooks/useCommands.js'
 import { useAgentLauncher } from './hooks/useAgentLauncher.js'
 import { useAgents } from './hooks/useAgents.js'
-import { useInboxBadge } from './hooks/useInboxBadge.js'
+import { useInbox } from './hooks/useInbox.js'
 import { useAppShell } from './hooks/useAppShell.js'
 import { useBoardView } from './hooks/useBoardView.js'
 import { useDiffStats } from './hooks/useDiffStats.js'
@@ -180,8 +180,9 @@ export default function App(): ReactNode {
   )
   // The badge counts unread Needs you items, as the host's shared triage has them; until it
   // answers (or a host without `inbox:get`), every item in Needs you.
-  const inbox = useInboxBadge(activeWorkspaceId, view === 'inbox')
-  const needsYou = inbox ? inbox.unread : needsCount
+  const [inboxScope, setInboxScope] = useState<InboxScope>('workspace')
+  const inbox = useInbox(activeWorkspaceId, view === 'inbox' && inboxScope === 'all')
+  const needsYou = inbox.snapshot ? inbox.snapshot.unread : needsCount
 
   const switchWorkspace = useCallback(
     async (id: string) => {
@@ -226,6 +227,7 @@ export default function App(): ReactNode {
       agentsOpen,
       terminalDock: panels.layout.terminal.dock,
       agentsDock: panels.layout.agents.dock,
+      inboxOpen: view === 'inbox',
       whatsNewVersion: appInfo?.isPackaged ? appInfo.version : undefined
     },
     actions: {
@@ -337,6 +339,14 @@ export default function App(): ReactNode {
                       onShowChanges={showChanges}
                       onMove={(task, status) => void window.api.tasks.update(task.id, { status })}
                       onArchive={toggleArchived}
+                      onSwitchWorkspace={(id) => void switchWorkspace(id)}
+                      workspaceId={activeWorkspaceId}
+                      snapshot={inbox.snapshot}
+                      overview={inbox.overview}
+                      triage={inbox.triage}
+                      scope={inboxScope}
+                      onScopeChange={setInboxScope}
+                      onAnswered={inbox.answered}
                     />
                   ) : (
                     <Board

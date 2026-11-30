@@ -13,6 +13,7 @@ import {
   applyTriage,
   handle,
   markSeen,
+  markUnread,
   pruneTriage,
   sameTriage,
   snooze,
@@ -261,6 +262,7 @@ export function createInboxService(ports: InboxServicePorts) {
     get,
     all,
     markSeen: (ids: readonly string[]) => update((triage, items) => markSeen(triage, items, ids)),
+    markUnread: (id: string) => update((triage) => markUnread(triage, id)),
     handle: (id: string) => update((triage, items) => handle(triage, find(items, id))),
     snooze: (id: string, until?: string | null) => {
       if (until && Number.isNaN(Date.parse(until))) throw new Error('Not a time to snooze until.')

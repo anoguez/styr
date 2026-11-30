@@ -200,6 +200,7 @@ export function createChannelTable(services: ChannelServices): {
     'inbox:markSeen': channel(z.tuple([z.array(itemId).max(1000)]), (ids) =>
       inboxService.markSeen(ids)
     ),
+    'inbox:markUnread': channel(z.tuple([itemId]), (id) => inboxService.markUnread(id)),
     'inbox:handle': channel(z.tuple([itemId]), (id) => inboxService.handle(id)),
     'inbox:snooze': channel(z.tuple([itemId, z.string().max(64).nullish()]), (id, until) =>
       inboxService.snooze(id, until)

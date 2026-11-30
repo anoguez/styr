@@ -423,7 +423,7 @@ a QR is open can spend it with one bad attempt, forcing a rescan.
   active workspace is not open. The rollups (`workspaces:activity`, `:boardSummary`) and the tray
   (`server:tray`, rows and titles) are filtered to open workspaces. So is `inbox:all`: its
   workspaces and items are only the open ones, and its `unread` their sum. `inbox:get` and the
-  triage writes (`inbox:markSeen` / `handle` / `snooze` / `unsnooze`) are board channels;
+  triage writes (`inbox:markSeen` / `markUnread` / `handle` / `snooze` / `unsnooze`) are board channels;
   `inbox:changed` is a board broadcast.
 - **A channel the gate does not name is refused.** Every channel in `channelTable.ts` is listed in
   `gate.ts` (`BOARD`, `SESSION_FIRST`, `WITHOUT_ACTIVE`, `NEVER`); `gate.test.ts` fails until a new

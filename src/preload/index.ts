@@ -207,6 +207,8 @@ const api = {
     /** Needs you in every workspace. */
     all: (): Promise<InboxOverview> => ipcRenderer.invoke('inbox:all'),
     markSeen: (ids: string[]): Promise<InboxSnapshot> => ipcRenderer.invoke('inbox:markSeen', ids),
+    /** Unread again until next seen (the Inbox's `u`). */
+    markUnread: (id: string): Promise<InboxSnapshot> => ipcRenderer.invoke('inbox:markUnread', id),
     handle: (id: string): Promise<InboxSnapshot> => ipcRenderer.invoke('inbox:handle', id),
     /** Until an ISO time, or until the item changes when `until` is null. */
     snooze: (id: string, until: string | null): Promise<InboxSnapshot> =>

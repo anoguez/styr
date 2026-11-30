@@ -78,6 +78,7 @@ export const CHANNEL_CATALOG = {
   'inbox:get': { route: 'active', snapshot: true, offline: 'none' },
   'inbox:all': { route: 'special' },
   'inbox:markSeen': { route: 'active', write: true },
+  'inbox:markUnread': { route: 'active', write: true },
   'inbox:handle': { route: 'active', write: true },
   'inbox:snooze': { route: 'active', write: true },
   'inbox:unsnooze': { route: 'active', write: true },

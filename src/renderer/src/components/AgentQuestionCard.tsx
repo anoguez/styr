@@ -29,13 +29,16 @@ const MAX_SHORTCUT = 9
  * Keys, while focus is in the card (it takes focus when it appears): 1–9 pick a choice, ↑/↓ move
  * through them (and pick, on a single-select; Space toggles on a multi-select), Enter goes to the
  * next question or submits, Escape goes back. Mount one per question id: the draft is its own.
+ * The Inbox shows the same card without `autoFocus`: there the list keeps the keys until the
+ * person opens the item.
  */
 export function AgentQuestionCard({
   question,
   label,
   onSubmit,
   onAnswered,
-  onShowTui
+  onShowTui,
+  autoFocus = true
 }: {
   question: AgentQuestion
   /** The agent CLI's name. */
@@ -45,6 +48,8 @@ export function AgentQuestionCard({
   /** The answers were taken. */
   onAnswered: (answers: QuestionAnswer[]) => void
   onShowTui: () => void
+  /** Take the keys when it appears and on each step (Chat); the Inbox focuses it itself. */
+  autoFocus?: boolean
 }): ReactNode {
   const [draft, setDraft] = useState<QuestionDraft>(() => newDraft(question))
   const [sending, setSending] = useState(false)
@@ -74,8 +79,11 @@ export function AgentQuestionCard({
   const choiceCount = item.options.length + 1
 
   // The keys come to the card when it appears and on each step.
+  const focusOnStep = useRef(autoFocus)
   useEffect(() => {
-    card.current?.focus({ preventScroll: true })
+    if (focusOnStep.current) card.current?.focus({ preventScroll: true })
+    // Past the first question the card has the keys already, wherever it was shown.
+    focusOnStep.current = true
   }, [step])
   useEffect(() => {
     if (!focusOther.current) return
