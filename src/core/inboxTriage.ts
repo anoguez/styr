@@ -154,6 +154,16 @@ export function markSeen(
   return next
 }
 
+/** Marks the item unread again (`u` in the Inbox): it is unread until it is next seen. */
+export function markUnread(triage: InboxTriage, id: string): InboxTriage {
+  if (!triage.items[id]?.seenAt) return triage
+  return withEntry(triage, id, (entry) => {
+    const next = { ...entry }
+    delete next.seenAt
+    return next
+  })
+}
+
 /** Handles the item as it is now (and so sees it); it comes back when it changes. */
 export function handle(triage: InboxTriage, item: ItemRef): InboxTriage {
   return withEntry(triage, item.id, (entry) => {

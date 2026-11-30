@@ -235,7 +235,13 @@ describe('network policy: calls', () => {
 })
 
 describe('network policy: the Inbox', () => {
-  const TRIAGE = ['inbox:markSeen', 'inbox:handle', 'inbox:snooze', 'inbox:unsnooze']
+  const TRIAGE = [
+    'inbox:markSeen',
+    'inbox:markUnread',
+    'inbox:handle',
+    'inbox:snooze',
+    'inbox:unsnooze'
+  ]
 
   it('lets a device read and triage the Inbox of a shared active workspace', () => {
     const { policy } = setup()

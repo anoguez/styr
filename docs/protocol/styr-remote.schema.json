@@ -800,6 +800,23 @@
         "maxItems": 1
       }
     },
+    "inbox:markUnread": {
+      "kind": "invoke",
+      "params": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        ],
+        "items": false,
+        "minItems": 1,
+        "maxItems": 1
+      }
+    },
     "inbox:handle": {
       "kind": "invoke",
       "params": {

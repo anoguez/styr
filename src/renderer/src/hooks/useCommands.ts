@@ -134,6 +134,7 @@ export function useCommands({
     agentsOpen,
     terminalDock,
     agentsDock,
+    inboxOpen,
     whatsNewVersion
   } = palette
   const { switchWorkspace, archiveTask, launchAgent, activateTask, movePanel, resetPanels } =
@@ -159,6 +160,7 @@ export function useCommands({
           terminalDock,
           agentsDock,
           autoRunOn,
+          inboxOpen,
           whatsNewVersion
         },
         {
@@ -192,6 +194,7 @@ export function useCommands({
       terminalDock,
       agentsDock,
       autoRunOn,
+      inboxOpen,
       whatsNewVersion,
       dispatch,
       runCommand,

@@ -5,6 +5,7 @@ import {
   applyTriage,
   handle,
   markSeen,
+  markUnread,
   parseTriage,
   pruneTriage,
   snooze,
@@ -74,6 +75,19 @@ describe('snoozed', () => {
     const t = unsnooze(snooze(handle(EMPTY_TRIAGE, item('A')), item('A')), 'A')
     expect(triageOf(item('A'), t.items.A, NOW).state).toBe('open')
     expect(unsnooze(EMPTY_TRIAGE, 'A')).toBe(EMPTY_TRIAGE)
+  })
+})
+
+describe('markUnread', () => {
+  it('makes a seen item unread until it is seen again, keeping the rest of its entry', () => {
+    const seen = handle(EMPTY_TRIAGE, item('A'))
+    const t = markUnread(seen, 'A')
+    expect(triageOf(item('A'), t.items.A, NOW)).toEqual({ state: 'handled', unread: true })
+    expect(triageOf(item('A'), markSeen(t, [item('A')], ['A']).items.A, NOW).unread).toBe(false)
+  })
+
+  it('changes nothing for an item that is already unread', () => {
+    expect(markUnread(EMPTY_TRIAGE, 'A')).toBe(EMPTY_TRIAGE)
   })
 })
 

@@ -59,6 +59,7 @@ the same pure `buildInbox` the board's tasks and agents feed, and adds what only
 | --------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `inbox:get`                 | active, snapshot | `InboxSnapshot`: every group's items with their triage, `unread` (the badge) and `needs`                                                                           |
 | `inbox:markSeen(ids)`       | active, write    | marks the items seen at their current `at`; answers the new snapshot                                                                                               |
+| `inbox:markUnread(id)`      | active, write    | unread again until it is next seen (the Inbox's `u`)                                                                                                               |
 | `inbox:handle(id)`          | active, write    | handled until the item changes (a new `at` or `kind`)                                                                                                              |
 | `inbox:snooze(id, until?)`  | active, write    | until an ISO time, or until the item changes when `until` is null                                                                                                  |
 | `inbox:unsnooze(id)`        | active, write    | open again (clears handled too)                                                                                                                                    |
@@ -91,7 +92,7 @@ remembers the item version (`at` + `kind`) it was made for: unread = `at` newer 
 handled/snoozed hold only while the version is the same, so a new question always shows. A timed
 snooze also ends on a change. Entries of items that left the board are pruned on write. The badge
 (`unreadCount`) counts unread, open items in Needs you only: the header's Inbox tab
-(`useInboxBadge`, which also marks Needs you seen while the Inbox is on screen), `inbox:get.unread`
+(`useInbox`; opening an item in the Inbox marks it seen), `inbox:get.unread`
 and `inbox:all.unread` for devices.
 
 **Answered questions stay answered** (`core/answeredWaits.ts`). The bug it fixes: answering a

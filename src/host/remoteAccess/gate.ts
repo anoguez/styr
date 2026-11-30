@@ -204,6 +204,7 @@ const BOARD = new Set([
   'worklog:load',
   'inbox:get',
   'inbox:markSeen',
+  'inbox:markUnread',
   'inbox:handle',
   'inbox:snooze',
   'inbox:unsnooze',

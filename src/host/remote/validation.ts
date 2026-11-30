@@ -183,6 +183,7 @@ export const RESPONSE_SCHEMAS: Readonly<Record<string, z.ZodType>> = {
   'inbox:get': remoteInboxSnapshotSchema.nullable(),
   'inbox:all': remoteInboxOverviewSchema,
   'inbox:markSeen': remoteInboxSnapshotSchema,
+  'inbox:markUnread': remoteInboxSnapshotSchema,
   'inbox:handle': remoteInboxSnapshotSchema,
   'inbox:snooze': remoteInboxSnapshotSchema,
   'inbox:unsnooze': remoteInboxSnapshotSchema,

@@ -496,10 +496,48 @@ The header's Board/Inbox/Worklog switch (`⌃1`/`⌃2`/`⌃3`, the `viewBoard`/`
 and it writes nothing, so the two views cannot disagree. A working agent outranks `needs_spec` and a review, but not a waiting agent. An agent's
 AskUserQuestion or permission shows as a `waiting` item with a payload to answer it in place; the
 host serves the Inbox, its triage and the unread badge to every client (`inbox:*`, "Inbox on the
-host" in `tasks.md`). The header's Inbox badge is `inbox:get`'s `unread` (`useInboxBadge`), which
-counts unread Needs you items only; opening the Inbox marks them seen.
-Actions reuse the board's own handlers (launch, activate, changes, status update, archive); the
-inbox cannot answer a permission prompt, so a waiting agent's action is "Open terminal". The view
+host" in `tasks.md`). The header's Inbox badge is `inbox:get`'s `unread` (`useInbox`), which
+counts unread Needs you items only.
+
+The screen reads the host's snapshot (`hooks/useInbox.ts`; a local `buildInbox` with nothing
+triaged when the host has none) and keeps its logic in two pure modules:
+
+- `lib/inboxView.ts`: the collapsed sections (`styr:inboxCollapsed` in `localStorage`, Done
+  collapsed by default), the triage filter (Needs you / Snoozed / Handled), the "New since you
+  last looked" divider (`freshIds` / `withDivider`: items seen unread during this visit stay above
+  it after they are opened, so the list does not reshuffle under the keys), the snooze times and
+  the answered-waits guard.
+- `lib/inboxKeys.ts`: the Inbox's own keys, the only list of them (`INBOX_KEYS`; the hint under the
+  list and the palette's "Inbox: …" entries read it, and a palette entry runs through
+  `sendInboxCommand`). `j`/`k`/↑/↓ move, Enter moves the keys into the item (its question card, an
+  approval's Allow, else its main button), `a` the main action, `s` Not now, `e` Mark handled
+  (again: reopen), `u` toggles unread, 1–9 pick a question's option (forwarded to the card) or a
+  snooze time. They are skipped while typing (`isTypingTarget`), with a modifier, under a modal, and
+  when the focused control or the question card took the key first.
+
+**Needs you first.** Needs you is the main list; Running, Up next and Done are compact collapsible
+sections under it. With nothing in Needs you nothing is auto-selected and the pane says All clear
+with a short Running now list. Opening (selecting) an item marks it seen (`inbox:markSeen`) once
+per version, so `u` keeps it unread until it changes.
+
+**Acting inline.** A question shows Chat's own `AgentQuestionCard` (with `autoFocus={false}`, so the
+list keeps the keys until Enter) and answers through `agent:answerQuestion`; an approval shows
+Chat's `ApprovalCard` and answers through `agent:approval`. On success the item is recorded in
+`useInbox`'s answered ledger and leaves Needs you (and the badge) at once; `withoutAnswered` keeps
+a stale snapshot from bringing that question id back, on top of the host's own ledger. A refused
+answer keeps the item and the card shows why. A review shows the agent's final message (rendered
+markdown in a `details`), the diff stat and changed files (each opens the Changes dialog), the PR
+link and its state when known, and Create PR (`terminal:createPr`, only with no PR yet), Request
+changes (the Changes dialog, where review comments are written), Mark done. A spec item offers
+"Ask an agent to draft the spec" (the board's launch, which routes a `needs_spec` task to the spec
+template) and Edit spec.
+
+**All workspaces.** The scope switch reads `inbox:all`; rows carry their workspace's name.
+Answering works from here (`agent:*` is session-routed); the board's other actions and triage act
+on the active workspace, so for another workspace's item the pane offers "Open in <name>", which
+switches, and says so.
+
+Actions reuse the board's own handlers (launch, activate, changes, status update, archive). The view
 is `App` state remembered in the renderer's `localStorage` (`styr:view`) — a per-machine convenience,
 not a setting, so it stays out of the config files — and task search is available from the command
 palette.

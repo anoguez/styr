@@ -252,7 +252,7 @@ export function AgentBlockList({
                 onShowTui={onShowTui}
               />
             ) : approval ? (
-              <Approval
+              <ApprovalCard
                 request={approval}
                 label={label}
                 onAnswer={onAnswer}
@@ -736,9 +736,9 @@ function PendingMessage({ bubble }: { bubble: PendingBubble }): ReactNode {
 /**
  * The permission the agent waits on, as the phone's card has it: "Waiting on you", what it asks,
  * the command or edit, Deny beside the wider Allow, the CLI's other answers under them. A question
- * the CLI asks in its own interface is answered there.
+ * the CLI asks in its own interface is answered there. The Inbox shows the same card.
  */
-function Approval({
+export function ApprovalCard({
   request,
   label,
   onAnswer,
