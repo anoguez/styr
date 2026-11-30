@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
+  BOARD_COLUMN_MIN_WIDTH,
   DEFAULT_PANEL_LAYOUT,
+  HANDLE_SIZE,
+  MIN_BOARD_WIDTH,
   MIN_CONTENT_SIZE,
+  boardMinWidth,
+  minContentSize,
   MIN_PANEL_SIZE,
   clampPanelSize,
   dockEdge,
@@ -37,7 +42,7 @@ describe('panel layout', () => {
 
   it('never shrinks a panel below its floor or squeezes the content out', () => {
     expect(clampPanelSize('terminal', 10, 1000)).toBe(MIN_PANEL_SIZE.terminal)
-    expect(clampPanelSize('terminal', 5000, 1000)).toBe(1000 - MIN_CONTENT_SIZE)
+    expect(clampPanelSize('terminal', 5000, 1000)).toBe(1000 - HANDLE_SIZE - MIN_CONTENT_SIZE)
     // A window too small for both keeps the panel's floor.
     expect(clampPanelSize('agents', 400, 300)).toBe(MIN_PANEL_SIZE.agents)
   })
@@ -121,8 +126,68 @@ describe('panel layout', () => {
       { open: { terminal: true, agents: true }, terminalFills: false },
       { width: 1200, height: 800 }
     )
-    expect(sizes.agents).toEqual({ size: 288, room: 1200 })
+    expect(sizes.agents).toMatchObject({ size: 288, room: 1200 })
     expect(sizes.terminal.room).toBe(1200 - 288 - 4)
+  })
+
+  it('needs one minimum column per status, with the gaps and the padding, to fit the board', () => {
+    expect(boardMinWidth(4)).toBe(4 * BOARD_COLUMN_MIN_WIDTH + 3 * 14 + 2 * 16)
+    expect(boardMinWidth(1)).toBe(BOARD_COLUMN_MIN_WIDTH + 32)
+    expect(boardMinWidth(0)).toBe(boardMinWidth(1))
+    expect(MIN_BOARD_WIDTH).toBe(boardMinWidth(1))
+  })
+
+  it('leaves the board a column’s width beside a side panel, and its height above a bottom one', () => {
+    expect(minContentSize('left')).toBe(MIN_BOARD_WIDTH)
+    expect(minContentSize('right')).toBe(MIN_BOARD_WIDTH)
+    expect(minContentSize('bottom')).toBe(MIN_CONTENT_SIZE)
+    expect(minContentSize('top')).toBe(MIN_CONTENT_SIZE)
+    // Dragged far past the board, a side panel stops a column short of the far edge.
+    expect(resizedPanelSize('terminal', 'right', 400, -5000, 1200)).toBe(
+      1200 - HANDLE_SIZE - MIN_BOARD_WIDTH
+    )
+    expect(resizedPanelSize('terminal', 'left', 400, 5000, 1200)).toBe(
+      1200 - HANDLE_SIZE - MIN_BOARD_WIDTH
+    )
+    expect(resizedPanelSize('terminal', 'bottom', 300, -5000, 800)).toBe(
+      800 - HANDLE_SIZE - MIN_CONTENT_SIZE
+    )
+    expect(panelSizeFor({ dock: 'left', size: 5000 }, 'terminal', 1000)).toBe(
+      1000 - HANDLE_SIZE - MIN_BOARD_WIDTH
+    )
+  })
+
+  it('keeps a live drag inside the board’s minimum too', () => {
+    const layout = movePanel(DEFAULT_PANEL_LAYOUT, 'terminal', 'left')
+    const visibility = { open: { terminal: true, agents: false }, terminalFills: false }
+    const sizes = resolvePanelSizes(
+      layout,
+      visibility,
+      { width: 1200, height: 800 },
+      {
+        terminal: 5000
+      }
+    )
+    expect(sizes.terminal.size).toBe(1200 - HANDLE_SIZE - MIN_BOARD_WIDTH)
+    expect(sizes.terminal.keep).toBe(MIN_BOARD_WIDTH)
+  })
+
+  it('leaves the inner panel its floor when the outer one shares its axis', () => {
+    // The terminal moved left last, so it docks inside the agents on the right.
+    const layout = resizePanel(movePanel(DEFAULT_PANEL_LAYOUT, 'terminal', 'left'), 'agents', 5000)
+    const both = { open: { terminal: true, agents: true }, terminalFills: false }
+    const sizes = resolvePanelSizes(layout, both, { width: 1400, height: 800 })
+    const keep = MIN_BOARD_WIDTH + MIN_PANEL_SIZE.terminal + HANDLE_SIZE
+    expect(sizes.agents).toEqual({ size: 1400 - HANDLE_SIZE - keep, room: 1400, keep })
+    expect(sizes.terminal.size).toBe(MIN_PANEL_SIZE.terminal)
+    // Nothing is left over for the board but its minimum: the panels never push it out.
+    const board = 1400 - sizes.agents.size - sizes.terminal.size - 2 * HANDLE_SIZE
+    expect(board).toBe(MIN_BOARD_WIDTH)
+    // With the terminal closed the agents may take the terminal's share as well.
+    const agentsOnly = { open: { terminal: false, agents: true }, terminalFills: false }
+    expect(resolvePanelSizes(layout, agentsOnly, { width: 1400, height: 800 }).agents.size).toBe(
+      1400 - HANDLE_SIZE - MIN_BOARD_WIDTH
+    )
   })
 
   it('reads a saved layout leniently', () => {

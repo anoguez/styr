@@ -16,6 +16,23 @@ import type { TaskBoard } from '../hooks/useTasks.js'
 import type { DiffStat } from '@core/diff.js'
 import { TaskCardBody, type QueuedForOrchestration } from './TaskCard.js'
 import { Column } from './Column.js'
+import {
+  BOARD_COLUMN_GAP,
+  BOARD_COLUMN_MIN_WIDTH,
+  BOARD_PADDING_X,
+  boardMinWidth
+} from '../lib/panelLayout.js'
+
+/**
+ * The columns share the board's width down to their minimum; past that the board scrolls sideways
+ * in its own panel rather than squeezing them (a side panel dragged wide, a narrow window).
+ */
+const BOARD_GRID_STYLE = {
+  gridTemplateColumns: `repeat(${TASK_STATUSES.length}, minmax(${BOARD_COLUMN_MIN_WIDTH}px, 1fr))`,
+  columnGap: BOARD_COLUMN_GAP,
+  paddingInline: BOARD_PADDING_X,
+  minWidth: boardMinWidth(TASK_STATUSES.length)
+}
 
 function statusOf(board: TaskBoard, id: string): TaskStatus | null {
   if (id.startsWith('column:')) return id.slice('column:'.length) as TaskStatus
@@ -102,25 +119,30 @@ export function Board({
       onDragEnd={(event) => void handleDragEnd(event)}
       onDragCancel={() => setDragging(null)}
     >
-      <div className="grid min-h-0 flex-1 grid-cols-4 gap-3.5 px-4 py-4">
-        {TASK_STATUSES.map((status) => (
-          <Column
-            key={status}
-            status={status}
-            tasks={board[status]}
-            agents={agents}
-            queued={queued}
-            onOpen={onOpen}
-            onLaunch={onLaunch}
-            onArchive={onArchive}
-            onShowChanges={onShowChanges}
-            onOpenTerminal={onOpenTerminal}
-            diffStats={diffStats}
-            footer={status === 'done' ? doneFooter : undefined}
-            onDoubleClickEmpty={status === 'backlog' ? onQuickAdd : undefined}
-            templateNameFor={templateNameFor}
-          />
-        ))}
+      <div
+        data-board-scroller
+        className="flex min-h-0 min-w-0 flex-1 overflow-x-auto overflow-y-hidden"
+      >
+        <div className="grid min-h-0 flex-1 py-4" style={BOARD_GRID_STYLE}>
+          {TASK_STATUSES.map((status) => (
+            <Column
+              key={status}
+              status={status}
+              tasks={board[status]}
+              agents={agents}
+              queued={queued}
+              onOpen={onOpen}
+              onLaunch={onLaunch}
+              onArchive={onArchive}
+              onShowChanges={onShowChanges}
+              onOpenTerminal={onOpenTerminal}
+              diffStats={diffStats}
+              footer={status === 'done' ? doneFooter : undefined}
+              onDoubleClickEmpty={status === 'backlog' ? onQuickAdd : undefined}
+              templateNameFor={templateNameFor}
+            />
+          ))}
+        </div>
       </div>
       <DragOverlay>
         {dragging ? (

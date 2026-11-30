@@ -55,9 +55,32 @@ export const DOCK_LABELS: Record<Dock, string> = {
   bottom: 'bottom'
 }
 
-/** The smallest a panel gets, and the least room it must leave for what it docks against. */
+/** The smallest a panel gets, and the least height it must leave for what it docks against. */
 export const MIN_PANEL_SIZE: Record<PanelId, number> = { terminal: 140, agents: 200 }
 export const MIN_CONTENT_SIZE = 220
+
+/**
+ * The board's columns: they share its width but never go below `BOARD_COLUMN_MIN_WIDTH`; past
+ * that the board scrolls sideways inside its own panel (`Board`, which takes its gap and side
+ * padding from here too, so the sum below is what it draws).
+ */
+export const BOARD_COLUMN_MIN_WIDTH = 240
+export const BOARD_COLUMN_GAP = 14
+export const BOARD_PADDING_X = 16
+
+/** The width `columns` board columns need at their minimum, padding included. */
+export function boardMinWidth(columns: number): number {
+  const count = Math.max(columns, 1)
+  return count * BOARD_COLUMN_MIN_WIDTH + (count - 1) * BOARD_COLUMN_GAP + 2 * BOARD_PADDING_X
+}
+
+/** The least width a side panel leaves the board: one column and its padding, the rest scrolls. */
+export const MIN_BOARD_WIDTH = boardMinWidth(1)
+
+/** The least room a panel at `dock` leaves for the board along its axis. */
+export function minContentSize(dock: Dock): number {
+  return isSideDock(dock) ? MIN_BOARD_WIDTH : MIN_CONTENT_SIZE
+}
 
 /** A side dock lays out in a row, so its size is a width. */
 export function isSideDock(dock: Dock): boolean {
@@ -73,17 +96,30 @@ export function defaultPanelSize(panel: PanelId, dock: Dock, room: number): numb
   return isSideDock(dock) ? 288 : 220
 }
 
-/** Keeps a panel between its floor and the size that would squeeze what it docks against. */
-export function clampPanelSize(panel: PanelId, size: number, room: number): number {
+/**
+ * Keeps a panel between its floor and the size that would squeeze what it docks against: it
+ * leaves `keep` of its `room` (by default the board's minimum on its axis) beyond its own handle.
+ */
+export function clampPanelSize(
+  panel: PanelId,
+  size: number,
+  room: number,
+  keep: number = MIN_CONTENT_SIZE
+): number {
   const floor = MIN_PANEL_SIZE[panel]
-  const ceiling = Math.max(floor, room - MIN_CONTENT_SIZE)
+  const ceiling = Math.max(floor, room - HANDLE_SIZE - keep)
   return Math.round(Math.min(Math.max(size, floor), ceiling))
 }
 
 /** The size to draw: the saved one, or the default, clamped to the room there is now. */
-export function panelSizeFor(placement: PanelPlacement, panel: PanelId, room: number): number {
+export function panelSizeFor(
+  placement: PanelPlacement,
+  panel: PanelId,
+  room: number,
+  keep: number = minContentSize(placement.dock)
+): number {
   const size = placement.size ?? defaultPanelSize(panel, placement.dock, room)
-  return clampPanelSize(panel, size, room)
+  return clampPanelSize(panel, size, room, keep)
 }
 
 /**
@@ -96,10 +132,11 @@ export function resizedPanelSize(
   dock: Dock,
   startSize: number,
   delta: number,
-  room: number
+  room: number,
+  keep: number = minContentSize(dock)
 ): number {
   const grows = dock === 'bottom' || dock === 'right' ? -delta : delta
-  return clampPanelSize(panel, startSize + grows, room)
+  return clampPanelSize(panel, startSize + grows, room, keep)
 }
 
 /**
@@ -155,30 +192,49 @@ export interface PanelVisibility {
   terminalFills: boolean
 }
 
+/** A panel's drawn size, the room it docks into, and how much of that room it must leave. */
+export interface ResolvedPanelSize {
+  size: number
+  room: number
+  keep: number
+}
+
 /**
  * Each panel's drawn size and the room it docks into, for a container of `width` × `height`. The
  * outer panel docks into the whole container; the inner one into what the outer leaves on its
- * axis. `live` overrides a saved size while its edge is being dragged.
+ * axis. Both leave the board its minimum (`minContentSize`), and an outer panel on the same axis
+ * as an open inner one also leaves the inner its floor, so the two never push the board out.
+ * `live` overrides a saved size while its edge is being dragged; it is clamped like any other.
  */
 export function resolvePanelSizes(
   layout: PanelLayout,
   visibility: PanelVisibility,
   container: { width: number; height: number },
   live: Partial<Record<PanelId, number>> = {}
-): Record<PanelId, { size: number; room: number }> {
+): Record<PanelId, ResolvedPanelSize> {
   const along = (dock: Dock): number => (isSideDock(dock) ? container.width : container.height)
   const outer = layout.outer
   const inner = otherPanel(outer)
-  const outerRoom = along(layout[outer].dock)
-  const outerSize = live[outer] ?? panelSizeFor(layout[outer], outer, outerRoom)
   const sameAxis = isSideDock(layout[outer].dock) === isSideDock(layout[inner].dock)
+  const outerRoom = along(layout[outer].dock)
+  const outerKeep =
+    minContentSize(layout[outer].dock) +
+    (sameAxis && visibility.open[inner] ? MIN_PANEL_SIZE[inner] + HANDLE_SIZE : 0)
+  const outerSize =
+    live[outer] !== undefined
+      ? clampPanelSize(outer, live[outer], outerRoom, outerKeep)
+      : panelSizeFor(layout[outer], outer, outerRoom, outerKeep)
   const innerRoom =
     along(layout[inner].dock) - (sameAxis && visibility.open[outer] ? outerSize + HANDLE_SIZE : 0)
-  const innerSize = live[inner] ?? panelSizeFor(layout[inner], inner, innerRoom)
+  const innerKeep = minContentSize(layout[inner].dock)
+  const innerSize =
+    live[inner] !== undefined
+      ? clampPanelSize(inner, live[inner], innerRoom, innerKeep)
+      : panelSizeFor(layout[inner], inner, innerRoom, innerKeep)
   return {
-    [outer]: { size: outerSize, room: outerRoom },
-    [inner]: { size: innerSize, room: innerRoom }
-  } as Record<PanelId, { size: number; room: number }>
+    [outer]: { size: outerSize, room: outerRoom, keep: outerKeep },
+    [inner]: { size: innerSize, room: innerRoom, keep: innerKeep }
+  } as Record<PanelId, ResolvedPanelSize>
 }
 
 /** A CSS grid for the board and both panels: `grid-template-areas` and the track sizes. */

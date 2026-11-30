@@ -313,9 +313,18 @@ in `lib/panelLayout.ts`; `hooks/usePanelLayout.ts` remembers it; `components/Pan
   has "Move terminal / agents sidebar to the …" and "Reset panel layout".
 - **Sizes.** A size is in pixels along the dock's axis. It carries over when a panel moves along
   the same axis and resets to the default when the axis changes. If you never resized a panel, the
-  terminal takes 45% of its room and the sidebar a fixed width. Every size is clamped so the panel
-  keeps its floor and leaves `MIN_CONTENT_SIZE` for the board. A drag holds the size in
-  `PanelGrid` and saves it once, on release.
+  terminal takes 45% of its room and the sidebar a fixed width. Every size, a live drag's included,
+  is clamped so the panel keeps its floor and leaves the board its minimum beyond the panel's
+  handle (`minContentSize`): `MIN_BOARD_WIDTH`, one column and its padding, beside a side panel,
+  and `MIN_CONTENT_SIZE` above or below one. An outer panel on the same axis as an open inner one
+  also leaves the inner its floor. A drag holds the size in `PanelGrid` and saves it once, on
+  release.
+- **The board scrolls, it does not squeeze.** Board columns share the width down to
+  `BOARD_COLUMN_MIN_WIDTH`; once the board needs more than it has (`boardMinWidth`), its own
+  scroller (`data-board-scroller`) scrolls sideways. `Board` takes its gap and padding from the
+  same constants, so the sum is what it draws. `PanelGrid` is `min-w-0 overflow-hidden`, so the
+  page itself never scrolls sideways. `e2e/panels.e2e.ts` checks it docked left and right, during
+  the drag and after it.
 - **Per workspace, per window.** The layout is saved in `localStorage` under
   `styr:panelLayout:<workspace id>`, not in the workspace's `settings.json`. It describes how this
   window is arranged, and a remote workspace's server must not move every client's panels.
