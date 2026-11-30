@@ -63,7 +63,8 @@ export const BOARD_BROADCASTS: ReadonlySet<string> = new Set([
   'orchestrate:autoStarted',
   'sources:state',
   'usage:claude',
-  'review:changed'
+  'review:changed',
+  'inbox:changed'
 ])
 
 /** Broadcasts addressed to one terminal session: forwarded from every host. */

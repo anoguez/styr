@@ -44,6 +44,7 @@ import { diskWorklogSources } from '@core/worklogSources.js'
 import { createChannelTable } from '@host/channelTable.js'
 import { createAgentsService, diskAgentStore, diskGit } from '@host/agentsService.js'
 import { createDispatchService, diskDispatchSettings, realClock } from '@host/dispatchService.js'
+import { createInboxService, diskInboxStore } from '@host/inboxService.js'
 import { createGitService, diskRepoGit, nextTurn } from '@host/gitService.js'
 import { landingRequests, mergedWorkCheck } from '@host/landing.js'
 import { createSettingsService, diskSettingsStore } from '@host/settingsService.js'
@@ -127,6 +128,7 @@ const tasksService = createTasksService({
   observeTasks,
   recordNotifyDuration,
   requestAutoRun: () => dispatchService.requestAutoRun(),
+  notifyInbox: () => inboxService.changed(),
   notifyAgents: notifyAgentsChanged
 })
 
@@ -212,11 +214,15 @@ const agentsService = createAgentsService({
     remoteRouter.localTrayChanged(statuses, titles)
     for (const listener of trayListeners) listener(statuses, titles)
   },
-  requestAutoRun: () => dispatchService.requestAutoRun()
+  requestAutoRun: () => dispatchService.requestAutoRun(),
+  notifyInbox: () => inboxService.changed()
 })
 
 // A question or approval an agent starts or stops waiting on changes what agents:list says.
-onWaitChange(() => agentsService.notifyAgentsChanged())
+// One that ends was answered (here, in the TUI or on a phone): it leaves Needs you at once.
+onWaitChange((terminalId, ended) =>
+  ended ? agentsService.waitAnswered(terminalId, ended) : agentsService.notifyAgentsChanged()
+)
 
 /** The MCP server's `start_task`: the card's Start, asked for through a request file. */
 const launchRequests = createLaunchRequestsService({
@@ -419,7 +425,19 @@ export function sendWindowCommand(command: TrayCommand): void {
  * process's services. The desktop-only handlers are below; the network listener
  * (`networkAccess.ts`) answers these same entries.
  */
+/** The Inbox every client reads (`inbox:*`), with the triage state they share. */
+const inboxService = createInboxService({
+  broadcast,
+  ...diskInboxStore((statuses) => agentsService.settleBackground(statuses)),
+  activeTasks: () => queryTasks(),
+  agentInbox: () => agentsService.agentInbox(),
+  queued: () =>
+    new Map(dispatchService.plan().dispatch.map((entry, index) => [entry.taskId, index + 1])),
+  diffStats: () => gitService.diffStats()
+})
+
 export const channelTable = createChannelTable({
+  inboxService,
   // Arrows, so each module's binding is read when a channel runs: the main-process tests mock
   // these modules with only what they use.
   sources: {

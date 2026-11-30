@@ -214,13 +214,15 @@ export function createUsage(ports: UsagePorts) {
   const conversationApprovals = new Map<string, ApprovalAnswer>()
   /** Each terminal's wait (question or approval id) as last published, to see it change. */
   const waits = new Map<string, string>()
-  const waitListeners = new Set<(terminalId: string) => void>()
+  const waitListeners = new Set<(terminalId: string, ended?: string) => void>()
 
   /**
    * Calls `listener` when a terminal's agent starts, changes or stops waiting on a question or an
-   * approval, so the agent list (`agents:list`) can say so; not on every streamed word.
+   * approval, so the agent list (`agents:list`) can say so; not on every streamed word. `ended` is
+   * the wait that is no longer shown (`question:<id>` / `approval:<id>`), however it was answered:
+   * in Styr, in the CLI's own TUI, or on a phone. The agents service records it as answered.
    */
-  function onWaitChange(listener: (terminalId: string) => void): void {
+  function onWaitChange(listener: (terminalId: string, ended?: string) => void): void {
     waitListeners.add(listener)
   }
 
@@ -253,10 +255,12 @@ export function createUsage(ports: UsagePorts) {
       : conversation.approval
         ? `approval:${conversation.approval.id}`
         : ''
-    if (wait === (waits.get(terminalId) ?? '')) return
+    const before = waits.get(terminalId) ?? ''
+    if (wait === before) return
     if (wait) waits.set(terminalId, wait)
     else waits.delete(terminalId)
-    for (const listener of waitListeners) listener(terminalId)
+    const ended = before || undefined
+    for (const listener of waitListeners) listener(terminalId, ended)
   }
 
   /**

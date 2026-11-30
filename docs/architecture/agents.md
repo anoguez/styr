@@ -495,3 +495,11 @@ joins a trigger to a fetch already in flight. The fetch is `fetchOrigin` (`core/
 asynchronous child process with `GIT_TERMINAL_PROMPT=0`, never the synchronous runners and never
 inside `notifyTasksChanged`. Failures (offline, no `origin`, auth) are logged once per repository
 per session and resolve as "nothing fetched"; they never block a launch or a dispatch.
+
+## Answered questions and approvals
+
+An answered question or approval leaves "Needs you" on every client at once and never comes back
+unless the agent asks a new one: the agents service settles each row against a ledger of answered
+waits (`core/answeredWaits.ts`, `settleAgentWait`), recorded when an answer is accepted and when
+a conversation stops showing a wait (answered in the terminal). Why the hook record and the
+transcript alone kept it there, and the rules, are in `tasks.md` ("Inbox on the host").

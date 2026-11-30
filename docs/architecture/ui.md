@@ -484,8 +484,11 @@ them and send them to the shell.
 The header's Board/Inbox/Worklog switch (`⌃1`/`⌃2`/`⌃3`, the `viewBoard`/`viewInbox`/`viewWorklog` commands) swaps the board for
 `Inbox.tsx`: the same tasks regrouped as Needs you / Running / Up next / Done. The grouping is
 `buildInbox` in `core/inbox.ts` — pure, derived from tasks, agent states and the Orchestrate queue,
-and it writes nothing, so the two views cannot disagree. A working agent outranks `needs_spec` and a review, but not a waiting agent. Agents ask their
-questions in the terminal, so the Inbox has no question items (see "MCP verbs" in `tasks.md`).
+and it writes nothing, so the two views cannot disagree. A working agent outranks `needs_spec` and a review, but not a waiting agent. An agent's
+AskUserQuestion or permission shows as a `waiting` item with a payload to answer it in place; the
+host serves the Inbox, its triage and the unread badge to every client (`inbox:*`, "Inbox on the
+host" in `tasks.md`). The header's Inbox badge is `inbox:get`'s `unread` (`useInboxBadge`), which
+counts unread Needs you items only; opening the Inbox marks them seen.
 Actions reuse the board's own handlers (launch, activate, changes, status update, archive); the
 inbox cannot answer a permission prompt, so a waiting agent's action is "Open terminal". The view
 is `App` state remembered in the renderer's `localStorage` (`styr:view`) — a per-machine convenience,

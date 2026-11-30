@@ -234,6 +234,67 @@ describe('agentStatuses', () => {
   })
 })
 
+describe('answered questions stay answered', () => {
+  const question = {
+    id: 'q1',
+    questions: [{ question: 'Which?', header: 'Library', multiSelect: false, options: [] }]
+  }
+  const asked = (): void => {
+    // AskUserQuestion's hook: a permission Notification, i.e. waiting, written before the answer.
+    h.statuses = [status({ state: 'waiting', at: '2026-01-01T00:00:00Z' })]
+    h.sessions = [{ id: 't1', taskId: 'TASK-1', workspaceId: 'default' }] as TerminalSessionInfo[]
+    h.conversations = { t1: { at: '2026-01-01T00:00:00Z', working: true, question } }
+  }
+  const answeredService = (): AgentsService =>
+    createAgentsService({ ...h.ports, now: () => new Date('2026-01-01T00:01:00Z') })
+
+  it('leaves Needs you at once when an answer is accepted, before the hook or transcript move', () => {
+    asked()
+    const agents = answeredService()
+    expect(agents.agentStatuses()[0]?.state).toBe('waiting')
+    h.sent.length = 0
+    agents.waitAnswered('t1', 'question:q1')
+    // Pushed at once: every client re-reads, and the stale transcript read still shows q1.
+    const pushed = h.sent.find((sent) => sent.channel === 'agents:changed')
+      ?.payload as AgentStatus[]
+    expect(pushed[0]).toMatchObject({ state: 'working' })
+    expect(pushed[0]?.waitingOn).toBeUndefined()
+    expect(agents.agentStatuses()[0]?.state).toBe('working')
+    expect(agents.agentInbox().waits.size).toBe(0)
+  })
+
+  it('clears a question answered in the terminal once its wait is seen to end', () => {
+    asked()
+    const agents = answeredService()
+    // The mod dropped the question; the hook record still says Notification.
+    h.conversations = { t1: { at: '2026-01-01T00:00:30Z', working: true } }
+    expect(agents.agentStatuses()[0]?.state).toBe('waiting')
+    agents.waitAnswered('t1', 'question:q1')
+    expect(agents.agentStatuses()[0]?.state).toBe('working')
+  })
+
+  it('shows a new question from the same agent, with what the Inbox needs to answer it', () => {
+    asked()
+    const agents = answeredService()
+    agents.waitAnswered('t1', 'question:q1')
+    h.statuses = [status({ state: 'waiting', at: '2026-01-01T00:02:00Z' })]
+    h.conversations = {
+      t1: { at: '2026-01-01T00:02:00Z', working: true, question: { ...question, id: 'q2' } }
+    }
+    const { statuses, waits } = agents.agentInbox()
+    expect(statuses[0]).toMatchObject({ state: 'waiting', waitingOn: 'question' })
+    expect(waits.get('TASK-1')).toMatchObject({ terminalId: 't1', question: { id: 'q2' } })
+  })
+
+  it('ignores a terminal that runs no agent', () => {
+    asked()
+    const agents = answeredService()
+    h.sent.length = 0
+    agents.waitAnswered('shell', 'question:q1')
+    expect(h.sent).toEqual([])
+  })
+})
+
 describe('notifyAgentsChanged', () => {
   it('broadcasts the agents, updates the tray, broadcasts the rollup, then requests Auto-run', () => {
     service.notifyAgentsChanged()

@@ -4,6 +4,7 @@ import type { DiagnosticsSnapshot } from '../core/diagnostics.js'
 import type { ContextUsage, ProviderUsage } from '../core/usage.js'
 import type { AgentConversation, QuestionAnswer } from '../core/agentConversation.js'
 import type { DiffResult, DiffStat, PatchResult } from '../core/diff.js'
+import type { InboxOverview, InboxSnapshot } from '../core/inboxTriage.js'
 import type { TerminalBenchRecord } from '../core/terminalBench.js'
 import type {
   AccessConfigPatch,
@@ -199,6 +200,19 @@ const api = {
     remove: (taskId: string): Promise<void> => ipcRenderer.invoke('agents:remove', taskId),
     onChanged: (handler: (statuses: AgentStatus[]) => void): (() => void) =>
       subscribe('agents:changed', handler as (...args: never[]) => void)
+  },
+  inbox: {
+    /** The active workspace's Inbox with the triage every client shares, and the unread badge. */
+    get: (): Promise<InboxSnapshot | null> => ipcRenderer.invoke('inbox:get'),
+    /** Needs you in every workspace. */
+    all: (): Promise<InboxOverview> => ipcRenderer.invoke('inbox:all'),
+    markSeen: (ids: string[]): Promise<InboxSnapshot> => ipcRenderer.invoke('inbox:markSeen', ids),
+    handle: (id: string): Promise<InboxSnapshot> => ipcRenderer.invoke('inbox:handle', id),
+    /** Until an ISO time, or until the item changes when `until` is null. */
+    snooze: (id: string, until: string | null): Promise<InboxSnapshot> =>
+      ipcRenderer.invoke('inbox:snooze', id, until),
+    unsnooze: (id: string): Promise<InboxSnapshot> => ipcRenderer.invoke('inbox:unsnooze', id),
+    onChanged: (handler: () => void): (() => void) => subscribe('inbox:changed', handler)
   },
   worklog: {
     load: (from: number, to: number): Promise<WorklogData> =>

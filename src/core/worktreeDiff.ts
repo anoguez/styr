@@ -10,6 +10,7 @@ import {
   untrackedFiles,
   emptyDiff,
   MAX_DIFF_FILES,
+  DIFF_STAT_PATHS,
   type DiffResult,
   type DiffStat,
   type PatchResult
@@ -217,7 +218,8 @@ export async function taskDiffStat(
     }
     for (const path of untracked) added += await untrackedLines(dir, path)
     const total = files.length + untracked.length
-    return total > 0 ? { added, removed, files: total } : undefined
+    const paths = [...files.map((file) => file.path), ...untracked].slice(0, DIFF_STAT_PATHS)
+    return total > 0 ? { added, removed, files: total, paths } : undefined
   } catch {
     return undefined
   }

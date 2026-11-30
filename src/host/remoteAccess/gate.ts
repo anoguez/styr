@@ -159,6 +159,7 @@ const WITHOUT_ACTIVE = new Set([
   'workspaces:list',
   'workspaces:activity',
   'workspaces:boardSummary',
+  'inbox:all',
   'workspaces:switch',
   'workspaces:rename',
   'workspaces:delete',
@@ -201,6 +202,11 @@ const BOARD = new Set([
   'agents:cliStatus',
   'agents:mcpStatus',
   'worklog:load',
+  'inbox:get',
+  'inbox:markSeen',
+  'inbox:handle',
+  'inbox:snooze',
+  'inbox:unsnooze',
   'review:get',
   'review:save',
   'review:prepare',
@@ -274,6 +280,7 @@ const BOARD_BROADCASTS = new Set([
   'tasks:changed',
   'agents:changed',
   'review:changed',
+  'inbox:changed',
   'sources:state',
   'orchestrate:autoState',
   'orchestrate:autoStarted',
@@ -404,6 +411,8 @@ export function createNetworkPolicy(ports: GatePorts): ClientPolicy {
           return Object.fromEntries(
             Object.entries(result as Record<string, unknown>).filter(([id]) => ports.isOpen(id))
           )
+        case 'inbox:all':
+          return filterInbox(result, ports)
         case 'terminal:list':
           return (result as { id: string }[]).filter((session) => sessionOpen(session.id))
         case 'server:tray':
@@ -464,6 +473,22 @@ function filterTray(value: unknown, ports: GatePorts): unknown {
     Object.entries(tray.titles ?? {}).filter(([key]) => keep.has(key))
   )
   return { statuses, titles }
+}
+
+/** `inbox:all` with only the workspaces shared with the device, and their unread total. */
+function filterInbox(value: unknown, ports: GatePorts): unknown {
+  const overview = value as
+    | {
+        workspaces?: { workspaceId?: string; unread?: number }[]
+        items?: { workspaceId?: string }[]
+      }
+    | undefined
+  const open = (entry: { workspaceId?: string }): boolean =>
+    typeof entry.workspaceId === 'string' && ports.isOpen(entry.workspaceId)
+  const workspaces = Array.isArray(overview?.workspaces) ? overview.workspaces.filter(open) : []
+  const items = Array.isArray(overview?.items) ? overview.items.filter(open) : []
+  const unread = workspaces.reduce((sum, workspace) => sum + (workspace.unread ?? 0), 0)
+  return { workspaces, items, unread }
 }
 
 function filterActivity(value: unknown, ports: GatePorts, activeId: string): unknown {

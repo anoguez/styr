@@ -114,7 +114,8 @@ export function withoutAnswered<C extends Pick<AgentConversation, 'question' | '
  */
 export function settleAgentWait(
   status: AgentStatus,
-  conversation: Pick<AgentConversation, 'question' | 'approval' | 'at' | 'working'> | null | undefined,
+  conversation:
+    Pick<AgentConversation, 'question' | 'approval' | 'at' | 'working'> | null | undefined,
   answered: readonly AnsweredWait[]
 ): AgentStatus {
   const live = withoutAnswered(conversation, answered)

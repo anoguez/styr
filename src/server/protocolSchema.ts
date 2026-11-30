@@ -36,6 +36,7 @@ function standInServices(): ChannelServices {
       'dispatchService',
       'settingsService',
       'workspacesService',
+      'inboxService',
       'cli',
       'mcpSetup',
       'usage',
@@ -83,6 +84,8 @@ const BROADCASTS: Record<string, string> = {
   'agents:changed':
     'none: re-read agents:list (an agent starting or stopping a wait on a question or a permission changes it: `waitingOn`)',
   'review:changed': 'the task id whose review changed',
+  'inbox:changed':
+    'none: re-read inbox:get (and inbox:all). Sent after tasks or agents change, after a triage write, and when diff stats arrive. An answered question or approval leaves Needs you with the agents:changed and inbox:changed that follow the answer',
   'sources:state': 'SourceSyncState[]',
   'orchestrate:autoState': 'AutoDispatchState',
   'orchestrate:autoStarted': 'the session Auto-run started',

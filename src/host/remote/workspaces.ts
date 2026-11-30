@@ -1,4 +1,5 @@
 import type { WorkspaceBoardSummary, WorkspaceOverview } from '@core/types.js'
+import type { InboxOverview } from '@core/inboxTriage.js'
 import type { HostEntry, RemoteRegistry, RemoteTarget } from './registry.js'
 
 /**
@@ -104,6 +105,52 @@ export function createRemoteWorkspaces(registry: RemoteRegistry, events: RemoteW
             // The menu shows the agent state alone.
           }
         })
+      )
+      return merged
+    },
+
+    /**
+     * Needs you across every workspace: the local ones, then each connected server's, its
+     * workspaces under their stubs' ids and names. A server's workspace with no stub here is left
+     * out; a server that does not answer leaves its workspaces out, as the switcher does.
+     */
+    async mergeInbox(local: InboxOverview): Promise<InboxOverview> {
+      const isStub = (id: string): boolean => registry.links.has(id)
+      const merged: InboxOverview = {
+        workspaces: local.workspaces.filter((workspace) => !isStub(workspace.workspaceId)),
+        items: local.items.filter((item) => !isStub(item.workspaceId)),
+        unread: 0
+      }
+      if (registry.enabled) {
+        await Promise.all(
+          [...registry.hosts.values()].map(async (entry) => {
+            if (!entry.conn.connected) return
+            try {
+              const remote = (await entry.conn.request('inbox:all')) as InboxOverview
+              for (const workspace of remote.workspaces) {
+                const stub = registry.stubFor(entry.host, workspace.workspaceId)
+                if (stub)
+                  merged.workspaces.push({
+                    ...workspace,
+                    workspaceId: stub.id,
+                    workspaceName: stub.name
+                  })
+              }
+              for (const item of remote.items) {
+                const stub = registry.stubFor(entry.host, item.workspaceId)
+                if (stub)
+                  merged.items.push({ ...item, workspaceId: stub.id, workspaceName: stub.name })
+              }
+            } catch {
+              // Its workspaces are left out until it answers.
+            }
+          })
+        )
+      }
+      merged.unread = merged.workspaces.reduce((sum, workspace) => sum + workspace.unread, 0)
+      merged.items.sort(
+        (a, b) =>
+          Number(b.kind === 'waiting') - Number(a.kind === 'waiting') || b.at.localeCompare(a.at)
       )
       return merged
     }

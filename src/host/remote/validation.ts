@@ -12,6 +12,8 @@ import {
   remoteConversationSchema,
   remoteDiagnosticsSchema,
   remoteDiffResultSchema,
+  remoteInboxOverviewSchema,
+  remoteInboxSnapshotSchema,
   remoteOrchestrationSummarySchema,
   remotePatchResultSchema,
   remotePathSchema,
@@ -178,6 +180,12 @@ export const RESPONSE_SCHEMAS: Readonly<Record<string, z.ZodType>> = {
   'workspaces:create': overview,
   'workspaces:activity': remoteWorkspacesActivitySchema,
   'workspaces:boardSummary': remoteBoardSummarySchema,
+  'inbox:get': remoteInboxSnapshotSchema.nullable(),
+  'inbox:all': remoteInboxOverviewSchema,
+  'inbox:markSeen': remoteInboxSnapshotSchema,
+  'inbox:handle': remoteInboxSnapshotSchema,
+  'inbox:snooze': remoteInboxSnapshotSchema,
+  'inbox:unsnooze': remoteInboxSnapshotSchema,
   'settings:get': settingsSchema,
   'settings:save': ignored,
   'settings:brokenFiles': z
@@ -207,6 +215,7 @@ export const NOTIFICATION_SCHEMAS: Readonly<Record<string, z.ZodType | typeof NO
   'sources:state': syncStates,
   'usage:claude': remoteProviderUsageSchema.nullable(),
   'review:changed': z.object({ taskId: short }),
+  'inbox:changed': NO_PAYLOAD,
   'usage:context': z.object({
     terminalId: remoteSessionIdSchema,
     context: remoteContextUsageSchema.nullable()

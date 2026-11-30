@@ -46,6 +46,7 @@ import { NewWorkspaceDialog, WorkspaceSwitcher } from './components/WorkspaceSwi
 import { useCommands } from './hooks/useCommands.js'
 import { useAgentLauncher } from './hooks/useAgentLauncher.js'
 import { useAgents } from './hooks/useAgents.js'
+import { useInboxBadge } from './hooks/useInboxBadge.js'
 import { useAppShell } from './hooks/useAppShell.js'
 import { useBoardView } from './hooks/useBoardView.js'
 import { useDiffStats } from './hooks/useDiffStats.js'
@@ -173,10 +174,14 @@ export default function App(): ReactNode {
     adopt: adoptSession
   })
   const { orchestration, setAutoOn } = dispatchRun
-  const needsYou = useMemo(
+  const needsCount = useMemo(
     () => buildInbox(tasks, agents, dispatchRun.queuedPositions, allTasks).needs.length,
     [tasks, agents, dispatchRun.queuedPositions, allTasks]
   )
+  // The badge counts unread Needs you items, as the host's shared triage has them; until it
+  // answers (or a host without `inbox:get`), every item in Needs you.
+  const inbox = useInboxBadge(activeWorkspaceId, view === 'inbox')
+  const needsYou = inbox ? inbox.unread : needsCount
 
   const switchWorkspace = useCallback(
     async (id: string) => {

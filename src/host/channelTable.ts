@@ -8,6 +8,7 @@ import type { createAgentCliChecks } from '@host/agentCli.js'
 import type { AgentsService } from '@host/agentsService.js'
 import type { DispatchService } from '@host/dispatchService.js'
 import type { GitService } from '@host/gitService.js'
+import type { InboxService } from '@host/inboxService.js'
 import type { createMcpSetupChecks } from '@host/mcpSetup.js'
 import type { ReviewService } from '@host/reviewService.js'
 import type { SettingsService } from '@host/settingsService.js'
@@ -52,6 +53,7 @@ export interface ChannelServices {
   dispatchService: DispatchService
   settingsService: SettingsService
   workspacesService: WorkspacesService
+  inboxService: InboxService
   cli: Pick<ReturnType<typeof createAgentCliChecks>, 'agentCliStatus'>
   mcpSetup: Pick<ReturnType<typeof createMcpSetupChecks>, 'mcpSetupStatus'>
   usage: Pick<
@@ -77,6 +79,8 @@ export interface ChannelServices {
 
 const str = z.string()
 const none = z.tuple([])
+/** An Inbox item's id: a task id. */
+const itemId = z.string().min(1).max(256)
 const provider = z.enum(['claude', 'codex'])
 
 const spawnOptionsSchema = z.object({
@@ -119,6 +123,7 @@ export function createChannelTable(services: ChannelServices): {
     dispatchService,
     settingsService,
     workspacesService,
+    inboxService,
     cli,
     mcpSetup,
     usage,
@@ -190,6 +195,16 @@ export function createChannelTable(services: ChannelServices): {
     'agents:mcpStatus': channel(z.tuple([provider, z.boolean().optional()]), (mcpProvider, fresh) =>
       mcpSetup.mcpSetupStatus({ provider: mcpProvider, fresh: fresh === true })
     ),
+    'inbox:get': channel(none, () => inboxService.get()),
+    'inbox:all': channel(none, () => inboxService.all()),
+    'inbox:markSeen': channel(z.tuple([z.array(itemId).max(1000)]), (ids) =>
+      inboxService.markSeen(ids)
+    ),
+    'inbox:handle': channel(z.tuple([itemId]), (id) => inboxService.handle(id)),
+    'inbox:snooze': channel(z.tuple([itemId, z.string().max(64).nullish()]), (id, until) =>
+      inboxService.snooze(id, until)
+    ),
+    'inbox:unsnooze': channel(z.tuple([itemId]), (id) => inboxService.unsnooze(id)),
     'worklog:load': channel(z.tuple([z.unknown(), z.unknown()]), (from, to) =>
       worklogService.load(from, to)
     ),
@@ -273,12 +288,20 @@ export function createChannelTable(services: ChannelServices): {
     'agent:prompt': channel(z.tuple([str, z.unknown()]), (terminalId, text) =>
       usage.prompt(terminalId, text)
     ),
-    'agent:approval': channel(z.tuple([str, str, str]), (terminalId, approvalId, optionId) =>
-      usage.approval(terminalId, approvalId, optionId)
+    'agent:approval': channel(
+      z.tuple([str, str, str]),
+      async (terminalId, approvalId, optionId) => {
+        await usage.approval(terminalId, approvalId, optionId)
+        // Accepted: it leaves Needs you on every client now, not at the agent's next hook.
+        agentsService.waitAnswered(terminalId, `approval:${approvalId.slice(0, 200)}`)
+      }
     ),
     'agent:answerQuestion': channel(
       z.tuple([str, str, questionAnswersSchema]),
-      (terminalId, questionId, answers) => usage.answerQuestion(terminalId, questionId, answers)
+      async (terminalId, questionId, answers) => {
+        await usage.answerQuestion(terminalId, questionId, answers)
+        agentsService.waitAnswered(terminalId, `question:${questionId.slice(0, 200)}`)
+      }
     )
   }
 

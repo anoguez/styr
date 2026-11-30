@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { DiffResult, DiffStat, PatchResult } from '@core/diff.js'
+import { DIFF_STAT_PATHS, type DiffResult, type DiffStat, type PatchResult } from '@core/diff.js'
 import { resolve } from 'node:path'
 import {
   taskCheckout,
@@ -109,7 +109,7 @@ export function createGitService(ports: GitServicePorts) {
         continue
       }
       // A multi-repo task: the card shows the sum, and the tooltip each repository.
-      const parts: NonNullable<DiffStat['repos']> = []
+      const parts: (NonNullable<DiffStat['repos']>[number] & Pick<DiffStat, 'paths'>)[] = []
       for (const repo of repos) {
         const stat = await repo.diffStat()
         if (stat) parts.push({ name: repo.repoName, ...stat })
@@ -119,11 +119,20 @@ export function createGitService(ports: GitServicePorts) {
           added: parts.reduce((sum, part) => sum + part.added, 0),
           removed: parts.reduce((sum, part) => sum + part.removed, 0),
           files: parts.reduce((sum, part) => sum + part.files, 0),
-          repos: parts
+          ...namedPaths(parts),
+          repos: parts.map(({ paths: _paths, ...part }) => part)
         }
       }
     }
     return stats
+  }
+
+  /** A multi-repo task's changed paths, each under its repository's name, when any are known. */
+  function namedPaths(parts: { name: string; paths?: string[] }[]): Pick<DiffStat, 'paths'> {
+    const paths = parts
+      .flatMap((part) => (part.paths ?? []).map((path) => `${part.name}/${path}`))
+      .slice(0, DIFF_STAT_PATHS)
+    return paths.length > 0 ? { paths } : {}
   }
 
   let diffStatsRun: Promise<Record<string, DiffStat>> | undefined

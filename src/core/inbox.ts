@@ -20,17 +20,19 @@ export const INBOX_GROUP_LABELS: Record<InboxGroup, string> = {
 }
 
 /** Why a task sits in its group — picks the wording and the actions the inbox offers for it. */
-export type InboxKind =
-  | 'waiting'
-  | 'review'
-  | 'spec'
-  | 'running'
-  | 'blocked'
-  | 'queued'
-  | 'resumable'
-  | 'idle'
-  | 'finished'
-  | 'done'
+export const INBOX_KINDS = [
+  'waiting',
+  'review',
+  'spec',
+  'running',
+  'blocked',
+  'queued',
+  'resumable',
+  'idle',
+  'finished',
+  'done'
+] as const
+export type InboxKind = (typeof INBOX_KINDS)[number]
 
 /** Files a review item lists by name; the rest are counted. */
 export const INBOX_FILES_SHOWN = 20
@@ -39,7 +41,8 @@ export const INBOX_SUMMARY_CHARS = 4000
 /** A `reason` is one line of at most this many characters. */
 export const INBOX_REASON_CHARS = 200
 
-export type PullRequestState = 'open' | 'draft' | 'merged' | 'closed'
+export const PULL_REQUEST_STATES = ['open', 'draft', 'merged', 'closed'] as const
+export type PullRequestState = (typeof PULL_REQUEST_STATES)[number]
 
 /** A question the agent waits on, whole: enough to answer it inline (`agent:answerQuestion`). */
 export interface InboxQuestionPayload {

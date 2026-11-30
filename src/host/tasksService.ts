@@ -41,6 +41,8 @@ export interface TasksServicePorts extends Pick<HostPorts, 'broadcast'> {
   /** Arms an Auto-run pass; the runner coalesces a burst of requests into one. */
   requestAutoRun(): void
   notifyAgents(): void
+  /** Tells the Inbox its items may have changed (`inbox:changed`); cheap, it computes nothing. */
+  notifyInbox?(): void
 }
 
 export function createTasksService(ports: TasksServicePorts) {
@@ -79,6 +81,7 @@ export function createTasksService(ports: TasksServicePorts) {
     ports.observeTasks(index.query())
     ports.recordNotifyDuration(performance.now() - started)
     ports.broadcast('tasks:changed')
+    ports.notifyInbox?.()
     ports.requestLanding()
     ports.requestAutoRun()
   }

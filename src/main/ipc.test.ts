@@ -221,7 +221,9 @@ describe('notifyTasksChanged', () => {
     ]
     expect(calls).toEqual(NOTIFY)
     await new Promise((resolve) => setImmediate(resolve))
-    expect(calls).toEqual([...NOTIFY, ...NOTIFY])
+    // Each pass also tells the Inbox, once its turn is over (`inboxService.changed`).
+    const INBOX = 'broadcast inbox:changed'
+    expect(calls).toEqual([...NOTIFY, INBOX, ...NOTIFY, INBOX])
   })
 
   it('a burst of task writes is one Auto-run pass', async () => {

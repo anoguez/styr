@@ -271,7 +271,8 @@ Per call, `router.invoke(channel, args, local)`:
   streams that terminal's data to this client from then on); `terminal:resize` is followed by
   `terminal:focus`, so the PTY takes the size of the client that showed it last.
 - **Answered by the router**: `workspaces:list` / `activity` / `boardSummary` (stubs take their
-  counts and rollup from their server), `workspaces:switch` (the local switch, then
+  counts and rollup from their server), `inbox:all` (each connected server's Needs you under its
+  stubs' ids and names, a stub's empty local entry dropped), `workspaces:switch` (the local switch, then
   `workspaces:switch` on the server), `settings:get` (the server's workspace keys, this machine's
   app-level keys: storage, shortcuts, updates, experimental and the active workspace never sync;
   the one exception is below),
