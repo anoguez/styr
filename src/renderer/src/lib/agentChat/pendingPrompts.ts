@@ -1,5 +1,7 @@
 import type { StyrBlock } from '@core/types/blocks.js'
-import { isRunning, liveLine } from './toolGroups.js'
+import type { AgentProviderId } from '@core/providers/types.js'
+import { PHASE_LABELS, rawPhase, type RawPhase } from '@core/turnPhase.js'
+import { isRunning } from './toolGroups.js'
 
 /**
  * The chat's live feedback between a send and the CLI's transcript catching up: the person's
@@ -153,7 +155,7 @@ export function pendingStatus(
 
 /** What a pending bubble says under the message. */
 export const PENDING_STATUS_TEXT: Record<PendingStatus, string> = {
-  sending: 'Sending…',
+  sending: PHASE_LABELS.sending,
   sent: 'Sent',
   queued: 'Queued',
   unconfirmed: 'Not confirmed yet. Check the terminal.'
@@ -200,20 +202,20 @@ export function formatElapsed(ms: number): string {
 }
 
 /**
- * What the running turn is doing, in a few words: the tool running now (as its group row names it),
- * "Writing…" while the reply streams, "Waiting on you" for an approval or a question, and
- * "Thinking…" before any of it.
+ * What the running turn is doing right now, as a generic phase (`@core/turnPhase`): the tools
+ * running (by kind, never their command), "Writing…" while the reply streams, "Waiting on you" for
+ * an approval or a question, "Sending…" before the CLI picks the prompt up, else "Thinking…".
  */
-export function turnPhase(blocks: readonly StyrBlock[], waitingOnPerson: boolean): string {
-  if (waitingOnPerson) return 'Waiting on you'
-  const running = blocks.findLast(
-    (block) => block.kind === 'agent-tool-call' && isRunning(block.state)
+export function turnPhase(
+  blocks: readonly StyrBlock[],
+  waitingOnPerson: boolean,
+  sending: boolean,
+  provider?: AgentProviderId
+): RawPhase {
+  const running = blocks.flatMap((block) =>
+    block.kind === 'agent-tool-call' && isRunning(block.state) ? [block.payload.tool] : []
   )
-  if (running?.kind === 'agent-tool-call') {
-    const line = liveLine(running)
-    return line ? `${running.payload.tool} ${line}` : `${running.payload.tool}…`
-  }
   const last = blocks.findLast((block) => block.kind === 'agent-message')
-  if (last?.kind === 'agent-message' && last.state === 'streaming') return 'Writing…'
-  return 'Thinking…'
+  const writing = last?.kind === 'agent-message' && last.state === 'streaming'
+  return rawPhase({ running, writing, waiting: waitingOnPerson, sending }, provider)
 }

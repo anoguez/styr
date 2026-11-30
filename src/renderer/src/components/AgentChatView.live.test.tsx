@@ -101,7 +101,7 @@ describe('the chat after a send', () => {
     // At once: nothing from the CLI yet.
     expect(pending().map((node) => node.dataset.pending)).toEqual(['sending'])
     expect(status()).toContain('Sending…')
-    expect(status()).toMatch(/Thinking….*0s/)
+    expect(status()).toMatch(/Sending….*0s/)
 
     // The CLI took it: a turn runs, its transcript still the old one.
     tick(800)
@@ -111,13 +111,14 @@ describe('the chat after a send', () => {
     // Its reply streams in, under the message it answers.
     tick(2_400)
     show(write(3_200, { working: true, streaming: 'The test races the' }))
-    expect(status()).toMatch(/Writing….*3s/)
+    // The label is held a while before it changes: still Thinking, the time counting on.
+    expect(status()).toMatch(/Thinking….*3s/)
     const html = host.innerHTML
     expect(html.indexOf('Fix the flaky test')).toBeLessThan(html.indexOf('The test races the'))
     expect(host.querySelector('[aria-busy="true"]')?.textContent).toContain('The test races the')
 
-    // A tool runs.
-    tick(1_000)
+    // A tool runs, once the label has been held long enough.
+    tick(2_500)
     show(
       write(4_200, {
         working: true,
@@ -135,7 +136,11 @@ describe('the chat after a send', () => {
     // The transcript has it now: one bubble, the real one.
     expect(pending()).toEqual([])
     expect(yours('Fix the flaky test')).toBe(1)
-    expect(status()).toMatch(/Bash yarn test watcher.*4s/)
+    // The tool shows as a generic phase, not its command, once the last label has been held.
+    expect(status()).toMatch(/Writing…/)
+    tick(1_300)
+    expect(status()).toMatch(/Running a command….*7s/)
+    expect(status()).not.toContain('yarn test watcher')
 
     // The turn ends: the final reply in place of the stream, no line left running.
     tick(61_000)
@@ -153,6 +158,48 @@ describe('the chat after a send', () => {
     expect(host.textContent).toContain('The test races the watcher. Fixed.')
     expect(status()).not.toContain('Thinking')
     expect(chat.working).toBe(false)
+  })
+
+  it('shows no Thinking flash between a burst of tool calls', () => {
+    const turn = (
+      tools: { id: string; tool: string; input: Record<string, unknown>; text?: string }[]
+    ) =>
+      write(Date.now(), {
+        working: true,
+        messages: [...before, said('user', 'Go'), { role: 'assistant', text: '', toolUses: tools }]
+      })
+    const bash = { id: 'b1', tool: 'Bash', input: { command: 'yarn test' } }
+    const read = { id: 'r1', tool: 'Read', input: { file_path: 'a.ts' } }
+    const seen: string[] = []
+    const sample = (): void => void seen.push(status())
+
+    show(turn([bash]))
+    tick(1_500)
+    sample()
+    // Bash finishes: nothing runs for a moment, then the next call starts.
+    show(turn([{ ...bash, text: 'ok' }]))
+    tick(400)
+    sample()
+    show(turn([{ ...bash, text: 'ok' }, read]))
+    tick(1_300)
+    sample()
+    show(
+      turn([
+        { ...bash, text: 'ok' },
+        { ...read, text: 'x' }
+      ])
+    )
+    tick(500)
+    sample()
+
+    expect(seen.join(' ')).not.toContain('Thinking')
+    expect(seen[0]).toContain('Running a command…')
+    expect(seen[1]).toContain('Running a command…')
+    expect(seen[2]).toContain('Reading files…')
+    expect(seen[3]).toContain('Reading files…')
+    // The gap passing with nothing new, the label finally drops to Thinking.
+    tick(1_500)
+    expect(status()).toContain('Thinking…')
   })
 
   it('replaces the bubble once when the very first write already holds the message', () => {
@@ -193,7 +240,7 @@ describe('the chat after a send', () => {
     show(write(0, {}))
     act(() => chat.onSubmit('Anyone there?'))
     tick(5_000)
-    expect(status()).toMatch(/Thinking….*5s/)
+    expect(status()).toMatch(/Sending….*5s/)
     tick(UNCONFIRMED_AFTER_MS - 5_000)
     expect(status()).toContain('Not confirmed yet. Check the terminal.')
     // Quietly: the bubble stays, "Working…" stops, nothing alarms.

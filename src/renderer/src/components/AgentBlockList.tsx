@@ -669,15 +669,16 @@ function Diff({ patch: change }: { patch: Patch }): ReactNode {
 }
 
 /**
- * "• Working…" while the agent runs a turn, as on the phone: what the turn does now ("Thinking…",
- * "Writing…", the tool running) and for how long. The time is left out of what a screen reader
+ * "• Working…" while the agent runs a turn, as on the phone: what the turn does now, as one generic
+ * phase ("Thinking…", "Writing…", "Running a command…": never the command, the tool row shows it) and for how long. The time is left out of what a screen reader
  * announces, so it is not read out each second.
  */
 function Working({ turn }: { turn: TurnStatus | null }): ReactNode {
   return (
     <div role="status" className="flex min-w-0 shrink-0 items-center gap-2 py-2">
       <span aria-hidden className="bg-col-progress wd-pulse size-2 shrink-0 rounded-full" />
-      <span className="text-dim wd-pulse min-w-0 truncate text-[14px]">
+      {/* Keyed by the label, so each new one fades in (`wd-phase`); the dot keeps pulsing. */}
+      <span key={turn?.phase} className="text-dim wd-phase min-w-0 truncate text-[14px]">
         {turn?.phase ?? 'Working…'}
       </span>
       {turn ? (
