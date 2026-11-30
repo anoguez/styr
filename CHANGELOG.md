@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.48.0](https://github.com/anoguez/styr/compare/v0.47.0...v0.48.0) (2026-11-29)
+
+
+### Features
+
+* answer an agent's AskUserQuestion in desktop Chat ([#300](https://github.com/anoguez/styr/issues/300)) ([692b7ed](https://github.com/anoguez/styr/commit/692b7ed54a37ddb1f88028522ed7ed0ee69e3109))
+* movable, resizable terminal and agents panels; agent chat refinements ([#298](https://github.com/anoguez/styr/issues/298)) ([236527a](https://github.com/anoguez/styr/commit/236527a54a846145c5a3cfc9829a288ac40d8f88))
+
 ## [0.47.0](https://github.com/anoguez/styr/compare/v0.46.0...v0.47.0) (2026-11-28)
 
 
