@@ -1,5 +1,5 @@
 import type { ShellSyntax } from '../shell.js'
-import type { Settings } from '../types.js'
+import type { AgentEffort, Settings } from '../types.js'
 
 export const AGENT_PROVIDER_IDS = ['claude', 'codex'] as const
 export type AgentProviderId = (typeof AGENT_PROVIDER_IDS)[number]
@@ -47,6 +47,8 @@ export interface ProviderCommandInput {
   forkFrom?: string
   /** The model to run, as the CLI names it; undefined leaves the CLI's own default. */
   model?: string
+  /** The effort level to run at; undefined leaves the CLI's own configuration. */
+  effort?: AgentEffort
   /** A shell expression that expands to the prompt, or undefined to submit nothing. */
   prompt?: string
   /**

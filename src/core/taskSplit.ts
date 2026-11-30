@@ -85,6 +85,7 @@ export function splitTask(id: string, children: SplitChild[], author: string): S
           baseBranch: parent.baseBranch,
           provider: parent.provider,
           model: parent.model,
+          effort: parent.effort,
           contextFiles: [...parent.contextFiles],
           orchestrate: parent.orchestrate,
           blockedBy: [

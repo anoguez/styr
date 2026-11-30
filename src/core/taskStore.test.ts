@@ -87,6 +87,17 @@ describe('task store', () => {
     expect(store.getTask(created.id)?.model).toBeUndefined()
   })
 
+  it('retains a chosen effort when creating a task, and clears it on update', async () => {
+    const store = await taskStoreInTemporaryWorkspace()
+
+    const created = store.createTask({ title: 'Think hard', provider: 'claude', effort: 'max' })
+
+    expect(store.getTask(created.id)).toMatchObject({ effort: 'max' })
+    expect(store.updateTask(created.id, { effort: 'low' }).effort).toBe('low')
+    expect(store.updateTask(created.id, { effort: undefined }).effort).toBeUndefined()
+    expect(store.getTask(created.id)?.effort).toBeUndefined()
+  })
+
   it('preserves a task file when its replacement write is interrupted', async () => {
     const store = await taskStoreInTemporaryWorkspace()
     const created = store.createTask({ title: 'Keep this task safe' })

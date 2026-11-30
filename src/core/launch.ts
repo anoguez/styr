@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { clearAgentStatus, supportDir } from './agentStore.js'
 import { branchNameFor, checkoutPath, ensureWorktree, isGitRepo } from './worktree.js'
 import { checkoutOf, checkoutsOf, type Checkout as GitCheckout } from './taskCheckout.js'
-import { launchModel } from './agentModel.js'
+import { launchEffort, launchModel } from './agentModel.js'
 import { buildPrompt, resolveTemplateFor, type PromptRepo } from './prompt.js'
 import { providerById, providerFor } from './providers/index.js'
 import { shellQuote } from './shell.js'
@@ -255,13 +255,10 @@ export function planLaunch(
         ? provider.newSessionId()
         : (existing ?? provider.newSessionId())
   const prompt = !resumable || withPrompt ? writePrompt() : undefined
-  // A bare resume sends no template, so only the task's own model applies to it.
-  const model = launchModel(
-    subject,
-    settings.defaultProvider,
-    provider.id,
-    prompt ? resolveTemplateFor(settings, subject, templateId) : undefined
-  )
+  // A bare resume sends no template, so only the task's own model and effort apply to it.
+  const template = prompt ? resolveTemplateFor(settings, subject, templateId) : undefined
+  const model = launchModel(subject, settings.defaultProvider, provider.id, template)
+  const effort = launchEffort(subject, settings.defaultProvider, provider.id, template)
 
   return {
     provider: provider.id,
@@ -273,6 +270,7 @@ export function planLaunch(
       forkFrom,
       cwd: checkout.cwd,
       model,
+      effort,
       prompt,
       extraDirs: checkout.extraDirs.map((dir) => dir.path),
       syntax

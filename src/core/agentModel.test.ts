@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { launchModel, withModel } from './agentModel.js'
+import { launchEffort, launchModel, withModel } from './agentModel.js'
 
 const sonnet = { model: { provider: 'claude' as const, name: 'sonnet' } }
 
@@ -36,6 +36,41 @@ describe('launchModel', () => {
     expect(launchModel({ provider: 'claude', model: '  ' }, 'claude', 'claude', sonnet)).toBe(
       'sonnet'
     )
+  })
+})
+
+describe('launchEffort', () => {
+  const high = { effort: { provider: 'claude' as const, level: 'high' as const } }
+
+  it("leaves the CLI's configured effort when nothing names one", () => {
+    expect(launchEffort({}, 'claude', 'claude')).toBeUndefined()
+    expect(launchEffort({}, 'claude', 'claude', {})).toBeUndefined()
+  })
+
+  it('prefers the task effort over the template one', () => {
+    expect(launchEffort({ provider: 'claude', effort: 'max' }, 'codex', 'claude', high)).toBe('max')
+  })
+
+  it('reads an unset task provider as the workspace default', () => {
+    expect(launchEffort({ effort: 'low' }, 'codex', 'codex')).toBe('low')
+    expect(launchEffort({ effort: 'low' }, 'codex', 'claude')).toBeUndefined()
+  })
+
+  it('ignores the task effort when the launch runs another provider', () => {
+    const codex = { effort: { provider: 'codex' as const, level: 'xhigh' as const } }
+    expect(launchEffort({ provider: 'claude', effort: 'max' }, 'claude', 'codex', codex)).toBe(
+      'xhigh'
+    )
+    expect(launchEffort({ provider: 'claude', effort: 'max' }, 'claude', 'codex')).toBeUndefined()
+  })
+
+  it('takes the template effort only for the provider it names', () => {
+    expect(launchEffort({}, 'claude', 'codex', high)).toBeUndefined()
+    expect(launchEffort({}, 'claude', 'claude', high)).toBe('high')
+  })
+
+  it('treats a level the CLI does not accept as unset', () => {
+    expect(launchEffort({ effort: 'turbo' as never }, 'claude', 'claude', high)).toBe('high')
   })
 })
 

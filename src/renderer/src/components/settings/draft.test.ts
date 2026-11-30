@@ -4,6 +4,9 @@ import {
   modelChoices,
   modelValue,
   parseModelValue,
+  effortChoices,
+  effortValue,
+  parseEffortValue,
   addTemplate,
   describeUpdate,
   insertToken,
@@ -133,5 +136,25 @@ describe('describeUpdate', () => {
       'Downloading 1.2.0… 40%'
     )
     expect(describeUpdate({ kind: 'error', message: 'offline' })).toMatch(/offline$/)
+  })
+})
+
+describe('template effort', () => {
+  it('round-trips through one select value, reading an unknown one as Default', () => {
+    const effort = { provider: 'codex' as const, level: 'xhigh' as const }
+    expect(parseEffortValue(effortValue(effort))).toEqual(effort)
+    expect(effortValue(undefined)).toBe('')
+    expect(parseEffortValue('')).toBeUndefined()
+    expect(parseEffortValue('claude:turbo')).toBeUndefined()
+    expect(parseEffortValue('other:high')).toBeUndefined()
+  })
+
+  it("offers each enabled provider's levels, keeping a switched-off one the template holds", () => {
+    const claudeOnly = { enabledProviders: ['claude' as const] }
+    expect(effortChoices(claudeOnly, undefined).map((group) => group.provider)).toEqual(['claude'])
+    expect(
+      effortChoices(claudeOnly, { provider: 'codex', level: 'low' }).map((group) => group.provider)
+    ).toEqual(['claude', 'codex'])
+    expect(effortChoices(claudeOnly, undefined)[0]?.levels).toContain('max')
   })
 })

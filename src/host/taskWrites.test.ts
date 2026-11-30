@@ -108,6 +108,23 @@ describe('createTaskWrites', () => {
     expect(count(h.calls, 'notifyTasks')).toBe(1)
   })
 
+  it('takes a null provider, model or effort as clearing it, as a JSON client sends it', () => {
+    h.writes.update('TASK-1', { provider: 'codex', model: 'gpt', effort: 'high' })
+    expect(h.tasks.get('TASK-1')).toMatchObject({ provider: 'codex', model: 'gpt', effort: 'high' })
+    h.writes.update('TASK-1', { provider: null, model: null, effort: null })
+    const cleared = h.tasks.get('TASK-1')!
+    expect([cleared.provider, cleared.model, cleared.effort]).toEqual([
+      undefined,
+      undefined,
+      undefined
+    ])
+  })
+
+  it('refuses an effort no CLI knows', () => {
+    expect(() => h.writes.update('TASK-1', { effort: 'turbo' })).toThrow()
+    expect(() => h.writes.create({ title: 'New', effort: 'turbo' })).toThrow()
+  })
+
   it('re-indexes after the write, not before', () => {
     h.writes.update('TASK-1', { title: 'Renamed' })
     expect(h.calls).toEqual(['update TASK-1 title', 'notifyTasks'])

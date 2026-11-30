@@ -182,6 +182,7 @@ export const claudeProvider: AgentProvider = {
     resume,
     forkFrom,
     model,
+    effort,
     prompt,
     extraDirs = [],
     syntax
@@ -199,9 +200,11 @@ export const claudeProvider: AgentProvider = {
     const modeArg = settings.claudeApprovalMode === 'auto' ? ' --permission-mode auto' : ''
     // Passed on resume too: `--model` sets the session's model, so a changed choice takes effect.
     const modelArg = model ? ` --model ${syntax.quote(model)}` : ''
+    // `--effort` is per invocation and `--resume` accepts it, so it too is passed on resume.
+    const effortArg = effort ? ` --effort ${syntax.quote(effort)}` : ''
     // One `--add-dir` per other repository, so the agent can edit them without a permission prompt.
     const dirArgs = extraDirs.map((dir) => ` --add-dir ${syntax.quote(dir)}`).join('')
-    return `${syntax.invoke(settings.claudeCommand)} ${hookArg}${modeArg}${modelArg}${dirArgs} ${sessionArg}${promptArg}`
+    return `${syntax.invoke(settings.claudeCommand)} ${hookArg}${modeArg}${modelArg}${effortArg}${dirArgs} ${sessionArg}${promptArg}`
   },
 
   newSessionId: () => randomUUID(),

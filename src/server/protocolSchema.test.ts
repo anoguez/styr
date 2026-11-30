@@ -27,6 +27,22 @@ describe('the published protocol schema', () => {
       expect(schema.channels[name]).toBeDefined()
     }
     expect(schema.channels['terminal:write']?.kind).toBe('send')
+    // A device learns the task fields it may send, the agent ones included.
+    const fields = (name: string, index: number): Record<string, unknown> =>
+      (
+        schema.channels[name]?.params as {
+          prefixItems: { properties: Record<string, unknown> }[]
+        }
+      ).prefixItems[index]!.properties
+    for (const [name, index] of [
+      ['tasks:create', 0],
+      ['tasks:update', 1]
+    ] as const) {
+      expect(Object.keys(fields(name, index))).toEqual(
+        expect.arrayContaining(['provider', 'model', 'effort'])
+      )
+      expect(JSON.stringify(fields(name, index).effort)).toContain('xhigh')
+    }
     expect(Object.keys(schema.channels).length).toBeGreaterThan(70)
   })
 })

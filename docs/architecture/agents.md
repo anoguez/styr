@@ -74,6 +74,28 @@ Both CLIs take `--model` on fresh, resumed and forked launches; the name is quot
 syntax. Unregistering a model leaves tasks and templates that use it alone; their dropdowns keep
 listing it so the control shows what the file holds.
 
+## Effort
+
+Optional the same way: unset passes nothing, so the CLI's own configuration decides. The levels
+are `EFFORT_LEVELS` (`low | medium | high | xhigh | max`), with the ones each CLI accepts in
+`AGENT_EFFORT_LEVELS` (`core/types/agents.ts`). A task (`Task.effort`, frontmatter `effort:`) and a
+prompt template (`PromptTemplate.effort`, `{provider, level}`) pick one; `launchEffort` in
+`core/agentModel.ts` resolves it with `launchModel`'s rules (the task's for its own provider, else
+the template's for the provider it names, and on a bare resume only the task's), and drops a level
+the launching CLI does not accept.
+
+- **Claude Code:** `--effort <level>`, quoted, on fresh, resumed and forked launches (`claude
+--resume <id> --effort …` is accepted).
+- **Codex:** the config override `-c 'model_reasoning_effort=<level>'`, which the TUI, `resume` and
+  `fork` all take. The levels are the ones the models in `~/.codex/models_cache.json` list
+  (`supported_reasoning_levels`); a model that adds `ultra`, say, needs it added to the list.
+
+A hand-written `effort:` is read in any case and dropped if no CLI knows it (`markdown.ts`); the
+IPC schemas refuse an unknown level. The task form's Agent section and the template editor offer
+Default plus the provider's levels; switching the task's provider keeps a level the other CLI also
+accepts. A paired device sets it through `tasks:create`/`tasks:update`, and clears it (or
+`provider`, `model`) with `null`, since JSON has no `undefined` (`taskPatchSchema`).
+
 ## CLI check before launch
 
 Every launch (`sessionLifecycle.startForTask`, and the resume path in `ipc.ts`) first runs

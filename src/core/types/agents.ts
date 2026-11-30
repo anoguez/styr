@@ -24,6 +24,19 @@ export const AGENT_MODEL_EXAMPLES: Record<'claude' | 'codex', string> = {
   codex: 'gpt-6.1-sol'
 }
 
+/**
+ * Every effort level a task or template can name. Claude Code takes one as `--effort`, Codex as its
+ * `model_reasoning_effort` setting; unset leaves the CLI's own configuration to decide.
+ */
+export const EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
+export type AgentEffort = (typeof EFFORT_LEVELS)[number]
+
+/** The levels each CLI accepts (`claude --help`; the models Codex lists on this machine). */
+export const AGENT_EFFORT_LEVELS: Record<'claude' | 'codex', readonly AgentEffort[]> = {
+  claude: EFFORT_LEVELS,
+  codex: EFFORT_LEVELS
+}
+
 export const ORCHESTRATION_LANES = ['spec', 'implement', 'review'] as const
 export type OrchestrationLane = (typeof ORCHESTRATION_LANES)[number]
 
@@ -94,6 +107,8 @@ export interface PromptTemplate {
    * `provider`; unset leaves the CLI's default.
    */
   model?: { provider: 'claude' | 'codex'; name: string }
+  /** The effort this template runs with, for `provider` only, like `model`; unset leaves the CLI's. */
+  effort?: { provider: 'claude' | 'codex'; level: AgentEffort }
 }
 
 export interface PromptRouting {

@@ -1,4 +1,5 @@
 import {
+  AGENT_EFFORT_LEVELS,
   TASK_STATUS_LABELS,
   TASK_STATUSES,
   type PromptTemplate,
@@ -123,6 +124,36 @@ export function modelChoices(
       return { provider, models: kept }
     })
     .filter((group) => group.models.length > 0)
+}
+
+type TemplateEffort = PromptTemplate['effort']
+
+/** A template effort as one `<select>` value: `provider:level`, or empty for the CLI's own. */
+export function effortValue(effort: TemplateEffort): string {
+  return effort ? `${effort.provider}:${effort.level}` : ''
+}
+
+/** Back from `effortValue`; a level the provider does not accept reads as Default. */
+export function parseEffortValue(value: string): TemplateEffort {
+  const [provider, level] = value.split(':')
+  if (provider !== 'claude' && provider !== 'codex') return undefined
+  const known = AGENT_EFFORT_LEVELS[provider].find((each) => each === level)
+  return known ? { provider, level: known } : undefined
+}
+
+/**
+ * What a template's Effort dropdown offers: each enabled provider's levels, plus the template's
+ * current provider if it has since been switched off, like `modelChoices`.
+ */
+export function effortChoices(
+  settings: Pick<Settings, 'enabledProviders'>,
+  current: TemplateEffort
+): { provider: Provider; levels: readonly string[] }[] {
+  const providers =
+    current && !settings.enabledProviders.includes(current.provider)
+      ? [...settings.enabledProviders, current.provider]
+      : settings.enabledProviders
+  return providers.map((provider) => ({ provider, levels: AGENT_EFFORT_LEVELS[provider] }))
 }
 
 export function insertToken(

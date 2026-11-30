@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { settingsSchema } from '../taskSchema.js'
 import { syntaxFor } from '../shell.js'
+import type { AgentEffort } from '../types.js'
 import { claudeProvider, claudeTranscriptUsage } from './claude.js'
 
 const workspace = mkdtempSync(join(tmpdir(), 'styr-claude-'))
@@ -63,6 +64,34 @@ describe('claude model', () => {
   it('passes a quoted model on fresh and resumed launches', () => {
     expect(withModel('opus', false)).toMatch(/ --model 'opus' --session-id sid$/)
     expect(withModel('sonnet[1m]', true)).toMatch(/ --model 'sonnet\[1m\]' --resume sid$/)
+  })
+})
+
+describe('claude effort', () => {
+  const withEffort = (effort: AgentEffort | undefined, resume: boolean, model?: string) =>
+    claudeProvider.buildCommand({
+      settings: {
+        storageDir: workspace,
+        activeWorkspaceId: 'default',
+        claudeCommand: 'claude',
+        claudeApprovalMode: 'user'
+      } as never,
+      taskId: 'T',
+      sessionId: 'sid',
+      resume,
+      cwd: '/w',
+      model,
+      effort,
+      syntax: syntaxFor('posix')
+    })
+
+  it("passes no effort flag when none is chosen, leaving the CLI's configuration", () => {
+    expect(withEffort(undefined, false)).not.toContain('--effort')
+  })
+
+  it('passes a quoted effort on fresh and resumed launches, after the model', () => {
+    expect(withEffort('high', false)).toMatch(/ --effort 'high' --session-id sid$/)
+    expect(withEffort('max', true, 'opus')).toMatch(/ --model 'opus' --effort 'max' --resume sid$/)
   })
 })
 

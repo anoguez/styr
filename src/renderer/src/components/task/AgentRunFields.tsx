@@ -1,8 +1,16 @@
 import type { ReactNode } from 'react'
-import { AGENT_PROVIDER_LABELS, type Settings, type Task } from '@core/types.js'
+import {
+  AGENT_EFFORT_LEVELS,
+  AGENT_PROVIDER_LABELS,
+  AGENT_PROVIDER_SHORT_LABELS,
+  type Settings,
+  type Task
+} from '@core/types.js'
 import { useBranches } from '../../hooks/useBranches.js'
 import { PathBrowse } from '../PathBrowse.js'
 import {
+  effortFor,
+  inheritedEffort,
   inheritedModel,
   modelOptions,
   templateNames,
@@ -31,6 +39,14 @@ function modelHint(
   }
 }
 
+/** The Effort field's hint: where the effort comes from when it is left on Default. */
+function effortHint(form: TaskForm, settings: Settings, inherited: string | undefined): string {
+  const label = AGENT_PROVIDER_SHORT_LABELS[form.provider]
+  if (form.effort) return `Used whenever ${label} runs this task.`
+  if (inherited) return `From ${templateNames(settings, form).effective}.`
+  return `${label}'s configured effort.`
+}
+
 /** How an agent runs the task: provider, model, prompt template, and whether Dispatch may start it. */
 export function AgentFields({
   form,
@@ -46,6 +62,7 @@ export function AgentFields({
 }): ReactNode {
   const inherited = inheritedModel(settings, form)
   const model = modelHint(form, settings, inherited)
+  const inheritedLevel = inheritedEffort(settings, form)
   return (
     <div className="flex flex-col gap-0.5">
       <span className={`${SECTION_LABEL} pb-1.5`}>Agent</span>
@@ -58,7 +75,11 @@ export function AgentFields({
         }))}
         onChange={(provider) =>
           // A model is named for one CLI; carried over it would fail to start the other.
-          patch(provider === form.provider ? { provider } : { provider, model: '' })
+          patch(
+            provider === form.provider
+              ? { provider }
+              : { provider, model: '', effort: effortFor(provider, form.effort) }
+          )
         }
       />
       <PropertySelect
@@ -71,6 +92,16 @@ export function AgentFields({
         hint={model.text}
         hintTitle={model.title}
         onChange={(model) => patch({ model })}
+      />
+      <PropertySelect
+        label="Effort"
+        value={form.effort}
+        options={[
+          { value: '', label: inheritedLevel ? `Default — ${inheritedLevel}` : 'Default' },
+          ...AGENT_EFFORT_LEVELS[form.provider].map((level) => ({ value: level, label: level }))
+        ]}
+        hint={effortHint(form, settings, inheritedLevel)}
+        onChange={(effort) => patch({ effort })}
       />
       <PropertySelect
         label="Prompt"

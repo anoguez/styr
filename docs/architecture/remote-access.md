@@ -394,8 +394,9 @@ pairing proof are bound to this connection's handshake hash, the secret and the 
 key never travel, and after `ready` every message is sealed. A host that does not hold the pinned
 key fails the device's check, so the device sends nothing to an impostor. After `ready` the session
 is `remote.md`'s protocol, starting with `server:hello`; `docs/protocol/styr-remote.schema.json`
-lists the handshake messages, the channels and their argument schemas, generated from the zod
-schemas (`protocolSchema.ts`; `UPDATE_PROTOCOL_SCHEMA=1 yarn vitest run
+lists the handshake messages, the channels and their argument schemas (`tasks:create` and
+`tasks:update` spell out the task fields, `provider`, `model` and `effort` among them), generated
+from the zod schemas (`protocolSchema.ts`; `UPDATE_PROTOCOL_SCHEMA=1 yarn vitest run
 src/server/protocolSchema.test.ts` rewrites it, and the test fails when it is stale).
 
 Differences from the Unix socket: one JSON-RPC message per sealed message (no newline needed), a
