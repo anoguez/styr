@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.49.0](https://github.com/anoguez/styr/compare/v0.48.0...v0.49.0) (2026-11-30)
+
+
+### Features
+
+* an optional effort level per task and template, passed to the agent CLI only when set ([#309](https://github.com/anoguez/styr/issues/309)) ([317981a](https://github.com/anoguez/styr/commit/317981a32d384b3ca1e35237a216b353fa450acf))
+* Inbox v2 core — answered questions stay answered, shared triage, richer items, cross-workspace inbox ([#306](https://github.com/anoguez/styr/issues/306)) ([dd9b704](https://github.com/anoguez/styr/commit/dd9b704be05e33dfc3f1becc21f74578d5291bc4))
+* Inbox v2 UI — act inline, triage with keys, Needs you first, all workspaces ([#307](https://github.com/anoguez/styr/issues/307)) ([22fe054](https://github.com/anoguez/styr/commit/22fe054358d6381e0dce842e41311bd05126024c))
+* instant live feedback in desktop Chat after sending ([#305](https://github.com/anoguez/styr/issues/305)) ([369da7d](https://github.com/anoguez/styr/commit/369da7d999fa6f0a168c1e56c66848e6f2036c46))
+* land the real user message in desktop Chat at the model's first step ([#308](https://github.com/anoguez/styr/issues/308)) ([e2e8508](https://github.com/anoguez/styr/commit/e2e850839fd3af123c0f315505aa3846b0a34d32))
+
+
+### Bug Fixes
+
+* keep the desktop's app-level settings on a device's settings:save instead of refusing it ([#302](https://github.com/anoguez/styr/issues/302)) ([3aa3489](https://github.com/anoguez/styr/commit/3aa348990ac5adb4a9edce1946d24c884a2a5a7f))
+* scroll the board sideways beside a wide side panel instead of squeezing its columns ([#303](https://github.com/anoguez/styr/issues/303)) ([dc39108](https://github.com/anoguez/styr/commit/dc3910856a6a9f1041ac8845c53bc1c22d42f009))
+
 ## [0.48.0](https://github.com/anoguez/styr/compare/v0.47.0...v0.48.0) (2026-11-29)
 
 
