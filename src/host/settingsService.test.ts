@@ -3,7 +3,7 @@ import { shippedSettings, workspaceDir } from '@core/config.js'
 import { globalSettingsFor, workspaceSettingsFor, type Settings } from '@core/types.js'
 import { createSettingsService, type SettingsServicePorts } from './settingsService.js'
 
-function harness(persist: () => void = () => {}) {
+function harness(persist: (change: unknown) => void = () => {}) {
   const calls: string[] = []
   let settings = {
     ...shippedSettings(),
@@ -18,7 +18,7 @@ function harness(persist: () => void = () => {}) {
       },
       persist: (change) => {
         calls.push(`persist ${change.workspaceId}`)
-        persist()
+        persist(change)
         settings = { ...settings, ...change.global }
       }
     },
@@ -65,6 +65,20 @@ describe('settingsService', () => {
     })
     expect(() => service.save(change(settings()))).toThrow('disk full')
     expect(calls.slice(-2)).toEqual([expect.stringMatching(/^afterSave /), 'autoRunFlagChanged'])
+  })
+
+  it('persists no app-level key filed under the workspace part', () => {
+    const persisted: unknown[] = []
+    const { service, settings } = harness((change) => persisted.push(change))
+    service.save({
+      workspaceId: 'default',
+      global: globalSettingsFor(settings()),
+      workspace: { ...workspaceSettingsFor(settings()), storageDir: '/etc', shortcuts: {} }
+    })
+    const [saved] = persisted as { workspace: Record<string, unknown>; global: Settings }[]
+    expect(saved?.workspace).not.toHaveProperty('storageDir')
+    expect(saved?.workspace).not.toHaveProperty('shortcuts')
+    expect(saved?.global.storageDir).toBe('/a')
   })
 
   it('refuses a malformed change before writing anything', () => {

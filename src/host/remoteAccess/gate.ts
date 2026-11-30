@@ -1,4 +1,4 @@
-import { isDeepStrictEqual } from 'node:util'
+import { GLOBAL_SETTING_KEYS } from '@core/types.js'
 import { RPC_ERRORS, RpcError } from '@host/rpc/jsonRpc.js'
 
 /**
@@ -11,7 +11,10 @@ import { RPC_ERRORS, RpcError } from '@host/rpc/jsonRpc.js'
 export interface ClientPolicy {
   /** Throws a `FORBIDDEN` RpcError when the client may not make this call. */
   check(method: string, params: unknown[]): void
-  /** The arguments to run the call with: a save gets back the secrets it was shown hidden. */
+  /**
+   * The arguments to run the call with: a save keeps the desktop's app-level settings and gets
+   * back the secrets it was shown hidden.
+   */
   params(method: string, params: unknown[]): unknown[]
   /** The answer the client may see. */
   result(method: string, params: unknown[], result: unknown): unknown
@@ -116,6 +119,28 @@ function restoreSecrets(change: unknown, stored: SourceLike[]): unknown {
     }
   }
 }
+
+/**
+ * A device's save with the app-level settings (storage folder, shortcuts, updates …) as the
+ * desktop has them, whatever it sent: in `global`, and with none of their keys in `workspace`.
+ * They belong to the desktop, so a device never changes them; a device that differs (an older
+ * app that files a newer app-level key under `workspace`, or leaves it out) is not told, since
+ * nothing it may change was lost.
+ */
+function keepAppSettings(change: unknown, global: unknown): unknown {
+  if (!isRecord(change)) return change
+  const workspace = isRecord(change.workspace)
+    ? Object.fromEntries(
+        Object.entries(change.workspace).filter(
+          ([key]) => !(GLOBAL_SETTING_KEYS as readonly string[]).includes(key)
+        )
+      )
+    : change.workspace
+  return { ...change, workspace, global }
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
 
 const forbidden = (message: string): RpcError => new RpcError(RPC_ERRORS.FORBIDDEN, message)
 
@@ -316,12 +341,9 @@ export function createNetworkPolicy(ports: GatePorts): ClientPolicy {
             throw forbidden('This workspace is not shared with remote devices.')
           return
         case 'settings:save': {
-          const change = params[0] as { workspaceId?: unknown; global?: unknown } | undefined
-          requireWorkspace(change?.workspaceId)
-          // The app-level keys (storage folder, shortcuts, updates …) are the desktop's.
-          if (!isDeepStrictEqual(change?.global, ports.currentGlobal())) {
-            throw forbidden('App-level settings can only be changed on the desktop.')
-          }
+          // The app-level part is not checked but replaced, in `params`: an app older than the
+          // desktop does not know its newest app-level keys, and must still save its workspace.
+          requireWorkspace((params[0] as { workspaceId?: unknown } | undefined)?.workspaceId)
           return
         }
         case 'terminal:create': {
@@ -349,7 +371,8 @@ export function createNetworkPolicy(ports: GatePorts): ClientPolicy {
       if (method !== 'settings:save') return params
       const workspaceId = (params[0] as { workspaceId?: unknown } | undefined)?.workspaceId
       const stored = typeof workspaceId === 'string' ? ports.sourcesOf(workspaceId) : []
-      return [restoreSecrets(params[0], stored as SourceLike[]), ...params.slice(1)]
+      const change = keepAppSettings(params[0], ports.currentGlobal())
+      return [restoreSecrets(change, stored as SourceLike[]), ...params.slice(1)]
     },
 
     result(method, params, result) {

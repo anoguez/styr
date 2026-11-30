@@ -75,8 +75,12 @@ device ──ws://<this computer's LAN or VPN address>:7878──▶ wsListener 
   key; the same-network rule is the second layer, keeping the port off the internet.
 - **Network clients get a narrower API** (`gate.ts`): no desktop-only channels, no `remote:*`,
   `updates:*`, `access:*` or `server:experimental`, no `workspaces:create`, no `server:notify`, and
-  `settings:save` only for a shared workspace with the app-level part unchanged. The local window
-  and the Unix socket have no policy and are never filtered.
+  `settings:save` only for a shared workspace. Its app-level part is not refused when it differs
+  but replaced: `params` saves the desktop's own app-level settings (`currentGlobal`) and drops
+  any app-level key from the workspace part, so a device never changes them, and an app older
+  than the desktop (one that leaves a newer app-level key out, or files it under `workspace`)
+  still saves its workspace. The device is not told. The local window and the Unix socket have
+  no policy and are never filtered.
 - **Images from a device** (`files:uploadImage(taskId | null, name, mime, base64)`,
   `host/attachments.ts`): a board write like any other, open only while the active workspace is
   shared. The image is saved as `<workspace>/.styr/attachments/<taskId | inbox>/<ms>-<safe
