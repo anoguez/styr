@@ -1,5 +1,12 @@
+import {
+  approvalOptions,
+  type AgentApproval,
+  type AgentQuestion,
+  type ApprovalOption
+} from './agentConversation.js'
 import { isAgentArchived, type AgentState, type AgentStatus } from './agentState.js'
 import { indexTasks, openBlockers } from './blocking.js'
+import type { DiffStat } from './diff.js'
 import type { Task, WorkspaceBoardSummary } from './types.js'
 
 export const INBOX_GROUPS = ['needs', 'running', 'next', 'done'] as const
@@ -25,7 +32,65 @@ export type InboxKind =
   | 'finished'
   | 'done'
 
+/** Files a review item lists by name; the rest are counted. */
+export const INBOX_FILES_SHOWN = 20
+/** The agent's final message a review item carries, in characters of markdown. */
+export const INBOX_SUMMARY_CHARS = 4000
+/** A `reason` is one line of at most this many characters. */
+export const INBOX_REASON_CHARS = 200
+
+export type PullRequestState = 'open' | 'draft' | 'merged' | 'closed'
+
+/** A question the agent waits on, whole: enough to answer it inline (`agent:answerQuestion`). */
+export interface InboxQuestionPayload {
+  kind: 'question'
+  /** The terminal its agent runs in, which the answer goes to. Absent when no live terminal. */
+  terminalId?: string
+  question: AgentQuestion
+}
+
+/** A permission the agent waits on: what it wants to run, and the answers on offer (`agent:approval`). */
+export interface InboxApprovalPayload {
+  kind: 'approval'
+  terminalId?: string
+  approvalId: string
+  prompt: string
+  tool?: string
+  /** A shell command, whole, when the tool runs one. */
+  command?: string
+  /** What else the call works on (a file path, a URL), in a line. */
+  summary?: string
+  options: ApprovalOption[]
+}
+
+/** What a finished task brings for review: its changes, its PR and the agent's own summary. */
+export interface InboxReviewPayload {
+  kind: 'review'
+  diff?: { files: number; added: number; removed: number }
+  /** Changed files by path, at most `INBOX_FILES_SHOWN`; `filesOmitted` counts the rest. */
+  files?: string[]
+  filesOmitted?: number
+  pr?: { url: string; number?: number; state?: PullRequestState }
+  /** The agent's final message, as markdown, capped at `INBOX_SUMMARY_CHARS`. */
+  summary?: string
+}
+
+export type InboxPayload = InboxQuestionPayload | InboxApprovalPayload | InboxReviewPayload
+
+/**
+ * What the host knows about a task beyond its file and agent record, already computed elsewhere:
+ * the wait its live conversation shows, its diff stat (`git:diffStats`) and its PR's state when
+ * known. All optional; without them an item still classifies, only with less to show.
+ */
+export interface InboxExtras {
+  wait?: { terminalId?: string; question?: AgentQuestion; approval?: AgentApproval }
+  diff?: DiffStat & { paths?: readonly string[] }
+  prState?: PullRequestState
+}
+
 export interface InboxItem {
+  /** Stable per task in its workspace: what triage state (`inboxTriage.ts`) is keyed by. */
+  id: string
   task: Task
   group: InboxGroup
   kind: InboxKind
@@ -34,10 +99,124 @@ export interface InboxItem {
   queuedAt?: number
   /** Ids of the tasks this one is waiting on; set only for the `blocked` kind. */
   blockers?: string[]
-  /** One line saying what the task wants from you. */
+  /** One line of plain text saying what the task wants from you (`oneLine`). */
   reason: string
   /** When that became true: the agent's last event, else the task's last write. */
   at: string
+  /** What the UIs need to act on the item in place, for the kinds that have one. */
+  payload?: InboxPayload
+}
+
+/**
+ * Markdown as one line of plain text: code fences, emphasis, links, headings and list markers
+ * dropped, whitespace collapsed, cut at `max` with an ellipsis.
+ */
+export function oneLine(text: string, max = INBOX_REASON_CHARS): string {
+  const plain = text
+    .replace(/```[^\n]*\n?/g, ' ')
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/<\/?[a-z][^>]*>/gi, ' ')
+    .replace(/^\s{0,3}(#{1,6}|>+|[-*+]|\d+[.)])\s+/gm, '')
+    .replace(/`+/g, '')
+    .replace(/(\*\*|__|~~)(.+?)\1/g, '$2')
+    .replace(/(^|[\s(])[*_]([^*_\s][^*_]*?)[*_](?=[\s).,!?:;]|$)/g, '$1$2')
+    .replace(/\s+/g, ' ')
+    .trim()
+  return plain.length > max ? `${plain.slice(0, max - 1).trimEnd()}…` : plain
+}
+
+/** `text` cut to `max` characters, marked when cut. Keeps markdown: for a summary, not a line. */
+function capped(text: string, max: number): string {
+  return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text
+}
+
+/** The PR number in a GitHub or GitLab URL, when it has one. */
+export function pullRequestNumber(url: string): number | undefined {
+  const match = /\/(?:pull|pulls|merge_requests)\/(\d+)(?:[/?#]|$)/.exec(url)
+  return match ? Number(match[1]) : undefined
+}
+
+function prLabel(pr: NonNullable<InboxReviewPayload['pr']>): string {
+  const name = pr.number !== undefined ? `PR #${pr.number}` : 'PR'
+  return pr.state ? `${name} (${pr.state})` : name
+}
+
+function questionReason(question: AgentQuestion): string {
+  const first = question.questions[0]
+  const text = oneLine(first?.question || first?.header || 'a question')
+  const more = question.questions.length - 1
+  return oneLine(`Asks: ${text}${more > 0 ? ` (+${more} more)` : ''}`)
+}
+
+const text = (value: unknown): string | undefined =>
+  typeof value === 'string' && value.trim() ? value : undefined
+
+function approvalPayload(
+  approval: AgentApproval,
+  terminalId: string | undefined
+): InboxApprovalPayload {
+  const input = approval.input ?? {}
+  const command = text(input.command)
+  const summary =
+    text(input.file_path) ?? text(input.path) ?? text(input.url) ?? text(input.pattern)
+  return {
+    kind: 'approval',
+    ...(terminalId ? { terminalId } : {}),
+    approvalId: approval.id,
+    prompt: oneLine(approval.prompt),
+    ...(approval.tool ? { tool: approval.tool } : {}),
+    ...(command ? { command } : {}),
+    ...(summary ? { summary: oneLine(summary) } : {}),
+    options: [...approvalOptions(approval)]
+  }
+}
+
+function approvalReason(payload: InboxApprovalPayload): string {
+  const what = payload.command ?? [payload.tool, payload.summary].filter(Boolean).join(' ')
+  return oneLine(what ? `Wants to run: ${what}` : payload.prompt)
+}
+
+/** A hook's permission line ("Claude needs your permission to use Bash") in the inbox's words. */
+function permissionReason(message: string | undefined): string {
+  const tool = message ? /permission to use (.+)$/i.exec(oneLine(message))?.[1] : undefined
+  if (tool) return oneLine(`Wants to run: ${tool}`)
+  return message ? oneLine(message) : 'Waiting on you'
+}
+
+function reviewPayload(task: Task, agent: AgentStatus | undefined, extras: InboxExtras) {
+  const payload: InboxReviewPayload = { kind: 'review' }
+  const { diff } = extras
+  if (diff) {
+    payload.diff = { files: diff.files, added: diff.added, removed: diff.removed }
+    if (diff.paths) {
+      payload.files = diff.paths.slice(0, INBOX_FILES_SHOWN)
+      const omitted = Math.max(diff.files, diff.paths.length) - payload.files.length
+      if (omitted > 0) payload.filesOmitted = omitted
+    }
+  }
+  if (task.prUrl) {
+    const number = pullRequestNumber(task.prUrl)
+    payload.pr = {
+      url: task.prUrl,
+      ...(number !== undefined ? { number } : {}),
+      ...(extras.prState ? { state: extras.prState } : {})
+    }
+  }
+  if (agent?.lastMessage?.trim())
+    payload.summary = capped(agent.lastMessage.trim(), INBOX_SUMMARY_CHARS)
+  return payload
+}
+
+function reviewReason(payload: InboxReviewPayload, agent: AgentStatus | undefined): string {
+  const parts: string[] = []
+  if (payload.diff) {
+    const { files, added, removed } = payload.diff
+    parts.push(`${files} file${files === 1 ? '' : 's'} · +${added} −${removed}`)
+  }
+  if (payload.pr) parts.push(prLabel(payload.pr))
+  if (parts.length > 0) return oneLine(parts.join(' · '))
+  return agent?.lastMessage ? oneLine(agent.lastMessage) : 'Idle — ready for your review.'
 }
 
 /**
@@ -63,22 +242,38 @@ export function classifyTask(
   task: Task,
   agent: AgentStatus | undefined,
   queuedAt?: number,
-  blockers: readonly string[] = []
-): Omit<InboxItem, 'task' | 'agent' | 'queuedAt'> {
+  blockers: readonly string[] = [],
+  extras: InboxExtras = {}
+): Omit<InboxItem, 'id' | 'task' | 'agent' | 'queuedAt'> {
   const fallbackAt = task.updatedAt
   const at = agent?.at ?? fallbackAt
   if (task.status === 'done')
     return { group: 'done', kind: 'done', reason: 'Completed', at: task.doneAt ?? fallbackAt }
   if (agent?.state === 'waiting') {
-    return {
-      group: 'needs',
-      kind: 'waiting',
-      reason: agent.lastMessage ?? 'Waiting on you',
-      at
+    const wait = extras.wait
+    if (wait?.question) {
+      const payload: InboxQuestionPayload = {
+        kind: 'question',
+        ...(wait.terminalId ? { terminalId: wait.terminalId } : {}),
+        question: wait.question
+      }
+      return { group: 'needs', kind: 'waiting', reason: questionReason(wait.question), at, payload }
     }
+    if (wait?.approval) {
+      const payload = approvalPayload(wait.approval, wait.terminalId)
+      return { group: 'needs', kind: 'waiting', reason: approvalReason(payload), at, payload }
+    }
+    const reason =
+      agent.waitingOn === 'permission'
+        ? permissionReason(agent.lastMessage)
+        : agent.lastMessage
+          ? oneLine(agent.lastMessage)
+          : 'Waiting on you'
+    return { group: 'needs', kind: 'waiting', reason, at }
   }
   if (agent?.state === 'working') {
-    return { group: 'running', kind: 'running', reason: agent.lastMessage ?? 'Working…', at }
+    const reason = agent.lastMessage ? oneLine(agent.lastMessage) : 'Working…'
+    return { group: 'running', kind: 'running', reason, at }
   }
   if (task.readiness === 'needs_spec') {
     return {
@@ -89,12 +284,8 @@ export function classifyTask(
     }
   }
   if (awaitsReview(task, agent?.state)) {
-    return {
-      group: 'needs',
-      kind: 'review',
-      reason: agent?.lastMessage ?? 'Idle — ready for your review.',
-      at
-    }
+    const payload = reviewPayload(task, agent, extras)
+    return { group: 'needs', kind: 'review', reason: reviewReason(payload, agent), at, payload }
   }
   if (blockers.length > 0) {
     return {
@@ -117,7 +308,7 @@ export function classifyTask(
     return {
       group: 'next',
       kind: 'finished',
-      reason: agent.lastMessage ?? 'Agent finished its turn.',
+      reason: agent.lastMessage ? oneLine(agent.lastMessage) : 'Agent finished its turn.',
       at
     }
   }
@@ -144,7 +335,8 @@ export function buildInbox(
   tasks: Task[],
   agents: ReadonlyMap<string, AgentStatus>,
   queued: ReadonlyMap<string, number> = new Map(),
-  all: readonly Task[] = tasks
+  all: readonly Task[] = tasks,
+  extras: ReadonlyMap<string, InboxExtras> = new Map()
 ): Record<InboxGroup, InboxItem[]> {
   const groups: Record<InboxGroup, InboxItem[]> = { needs: [], running: [], next: [], done: [] }
   const byId = indexTasks(all)
@@ -154,8 +346,8 @@ export function buildInbox(
     const agent = agents.get(task.id)
     const queuedAt = queued.get(task.id)
     const blockers = openBlockers(task, byId).map((blocker) => blocker.id)
-    const verdict = classifyTask(task, agent, queuedAt, blockers)
-    groups[verdict.group].push({ task, agent, queuedAt, ...verdict })
+    const verdict = classifyTask(task, agent, queuedAt, blockers, extras.get(task.id))
+    groups[verdict.group].push({ id: task.id, task, agent, queuedAt, ...verdict })
   }
   // The board already hides archived Done tasks; keep that here too.
   groups.done = groups.done.filter((item) => !item.task.archivedAt)
