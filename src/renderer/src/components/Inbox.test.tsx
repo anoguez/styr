@@ -368,6 +368,33 @@ describe('review', () => {
   })
 })
 
+describe('rows', () => {
+  it('colour their dot by kind: waiting, review, spec and running each their own', async () => {
+    const running = entry('R', {
+      group: 'running',
+      kind: 'running',
+      agent: { taskId: 'R', state: 'working', at: T0 }
+    })
+    const review = entry('V', { agent: { taskId: 'V', state: 'idle', at: T0 } })
+    const spec = entry('S', {
+      kind: 'spec',
+      task: { ...entry('S').task, readiness: 'needs_spec', status: 'backlog' }
+    })
+    await render(snapshotOf([asking('A', question('q1')), review, spec], [running]), [
+      'A',
+      'V',
+      'S',
+      'R'
+    ])
+    const dot = (id: string): string =>
+      host.querySelector(`[data-inbox-row$="${id}"] > span`)?.className ?? ''
+    expect(dot('A')).toContain('--color-col-review-text')
+    expect(dot('V')).toContain('--color-col-done-text')
+    expect(dot('S')).toContain('--color-col-review-text')
+    expect(dot('R')).toContain('--color-col-progress-text')
+  })
+})
+
 describe('Needs you first', () => {
   it('says All clear with what is running when nothing needs you', async () => {
     const running = entry('R', {

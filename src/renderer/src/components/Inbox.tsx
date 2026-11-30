@@ -90,6 +90,9 @@ const taskState = (item: InboxRow) => ({
 })
 
 function itemDot(item: InboxRow): string {
+  // What it wants from you decides the colour first; the agent's state only for the rest.
+  if (item.kind === 'waiting') return AGENT_TONE.waiting
+  if (item.kind === 'review') return 'text-[var(--color-col-done-text)]'
   if (item.agent) return AGENT_TONE[shownAgentState(item.agent.state, taskState(item))]
   if (item.kind === 'spec' || item.kind === 'blocked') return 'text-[var(--color-col-review-text)]'
   if (item.kind === 'done') return 'text-[var(--color-col-done)]'
@@ -623,6 +626,7 @@ function Detail({
       ? item.payload
       : undefined
   const review = item.kind === 'review'
+  const cardIsBox = Boolean(wait?.terminalId)
   const generic =
     full && !wait && !review ? actionsFor(item, full, diffStat !== undefined, handlers) : null
   return (
@@ -658,24 +662,28 @@ function Detail({
       </div>
 
       <div
-        className={`flex flex-col gap-3 rounded-[10px] border bg-card p-3.5 ${
-          item.kind === 'waiting' ? 'border-[var(--color-col-review)]/35' : 'border-edge'
-        }`}
+        className={
+          // A question or approval card is the box itself: one header, one border.
+          cardIsBox
+            ? 'flex flex-col gap-3'
+            : `flex flex-col gap-3 rounded-[10px] border bg-card p-3.5 ${
+                item.kind === 'waiting' ? 'border-[var(--color-col-review)]/35' : 'border-edge'
+              }`
+        }
       >
-        <span className="flex items-center gap-1.5">
-          <span
-            aria-hidden
-            className={`size-[6px] rounded-full bg-current ${itemDot(item)} ${
-              agent?.state === 'working' ? 'wd-pulse' : ''
-            }`}
-          />
-          <span className={`text-[11.5px] font-medium ${itemDot(item)}`}>{itemStatus(item)}</span>
-          <span className="ml-auto font-mono text-[10.5px] text-faint">{timeAgo(item.at)}</span>
-        </span>
-        {/* A question or approval card says it itself. */}
-        {wait?.terminalId ? null : (
-          <p className="m-0 text-[13px] leading-[1.5] text-ink">{item.reason}</p>
+        {cardIsBox ? null : (
+          <span className="flex items-center gap-1.5">
+            <span
+              aria-hidden
+              className={`size-[6px] rounded-full bg-current ${itemDot(item)} ${
+                agent?.state === 'working' ? 'wd-pulse' : ''
+              }`}
+            />
+            <span className={`text-[11.5px] font-medium ${itemDot(item)}`}>{itemStatus(item)}</span>
+            <span className="ml-auto font-mono text-[10.5px] text-faint">{timeAgo(item.at)}</span>
+          </span>
         )}
+        {cardIsBox ? null : <p className="m-0 text-[13px] leading-[1.5] text-ink">{item.reason}</p>}
         {wait ? (
           <WaitCard
             key={waitKey(item)}
