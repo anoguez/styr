@@ -14,7 +14,8 @@ const {
   sendApprovalAnswer,
   sendPrompt,
   sendQuestionAnswer,
-  watchFiles
+  watchFiles,
+  WRITE_SETTLE
 } = await import('./usage.js')
 
 const usageDir = join(home, 'usage')
@@ -307,6 +308,22 @@ describe('watchFiles', () => {
       },
       { timeout: 10_000, interval: 200 }
     )
+    rmSync(folder, { recursive: true, force: true })
+  })
+
+  it('waits for a write to settle as the task watcher does, polling every 15 ms', async () => {
+    const chokidar = (await import('chokidar')).default
+    const watch = vi.spyOn(chokidar, 'watch')
+    const folder = mkdtempSync(join(tmpdir(), 'styr-watch-'))
+    watchFiles(folder, { depth: 0 }, () => undefined)
+    expect(WRITE_SETTLE).toEqual({ stabilityThreshold: 60, pollInterval: 15 })
+    expect(watch).toHaveBeenCalledWith(folder, {
+      ignoreInitial: true,
+      depth: 0,
+      awaitWriteFinish: WRITE_SETTLE
+    })
+    await watch.mock.results[0]?.value.close()
+    watch.mockRestore()
     rmSync(folder, { recursive: true, force: true })
   })
 })
