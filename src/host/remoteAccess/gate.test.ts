@@ -128,12 +128,49 @@ describe('network policy: calls', () => {
     expect(refused(() => policy.check('settings:save', [change('closed', state.global)]))).toBe(
       true
     )
+    // Accepted, and neutralised in `params` (below): the app-level part is the desktop's.
     expect(
       refused(() =>
         policy.check('settings:save', [change('open', { ...state.global, storageDir: '/etc' })])
       )
-    ).toBe(true)
+    ).toBe(false)
     expect(refused(() => policy.check('settings:save', [undefined]))).toBe(true)
+    expect(refused(() => policy.check('settings:save', []))).toBe(true)
+    expect(refused(() => policy.check('settings:save', [{ workspace: {}, global: {} }]))).toBe(true)
+  })
+
+  it('saves with the desktop’s app-level settings whatever a device sends', () => {
+    const { policy, state } = setup()
+    const run = (change: unknown) => {
+      policy.check('settings:save', [change])
+      return policy.params('settings:save', [change])[0]
+    }
+    // An older app that does not know a newer app-level key (`agentTabView`) leaves it out.
+    expect(run({ workspaceId: 'open', workspace: { shell: '/bin/zsh' }, global: {} })).toEqual({
+      workspaceId: 'open',
+      workspace: { shell: '/bin/zsh' },
+      global: state.global
+    })
+    expect(run({ workspaceId: 'open', workspace: { shell: '/bin/zsh' } })).toMatchObject({
+      global: state.global
+    })
+    // Or files it under `workspace`; and a device cannot change one from either place.
+    const smuggled = run({
+      workspaceId: 'open',
+      workspace: {
+        shell: '/bin/zsh',
+        agentTabView: 'chat',
+        storageDir: '/etc',
+        shortcuts: { 'board.newTask': 'X' },
+        updates: { channel: 'beta' }
+      },
+      global: { ...state.global, storageDir: '/etc', experimental: { externalSources: true } }
+    })
+    expect(smuggled).toEqual({
+      workspaceId: 'open',
+      workspace: { shell: '/bin/zsh' },
+      global: state.global
+    })
   })
 
   it('refuses desktop-only families and the experimental switches', () => {
@@ -460,6 +497,29 @@ describe('network policy: shells and secrets', () => {
     ]) as [{ workspace: { sources: (typeof rest)[] } }]
     expect(JSON.stringify(moved)).not.toContain('sk-secret')
     expect(withSources.params('tasks:list', ['x'])).toEqual(['x'])
+  })
+
+  it('puts the secrets back and keeps the app-level settings in the same save', () => {
+    const withSources = createNetworkPolicy({
+      isOpen: () => true,
+      activeId: () => 'open',
+      sessionWorkspace: () => ({ exists: false }),
+      currentGlobal: () => ({ storageDir: '/Styr' }),
+      sourcesOf: () => [rest]
+    })
+    const shown = redactSettings({ sources: [rest] }) as { sources: unknown[] }
+    const [change] = withSources.params('settings:save', [
+      {
+        workspaceId: 'open',
+        workspace: { sources: shown.sources, storageDir: '/etc' },
+        global: { storageDir: '/etc' }
+      }
+    ])
+    expect(change).toEqual({
+      workspaceId: 'open',
+      workspace: { sources: [rest] },
+      global: { storageDir: '/Styr' }
+    })
   })
 })
 

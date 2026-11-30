@@ -790,7 +790,7 @@ describe('network listener', () => {
       expect(host.state.calls).not.toContain('kill t-open')
     })
 
-    it('refuses desktop-only channels, app-level settings and other workspaces', async () => {
+    it('refuses desktop-only channels and other workspaces, and keeps app-level settings', async () => {
       const { peer } = await signedIn()
       await expect(peer.request('remote:connect', [])).rejects.toThrow(/Not available/)
       await expect(
@@ -799,14 +799,15 @@ describe('network listener', () => {
       await expect(peer.request('workspaces:create', ['x'])).rejects.toThrow()
       await expect(peer.request('workspaces:switch', ['closed'])).rejects.toThrow(/not shared/)
       await expect(
-        peer.request('settings:save', [
-          { workspaceId: 'open', workspace: {}, global: { storageDir: '/etc' } }
-        ])
-      ).rejects.toThrow(/desktop/)
+        peer.request('settings:save', [{ workspaceId: 'closed', workspace: {}, global: {} }])
+      ).rejects.toThrow(/not shared/)
+      // App-level settings are saved as the desktop has them, whatever the device sent.
       await peer.request('settings:save', [
-        { workspaceId: 'open', workspace: {}, global: host.state.global }
+        { workspaceId: 'open', workspace: { storageDir: '/etc' }, global: { storageDir: '/etc' } }
       ])
-      expect(host.state.calls.filter((call) => call.startsWith('save'))).toHaveLength(1)
+      expect(host.state.calls.filter((call) => call.startsWith('save'))).toEqual([
+        `save ${JSON.stringify({ workspaceId: 'open', workspace: {}, global: host.state.global })}`
+      ])
       expect(host.state.calls).not.toContain('experimental')
     })
 
