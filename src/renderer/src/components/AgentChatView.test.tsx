@@ -252,10 +252,10 @@ describe('agent block list', () => {
   it('names the tool running in the turn’s line', () => {
     const html = list({
       working: true,
-      turn: { phase: 'Bash yarn test', elapsed: '1m 05s' },
+      turn: { phase: 'Running a command…', elapsed: '1m 05s' },
       blocks: [message('m1', 'user', 'Test it'), toolCall('t1', 'Bash', 'yarn test', 'streaming')]
     })
-    expect(html).toMatch(/role="status"[^>]*>.*Bash yarn test.*1m 05s/)
+    expect(html).toMatch(/role="status"[^>]*>.*Running a command….*1m 05s/)
   })
 
   it('draws a queued prompt under the running turn, and a quiet note when it is not confirmed', () => {

@@ -131,6 +131,24 @@ body {
   }
 }
 
+/* The status line's label cross-fades when the phase changes. */
+@keyframes wd-phase-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.wd-phase {
+  animation: wd-phase-in 150ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .wd-phase {
+    animation: none;
+  }
+}
+
 /* A slim shimmer along the header's lower edge while a Dispatch run is going. */
 @keyframes dispatch-sweep {
   0% {

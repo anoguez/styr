@@ -166,19 +166,22 @@ describe('the turn’s status line', () => {
     expect(formatElapsed(3_725_000)).toBe('1h 02m')
   })
 
-  it('names the phase: thinking, writing, the running tool, or waiting on the person', () => {
-    expect(turnPhase([message('hi')], false)).toBe('Thinking…')
-    expect(turnPhase([message('hi'), message('Sure', 'assistant', 'streaming')], false)).toBe(
-      'Writing…'
+  it('names the raw phase: generic, never the command', () => {
+    const phase = (...args: Parameters<typeof turnPhase>) => turnPhase(...args).phase
+    expect(phase([message('hi')], false, false)).toBe('thinking')
+    expect(phase([message('hi')], false, true)).toBe('sending')
+    expect(phase([message('hi'), message('Sure', 'assistant', 'streaming')], false, false)).toBe(
+      'writing'
     )
     expect(
-      turnPhase(
+      phase(
         [message('hi'), call('Bash', 'yarn test\n--watch', 'streaming'), message('x', 'assistant')],
+        false,
         false
       )
-    ).toBe('Bash yarn test')
-    expect(turnPhase([call('Read', '', 'pending')], false)).toBe('Read…')
-    expect(turnPhase([call('Bash', 'ls', 'completed')], false)).toBe('Thinking…')
-    expect(turnPhase([call('Bash', 'ls', 'streaming')], true)).toBe('Waiting on you')
+    ).toBe('command')
+    expect(phase([call('Read', '', 'pending')], false, false)).toBe('reading')
+    expect(phase([call('Bash', 'ls', 'completed')], false, false)).toBe('thinking')
+    expect(phase([call('Bash', 'ls', 'streaming')], true, false)).toBe('waiting')
   })
 })

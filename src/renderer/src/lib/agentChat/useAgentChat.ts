@@ -22,6 +22,8 @@ import {
   type AgentChatPort,
   type CommandSent
 } from './agentChat.js'
+import { phaseLabel } from '@core/turnPhase.js'
+import { useSteadyPhase } from './useSteadyPhase.js'
 import {
   PENDING_STATUS_TEXT,
   formatElapsed,
@@ -72,6 +74,7 @@ export interface PendingBubble {
 
 /** The line under a running turn: what it does and for how long. */
 export interface TurnStatus {
+  /** One generic label ("Thinking…", "Running a command…"), never the command itself. */
   phase: string
   elapsed: string
 }
@@ -190,6 +193,9 @@ export function useAgentChat({
     () => approvalRequest(conversation, adapter, agentWaiting ?? null),
     [conversation, adapter, agentWaiting]
   )
+  // What the turn does now, then steadied (held, kept through gaps) for the status line.
+  const raw = turnPhase(blocks, approval !== null, !(conversation?.working ?? false))
+  const steady = useSteadyPhase(working ? raw : null, now, clock)
   const history = useMemo(
     () => (conversation && adapter ? promptHistory(conversation, adapter) : []),
     [conversation, adapter]
@@ -291,7 +297,7 @@ export function useAgentChat({
     turn:
       working && turnStart !== null
         ? ({
-            phase: turnPhase(blocks, approval !== null),
+            phase: phaseLabel(steady?.shown ?? raw.phase, steady?.subagents ?? raw.subagents),
             elapsed: formatElapsed(clock - turnStart)
           } satisfies TurnStatus)
         : null,
