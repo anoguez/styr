@@ -194,7 +194,7 @@ export function useAgentChat({
     [conversation, adapter, agentWaiting]
   )
   // What the turn does now, then steadied (held, kept through gaps) for the status line.
-  const raw = turnPhase(blocks, approval !== null, !(conversation?.working ?? false), provider)
+  const raw = turnPhase(blocks, approval !== null, !(conversation?.working ?? false))
   const steady = useSteadyPhase(working ? raw : null, now, clock)
   const history = useMemo(
     () => (conversation && adapter ? promptHistory(conversation, adapter) : []),
@@ -297,7 +297,7 @@ export function useAgentChat({
     turn:
       working && turnStart !== null
         ? ({
-            phase: phaseLabel(steady ?? raw.phase, raw.subagents),
+            phase: phaseLabel(steady?.shown ?? raw.phase, steady?.subagents ?? raw.subagents),
             elapsed: formatElapsed(clock - turnStart)
           } satisfies TurnStatus)
         : null,

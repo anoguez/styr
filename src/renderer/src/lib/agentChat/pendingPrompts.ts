@@ -1,5 +1,4 @@
 import type { StyrBlock } from '@core/types/blocks.js'
-import type { AgentProviderId } from '@core/providers/types.js'
 import { PHASE_LABELS, rawPhase, type RawPhase } from '@core/turnPhase.js'
 import { isRunning } from './toolGroups.js'
 
@@ -209,13 +208,12 @@ export function formatElapsed(ms: number): string {
 export function turnPhase(
   blocks: readonly StyrBlock[],
   waitingOnPerson: boolean,
-  sending: boolean,
-  provider?: AgentProviderId
+  sending: boolean
 ): RawPhase {
   const running = blocks.flatMap((block) =>
     block.kind === 'agent-tool-call' && isRunning(block.state) ? [block.payload.tool] : []
   )
   const last = blocks.findLast((block) => block.kind === 'agent-message')
   const writing = last?.kind === 'agent-message' && last.state === 'streaming'
-  return rawPhase({ running, writing, waiting: waitingOnPerson, sending }, provider)
+  return rawPhase({ running, writing, waiting: waitingOnPerson, sending })
 }

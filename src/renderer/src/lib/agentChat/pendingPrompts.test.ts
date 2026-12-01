@@ -177,12 +177,11 @@ describe('the turn’s status line', () => {
       phase(
         [message('hi'), call('Bash', 'yarn test\n--watch', 'streaming'), message('x', 'assistant')],
         false,
-        false,
-        'claude'
+        false
       )
     ).toBe('command')
-    expect(phase([call('Read', '', 'pending')], false, false, 'claude')).toBe('reading')
-    expect(phase([call('Bash', 'ls', 'completed')], false, false, 'claude')).toBe('thinking')
-    expect(phase([call('Bash', 'ls', 'streaming')], true, false, 'claude')).toBe('waiting')
+    expect(phase([call('Read', '', 'pending')], false, false)).toBe('reading')
+    expect(phase([call('Bash', 'ls', 'completed')], false, false)).toBe('thinking')
+    expect(phase([call('Bash', 'ls', 'streaming')], true, false)).toBe('waiting')
   })
 })

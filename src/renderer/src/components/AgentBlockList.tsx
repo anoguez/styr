@@ -670,8 +670,9 @@ function Diff({ patch: change }: { patch: Patch }): ReactNode {
 
 /**
  * "• Working…" while the agent runs a turn, as on the phone: what the turn does now, as one generic
- * phase ("Thinking…", "Writing…", "Running a command…": never the command, the tool row shows it) and for how long. The time is left out of what a screen reader
- * announces, so it is not read out each second.
+ * phase ("Thinking…", "Running a command…", never the command: the tool row shows that), and for
+ * how long. The time is left out of what a screen reader announces, so it is not read out each
+ * second.
  */
 function Working({ turn }: { turn: TurnStatus | null }): ReactNode {
   return (
