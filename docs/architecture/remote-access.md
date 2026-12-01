@@ -100,10 +100,16 @@ name>.<ext>` and the call answers with that absolute path, for the device to put
   The folder is the task's worktree when it has one (its path derived from the checkout, never
   read from the file), else its repository, else the default. A `repoPath` is searched only when
   it is the default or some task of the board uses it (one of _that_ task's, with a `taskId`), so
-  a device cannot list an arbitrary folder. The list is `git ls-files --cached --others
+  a device cannot list a folder by naming it alone. That is a weak bound, not a wall: a device
+  may create and edit tasks (`tasks:create`, `tasks:update`), so it can give a task any
+  `repoPath` and then search it. In effect it may list the paths of any folder the host can read,
+  the same trust as `terminal:listDirectories`; it never reads a file's contents. The answer's
+  `folder` is the absolute path on the host. The list is `git ls-files --cached --others
 --exclude-standard` (`.gitignore` respected, at most `MAX_LISTED_FILES`), run off the main
-  thread; a folder outside git is walked instead, skipping hidden entries and `node_modules`, up
-  to `MAX_WALKED_ENTRIES`. Matching is fuzzy and case-insensitive, the name before the path; an
+  thread with a `LIST_GIT_TIMEOUT_MS` (10 s) timeout, so a hung git cannot hold the repository's
+  `runGitAsync` queue. A folder outside git, or a git that fails or times out, is walked instead
+  (one warning saying why), skipping hidden entries and `node_modules`, up to
+  `MAX_WALKED_ENTRIES`. Matching is fuzzy and case-insensitive, the name before the path; an
   empty query lists the top level. `limit` defaults to 50, at most 200.
 - **One active workspace, shared by all clients.** A device that switches workspace moves the
   desktop window too, as another window would. It sees the active workspace in `workspaces:list`

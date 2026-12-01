@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import { checkoutPath, gitPipeStep, runGitAsync } from '@core/gitExec.js'
+import { checkoutPath, firstLine, gitPipeStep, runGitAsync } from '@core/gitExec.js'
 import { checkoutsOf } from '@core/taskCheckout.js'
 import {
   FILE_SEARCH_DEFAULT_LIMIT,
@@ -26,6 +26,11 @@ export const FILE_LIST_TTL_MS = 10_000
 export const MAX_LISTED_FILES = 50_000
 /** Entries a walk of a folder that is not a git repository visits before it stops. */
 export const MAX_WALKED_ENTRIES = 5_000
+/**
+ * How long `git ls-files` may run: a hung git would otherwise hold the repository's `runGitAsync`
+ * queue, and every git call queued behind it.
+ */
+export const LIST_GIT_TIMEOUT_MS = 10_000
 const CACHED_FOLDERS = 8
 
 export interface FileSearchPorts {
@@ -160,7 +165,8 @@ function withFolders(files: Iterable<string>): FileEntry[] {
 
 /**
  * Every path in `folder`: tracked and untracked files git does not ignore, so `.gitignore` is
- * respected, in a child process. A folder that is not in a git repository is walked instead.
+ * respected, in a child process given `LIST_GIT_TIMEOUT_MS`. When git fails (not a repository,
+ * no git, too much output, the timeout) the folder is walked instead.
  */
 export async function listFolder(folder: string): Promise<FileEntry[]> {
   let output: string
@@ -168,10 +174,13 @@ export async function listFolder(folder: string): Promise<FileEntry[]> {
     output = await runGitAsync(
       folder,
       gitPipeStep(['ls-files', '-z', '--cached', '--others', '--exclude-standard'], folder, {
-        maxBuffer: 64 * 1024 * 1024
+        maxBuffer: 64 * 1024 * 1024,
+        timeout: LIST_GIT_TIMEOUT_MS
       })
     )
-  } catch {
+  } catch (error) {
+    // Not a repository, no git, a listing past the buffer, or the timeout: walk instead.
+    console.warn(`files:search: git ls-files failed in ${folder}, walking it: ${firstLine(error)}`)
     return walkFolder(folder)
   }
   // An unmerged file is listed once per stage, and a deleted one may also be untracked.
