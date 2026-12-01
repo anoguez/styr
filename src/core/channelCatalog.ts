@@ -60,6 +60,7 @@ export const CHANNEL_CATALOG = {
   'tasks:checkMerged': { route: 'active', write: true },
 
   'files:uploadImage': { route: 'active', write: true },
+  'files:search': { route: 'active' },
   'tasks:reveal': { route: 'special' },
   'tasks:openInEditor': { route: 'special' },
 

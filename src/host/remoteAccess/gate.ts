@@ -193,6 +193,7 @@ const BOARD = new Set([
   'tasks:forgetSession',
   'tasks:checkMerged',
   'files:uploadImage',
+  'files:search',
   'git:branches',
   'git:taskDiff',
   'git:filePatch',
