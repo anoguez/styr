@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.51.0](https://github.com/anoguez/styr/compare/v0.50.0...v0.51.0) (2026-12-05)
+
+
+### Features
+
+* a session with a running background monitor reads Watching ([#317](https://github.com/anoguez/styr/issues/317)) ([ba9895d](https://github.com/anoguez/styr/commit/ba9895d9d8c6700f0cda3f137a3507545f532a2d))
+* list and edit agent definitions and instruction files (Claude and Codex) ([#319](https://github.com/anoguez/styr/issues/319)) ([92603ab](https://github.com/anoguez/styr/commit/92603ab4e8a5d731b7455ed3ebc6bce4661232bf))
+
 ## [0.50.0](https://github.com/anoguez/styr/compare/v0.49.0...v0.50.0) (2026-12-05)
 
 
