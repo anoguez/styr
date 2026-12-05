@@ -1,5 +1,6 @@
 import {
-  AGENT_STATE_LABELS,
+  agentStateLabel,
+  isWatching,
   agentKey,
   compareAgentStatus,
   type AgentState,
@@ -54,6 +55,9 @@ export interface TrayMenuInput {
 /** A menu bar list is for glancing at, not browsing — the rest live in the app's sidebar. */
 export const MENU_LIMIT = 8
 
+/** A watching agent is not finished, so it does not get idle's ✓. */
+const WATCHING_MARK = '◌'
+
 const STATE_MARK: Record<AgentState, string> = {
   waiting: '●',
   working: '◐',
@@ -77,7 +81,7 @@ function agentLabel(status: AgentStatus, titles: Map<string, string>): string {
   const title = titles.get(agentKey(status)) ?? status.taskId
   const trimmed = title.length > 46 ? `${title.slice(0, 45)}…` : title
   const where = status.workspaceName ? `${status.workspaceName} · ` : ''
-  return `${STATE_MARK[status.state]}  ${where}${trimmed} — ${AGENT_STATE_LABELS[status.state]}`
+  return `${isWatching(status) ? WATCHING_MARK : STATE_MARK[status.state]}  ${where}${trimmed} — ${agentStateLabel(status)}`
 }
 
 function item(

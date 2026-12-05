@@ -1,8 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { AGENT_STATE_LABELS, subagentCountLabel, type AgentStatus } from '@core/agentState.js'
+import { agentStateLabel, subagentCountLabel, type AgentStatus } from '@core/agentState.js'
 import { formatAccelerator } from '@core/shortcuts.js'
 import { TASK_STATUS_LABELS, type TaskStatus, type TerminalRuntimeState } from '@core/types.js'
-import { AGENT_TONE } from '../lib/agentTone.js'
+import { agentTone } from '../lib/agentTone.js'
 import { STATUS_DOT } from '../lib/statusTone.js'
 import { displayPath } from '../lib/terminalPath.js'
 import { DirectoryPicker } from './DirectoryPicker.js'
@@ -45,6 +45,7 @@ export function ContextBar({
   fallbackCwd,
   isAgent,
   agentState,
+  background,
   subagents = 0,
   taskStatus,
   blocksOn,
@@ -76,6 +77,8 @@ export function ContextBar({
   /** An agent CLI is running: it is shown by its state, not as a command with a timer. */
   isAgent?: boolean
   agentState?: AgentStatus['state']
+  /** Its background tasks, so an idle agent with a monitor running reads Watching. */
+  background?: AgentStatus['background']
   /** Running subagents of that agent, shown after its state. */
   subagents?: number
   /** The board column of this session's task, so it reads even with the board hidden. */
@@ -215,14 +218,16 @@ export function ContextBar({
         // Its own state (from its hooks) says what it is actually doing.
         <span
           className={`inline-flex min-w-0 items-center gap-1.5 font-mono text-[10.5px] ${
-            agentState ? AGENT_TONE[agentState] : 'text-dim'
+            agentState ? agentTone({ state: agentState, background }) : 'text-dim'
           }`}
         >
           <span
             aria-hidden
             className={`size-1.5 shrink-0 rounded-full bg-current ${agentState === 'working' ? 'wd-pulse' : ''}`}
           />
-          {agentState ? <span className="shrink-0">{AGENT_STATE_LABELS[agentState]}</span> : null}
+          {agentState ? (
+            <span className="shrink-0">{agentStateLabel({ state: agentState, background })}</span>
+          ) : null}
           {subagents ? (
             <span title={`${subagentCountLabel(subagents)} running`} className="truncate text-dim">
               · {subagentCountLabel(subagents)}

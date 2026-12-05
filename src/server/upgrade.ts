@@ -181,8 +181,14 @@ function installSaid(output: string): string | undefined {
     ?.slice(6)
 }
 
-/** Agents a restart would interrupt mid-turn: working, or waiting on the user. */
-export function runningAgents(statuses: readonly Pick<AgentStatus, 'state'>[]): number {
+/**
+ * Agents a restart would interrupt mid-turn: working, or waiting on the user. A watching agent
+ * (idle with a background monitor) counts as idle: a restart only loses its watcher, and waiting for
+ * it would hold the upgrade for as long as the monitor runs.
+ */
+export function runningAgents(
+  statuses: readonly Pick<AgentStatus, 'state' | 'background'>[]
+): number {
   return statuses.filter((status) => status.state === 'working' || status.state === 'waiting')
     .length
 }

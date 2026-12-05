@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import {
-  AGENT_STATE_LABELS,
+  agentStateTitle,
   runningSubagents,
   subagentCountLabel,
   type AgentStatus
@@ -167,7 +167,7 @@ export function TerminalActivity({
           </span>
           {agent ? (
             <span className="truncate">
-              {AGENT_STATE_LABELS[agent.state]}
+              {agentStateTitle(agent)}
               {subagents ? ` · ${subagentCountLabel(subagents)}` : ''}
             </span>
           ) : null}

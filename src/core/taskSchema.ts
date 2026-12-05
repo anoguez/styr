@@ -516,6 +516,11 @@ export const remoteAgentStatusSchema = z.object({
   // A kind a later host adds reads as absent, not as a broken list.
   waitingOn: z.enum(AGENT_WAITS).optional().catch(undefined),
   branch: line.optional(),
+  // Optional: a server that predates it sends none; a malformed one reads as absent.
+  background: z
+    .object({ running: count, kinds: list(line, 20).optional() })
+    .optional()
+    .catch(undefined),
   subagents: list(subagentStatusSchema, 1000).optional(),
   workspaceId: short.optional(),
   workspaceName: line.optional()

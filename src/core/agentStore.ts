@@ -11,6 +11,8 @@ import {
 import { join } from 'node:path'
 import {
   EVENT_STATE,
+  backgroundOf,
+  type BackgroundStatus,
   type AgentState,
   type AgentStatus,
   type SubagentStatus
@@ -30,6 +32,8 @@ interface HookRecord {
     prompt?: string
     agent_id?: string
     agent_type?: string
+    /** Claude Code lists the tasks left running in the background; other CLIs send none. */
+    background_tasks?: unknown
     transcript_path?: string
     agent_transcript_path?: string
     /** Set by providers that know a subagent's name up front (Codex). */
@@ -260,6 +264,11 @@ export function readSubagents(settings: Settings, taskId: string): SubagentStatu
   return subagents
 }
 
+function backgroundField(tasks: unknown): { background?: BackgroundStatus } {
+  const background = backgroundOf(tasks)
+  return background ? { background } : {}
+}
+
 export function readAgentStatus(
   settings: Settings,
   taskId: string,
@@ -277,6 +286,7 @@ export function readAgentStatus(
       at: record.at ?? new Date().toISOString(),
       sessionId: record.payload?.session_id,
       lastMessage: record.payload?.last_assistant_message,
+      ...(state === 'idle' ? backgroundField(record.payload?.background_tasks) : {}),
       // A permission prompt, per the hook; a question shows as one too until its conversation
       // says otherwise (`withConversationWait`).
       ...(state === 'waiting' && record.payload?.notification_type === 'permission_prompt'

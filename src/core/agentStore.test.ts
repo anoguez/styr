@@ -30,6 +30,42 @@ function write(event: string, payload: Record<string, unknown> | null): void {
   writeFileSync(statusFilePath(settings, 'TASK-0001'), JSON.stringify(record))
 }
 
+describe('readAgentStatus background tasks', () => {
+  it('reads running background tasks on a stop as background', () => {
+    write('Stop', { background_tasks: [{ status: 'running', type: 'monitor' }] })
+    expect(readAgentStatus(settings, 'TASK-0001')).toMatchObject({
+      state: 'idle',
+      background: { running: 1, kinds: ['monitor'] }
+    })
+  })
+
+  it('drops it on the next event, and on a terminal exit', () => {
+    write('Stop', { background_tasks: [{ status: 'running' }] })
+    expect(readAgentStatus(settings, 'TASK-0001')?.background).toEqual({ running: 1 })
+    write('UserPromptSubmit', { prompt: 'go' })
+    expect(readAgentStatus(settings, 'TASK-0001')?.background).toBeUndefined()
+    write('Stop', { background_tasks: [{ status: 'running' }] })
+    write('TerminalExit', null)
+    expect(readAgentStatus(settings, 'TASK-0001')).toMatchObject({ state: 'exited' })
+    expect(readAgentStatus(settings, 'TASK-0001')?.background).toBeUndefined()
+  })
+
+  it('has no field for a record that carries none, as a Codex stop does', () => {
+    write('Stop', { session_id: 'thread-1' })
+    expect(readAgentStatus(settings, 'TASK-0001')?.background).toBeUndefined()
+  })
+
+  it('has no field for none running, a missing list or another state', () => {
+    write('Stop', { background_tasks: [{ status: 'completed' }] })
+    expect(readAgentStatus(settings, 'TASK-0001')?.background).toBeUndefined()
+    write('Stop', {})
+    expect(readAgentStatus(settings, 'TASK-0001')?.background).toBeUndefined()
+    write('PreToolUse', { background_tasks: [{ status: 'running' }] })
+    expect(readAgentStatus(settings, 'TASK-0001')).toMatchObject({ state: 'working' })
+    expect(readAgentStatus(settings, 'TASK-0001')?.background).toBeUndefined()
+  })
+})
+
 describe('readAgentStatus', () => {
   it('reads an idle-prompt notification as idle, not waiting', () => {
     write('Notification', { notification_type: 'idle_prompt', message: 'whatever' })

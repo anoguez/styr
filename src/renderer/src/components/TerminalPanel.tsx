@@ -16,7 +16,7 @@ import {
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import {
-  AGENT_STATE_LABELS,
+  agentStateTitle,
   runningSubagents,
   subagentCountLabel,
   type AgentStatus
@@ -32,7 +32,7 @@ import type {
   TerminalSessionInfo,
   ThemeSettings
 } from '@core/types.js'
-import { AGENT_TONE } from '../lib/agentTone.js'
+import { AGENT_TONE, agentTone } from '../lib/agentTone.js'
 import { Button } from './ui.js'
 import { ActionsMenu } from './TerminalMenu.js'
 import { TerminalSurface, type TerminalTaskRequest } from './TerminalSurface.js'
@@ -105,11 +105,11 @@ function TerminalTab({
         aria-hidden
         title={
           agent
-            ? `${AGENT_STATE_LABELS[agent.state]}${subagents ? ` · ${subagentCountLabel(subagents)} running` : ''}`
+            ? `${agentStateTitle(agent)}${subagents ? ` · ${subagentCountLabel(subagents)} running` : ''}`
             : undefined
         }
         className={`size-[6px] shrink-0 rounded-full bg-current ${
-          agent ? AGENT_TONE[agent.state] : running ? 'text-col-done' : 'text-edge-strong'
+          agent ? agentTone(agent) : running ? 'text-col-done' : 'text-edge-strong'
         } ${agent?.state === 'working' ? 'wd-pulse' : ''}`}
       />
       <button

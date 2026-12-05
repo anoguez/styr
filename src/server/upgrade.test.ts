@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { AgentStatus } from '@core/agentState.js'
 import { serverUpgradeRequestSchema } from '@core/taskSchema.js'
 import type { ServerUpgradeState } from '@core/types.js'
 import {
@@ -12,6 +13,7 @@ import {
   createServerUpgrade,
   detectLayout,
   restartPlan,
+  runningAgents,
   type LayoutPorts,
   type UpgradePorts
 } from './upgrade.js'
@@ -34,7 +36,7 @@ function deferred<T = void>(): { promise: Promise<T>; resolve(value: T): void } 
 
 function setup(overrides: Partial<UpgradePorts> = {}) {
   let now = Date.parse('2026-12-01T00:00:00Z')
-  let agents: { state: 'working' | 'waiting' | 'idle' | 'ready' | 'exited' }[] = []
+  let agents: Pick<AgentStatus, 'state' | 'background'>[] = []
   const states: ServerUpgradeState[] = []
   const logs: string[] = []
   const calls = {
@@ -339,6 +341,20 @@ describe('server:upgrade', () => {
     await settle()
     expect(t.states.at(-1)?.phase).toBe('restarting')
     expect(t.calls.restarts).toEqual([SCRIPT])
+  })
+
+  it('does not wait for a watching agent: a restart only loses its watcher', async () => {
+    expect(
+      runningAgents([
+        { state: 'idle', background: { running: 2 } },
+        { state: 'working', background: { running: 1 } }
+      ])
+    ).toBe(1)
+    const t = setup()
+    t.setAgents([{ state: 'idle', background: { running: 1 } }])
+    t.upgrade.upgrade({ version: '0.50.0', when: 'whenIdle' }, 'me')
+    await settle()
+    expect(t.phases()).toEqual(['checking', 'downloading', 'verifying', 'installed', 'restarting'])
   })
 
   it('restarts straight after the install when no agent is running', async () => {

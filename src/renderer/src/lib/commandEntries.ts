@@ -1,4 +1,4 @@
-import { AGENT_STATE_LABELS } from '@core/agentState.js'
+import { agentStateLabel } from '@core/agentState.js'
 import { SHORTCUT_LABELS, commandEnabled, shortcutHint } from '@core/shortcuts.js'
 import {
   SHORTCUT_COMMANDS,
@@ -245,7 +245,7 @@ export function buildCommandEntries(
   }
 
   for (const row of source.agentRows) {
-    const state = row.agent ? AGENT_STATE_LABELS[row.agent.state] : 'No status'
+    const state = row.agent ? agentStateLabel(row.agent) : 'No status'
     entries.push({
       id: `agent:${row.task.id}`,
       label: `${state} — ${row.task.title}`,
