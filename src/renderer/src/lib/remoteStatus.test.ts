@@ -7,6 +7,8 @@ import {
   remoteNote,
   retryIn,
   serverStopQuestion,
+  serverUpgradeLabel,
+  serverUpgradeTitle,
   sessionDisconnected,
   transferLabel,
   uptime
@@ -156,5 +158,36 @@ describe('Settings → Remote hosts', () => {
       workspaces: { stub: { host: 'devbox', remoteWorkspaceId: 'default', live: false } }
     }
     expect(boardAccess(state, 'stub').reason).toMatch(/cannot talk to\. Upgrade the server/)
+  })
+})
+
+describe('serverUpgradeLabel', () => {
+  const at = '2026-12-01T00:00:00.000Z'
+  it('names each step of a server upgrade', () => {
+    expect(serverUpgradeLabel({ phase: 'downloading', version: '0.50.0', at })).toBe(
+      'Upgrading to Styr 0.50.0: downloading'
+    )
+    expect(serverUpgradeLabel({ phase: 'waiting', version: '0.50.0', agents: 1, at })).toBe(
+      'Styr 0.50.0 installed: restarts once 1 agent finishes'
+    )
+    expect(serverUpgradeLabel({ phase: 'waiting', version: '0.50.0', agents: 3, at })).toBe(
+      'Styr 0.50.0 installed: restarts once 3 agents finish'
+    )
+    expect(serverUpgradeLabel({ phase: 'failed', version: '0.50.0', reason: 'bad hash', at })).toBe(
+      'The upgrade to Styr 0.50.0 failed: bad hash'
+    )
+  })
+
+  it('says who asked in the tooltip', () => {
+    expect(
+      serverUpgradeTitle({
+        phase: 'waiting',
+        version: '0.50.0',
+        when: 'whenIdle',
+        agents: 1,
+        requestedBy: 'device "Pixel" (d1)',
+        at
+      })
+    ).toContain('Asked for by device "Pixel" (d1).')
   })
 })

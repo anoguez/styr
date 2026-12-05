@@ -22,6 +22,8 @@ export interface ClientPolicy {
   broadcast(channel: string, payload: unknown): { payload: unknown } | null
   /** Whether the client may attach to, and hear from, this terminal. */
   terminal(id: string): boolean
+  /** Who the client is, for the log (a server upgrade says who asked for it). */
+  requester?: string
 }
 
 export interface GatePorts {
@@ -169,6 +171,15 @@ const WITHOUT_ACTIVE = new Set([
 
 /** The board of the active workspace: open to a device while that workspace is shared. */
 const BOARD = new Set([
+  // The server's self-upgrade (`styr serve` only). Open under the same condition as a terminal a
+  // device opens (the active workspace shared): with that, the device can already run any
+  // command on this machine, so installing the repo's latest release grants no new power. With
+  // nothing shared it can run nothing, and may not upgrade either. The server logs which device
+  // asked (`remote-access.md`, Server upgrades from a device).
+  'server:updateInfo',
+  'server:upgrade',
+  'server:upgradeCancel',
+  'server:upgradeState',
   'sources:providers',
   'sources:ghStatus',
   'sources:state',
@@ -279,6 +290,7 @@ const SESSION_BROADCASTS = new Map([
 ])
 /** Events about the active board. Any broadcast not named here or above is not sent to devices. */
 const BOARD_BROADCASTS = new Set([
+  'server:upgradeState',
   'tasks:changed',
   'agents:changed',
   'review:changed',
@@ -298,7 +310,7 @@ const ALWAYS_BROADCAST = new Set(['workspaces:changed', 'workspaces:activity', '
  * One policy per connection: it remembers the plain shells its device opened. A shell belongs to
  * no workspace, so a device may use only its own, never the ones open on the desktop.
  */
-export function createNetworkPolicy(ports: GatePorts): ClientPolicy {
+export function createNetworkPolicy(ports: GatePorts, requester?: string): ClientPolicy {
   const ownShells = new Set<string>()
   const activeOpen = (): boolean => ports.isOpen(ports.activeId())
 
@@ -454,7 +466,8 @@ export function createNetworkPolicy(ports: GatePorts): ClientPolicy {
       return BOARD_BROADCASTS.has(channel) && activeOpen() ? { payload } : null
     },
 
-    terminal: sessionOpen
+    terminal: sessionOpen,
+    ...(requester ? { requester } : {})
   }
 }
 

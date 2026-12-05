@@ -362,6 +362,44 @@ describe('network policy: broadcasts', () => {
     expect(policy.broadcast('some:newChannel', {})).toBeNull()
   })
 
+  const UPGRADE = [
+    'server:updateInfo',
+    'server:upgrade',
+    'server:upgradeCancel',
+    'server:upgradeState'
+  ]
+
+  it('lets a device upgrade the server only while the active workspace is shared', () => {
+    const { policy } = setup()
+    for (const method of UPGRADE) expect(refused(() => policy.check(method, []))).toBe(false)
+    const state = { phase: 'waiting', agents: 1, at: 'now' }
+    expect(policy.broadcast('server:upgradeState', state)).toEqual({ payload: state })
+  })
+
+  it('refuses the server upgrade, and its progress, with nothing shared', () => {
+    // A device that may open no terminal may not run an install either.
+    const { policy } = setup({ shared: [] })
+    for (const method of UPGRADE) expect(refused(() => policy.check(method, []))).toBe(true)
+    expect(policy.broadcast('server:upgradeState', { phase: 'idle', at: 'now' })).toBeNull()
+    const other = setup({ shared: ['other'], active: 'open' })
+    for (const method of UPGRADE) expect(refused(() => other.policy.check(method, []))).toBe(true)
+  })
+
+  it('names the device it is for, for the log', () => {
+    expect(setup().policy.requester).toBeUndefined()
+    const named = createNetworkPolicy(
+      {
+        isOpen: () => false,
+        activeId: () => 'x',
+        sessionWorkspace: () => ({ exists: false }),
+        currentGlobal: () => ({}),
+        sourcesOf: () => []
+      },
+      'device "Pixel" (d1)'
+    )
+    expect(named.requester).toBe('device "Pixel" (d1)')
+  })
+
   it('never forwards notifications for the desktop', () => {
     const { policy } = setup()
     expect(policy.broadcast('server:notify', { title: 't', body: 'b' })).toBeNull()

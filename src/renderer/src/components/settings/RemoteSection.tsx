@@ -3,7 +3,13 @@ import type { RemoteHostState } from '@core/types.js'
 import type { Workspaces } from '../../hooks/useWorkspaces.js'
 import { ipcMessage } from '../../lib/ipcMessage.js'
 import { stopServer, upgradeServer } from '../../lib/remoteActions.js'
-import { connectionLabel, uptime, useRemoteState } from '../../lib/remoteStatus.js'
+import {
+  connectionLabel,
+  serverUpgradeLabel,
+  serverUpgradeTitle,
+  uptime,
+  useRemoteState
+} from '../../lib/remoteStatus.js'
 import { Button, Card, CardRow, Hint } from '../ui.js'
 
 /**
@@ -80,11 +86,15 @@ function HostRow({ host, names }: { host: RemoteHostState; names: string[] }): R
     }
   }
 
-  const upgradeTitle = host.upgradeTo
-    ? `Install Styr ${host.upgradeTo} on ${host.host} beside ${host.serverVersion ?? 'the running server'}, and restart into it.`
-    : host.serverVersion
-      ? `${host.host} already runs this app's version (Styr ${host.serverVersion}).`
-      : `Connect to ${host.host} to compare versions.`
+  // The server is upgrading itself (a phone asked): a second upgrade over ssh would race it.
+  const upgradingItself = Boolean(host.serverUpgrade && host.serverUpgrade.phase !== 'failed')
+  const upgradeTitle = upgradingItself
+    ? `${host.host} is already upgrading itself.`
+    : host.upgradeTo
+      ? `Install Styr ${host.upgradeTo} on ${host.host} beside ${host.serverVersion ?? 'the running server'}, and restart into it.`
+      : host.serverVersion
+        ? `${host.host} already runs this app's version (Styr ${host.serverVersion}).`
+        : `Connect to ${host.host} to compare versions.`
 
   return (
     <CardRow className="flex flex-col gap-2 px-3.5 py-2.5">
@@ -110,6 +120,14 @@ function HostRow({ host, names }: { host: RemoteHostState; names: string[] }): R
             <span className="text-[11px] text-[var(--color-col-review)]">
               This app is Styr {host.upgradeTo}; the server runs {host.serverVersion}. Upgrade it to
               match.
+            </span>
+          ) : null}
+          {host.serverUpgrade ? (
+            <span
+              className={`text-[11px] ${host.serverUpgrade.phase === 'failed' ? 'text-danger' : 'text-[var(--color-col-review)]'}`}
+              title={serverUpgradeTitle(host.serverUpgrade)}
+            >
+              {serverUpgradeLabel(host.serverUpgrade)}
             </span>
           ) : null}
           {host.lastError && !connected ? (
@@ -147,7 +165,7 @@ function HostRow({ host, names }: { host: RemoteHostState; names: string[] }): R
         )}
         <Button
           className="h-[26px] px-2.5"
-          disabled={Boolean(busy) || !host.upgradeTo}
+          disabled={Boolean(busy) || !host.upgradeTo || upgradingItself}
           title={upgradeTitle}
           onClick={() => void act('upgrade', async () => void (await upgradeServer(host.host)))}
         >

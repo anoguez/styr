@@ -64,7 +64,7 @@ export function createNetworkAccess(options: NetworkAccessOptions): {
         {
           hub: options.hub,
           store,
-          policy: () => createNetworkPolicy(options.gate),
+          policy: (deviceId) => createNetworkPolicy(options.gate, deviceLabel(store, deviceId)),
           log: options.log,
           onConnections: (count) => service.connections(count),
           ...(options.admit ? { admit: options.admit } : {}),
@@ -83,6 +83,22 @@ export function createNetworkAccess(options: NetworkAccessOptions): {
     ...(options.workspaces ? { workspaces: options.workspaces } : {})
   })
   return { service, store }
+}
+
+/**
+ * A device as the log names it: its name and id, with control characters (a newline that would
+ * forge a log line, escape sequences) and quotes taken out, and cut short.
+ */
+export function deviceLabel(store: Pick<AccessStore, 'devices'>, deviceId: string): string {
+  const clean = (value: string, max: number): string =>
+    value
+      .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}"]/gu, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, max)
+  const name = clean(store.devices().find((device) => device.id === deviceId)?.name ?? '', 64)
+  const id = clean(deviceId, 64)
+  return name ? `device "${name}" (${id})` : `device ${id}`
 }
 
 /** Broadcasts after which what network clients may hold has to be checked again. */

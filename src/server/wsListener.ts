@@ -63,8 +63,11 @@ export type { ApprovalPort, ApprovalQuestion }
 export interface NetworkListenerOptions {
   hub: Hub
   store: AccessStore
-  /** One per connection: it remembers what that device opened. */
-  policy: () => ClientPolicy
+  /**
+   * One per connection, given the device's id: it remembers what that device opened, and names
+   * the device in the log for the calls that say who asked (a server upgrade).
+   */
+  policy: (deviceId: string) => ClientPolicy
   log(message: string): void
   now?(): number
   /** Liveness pings, in ms; a phone that left the network is dropped after one missed. */
@@ -453,7 +456,7 @@ export async function startNetworkListener(
         if (ws.bufferedAmount > MAX_BUFFERED_BYTES) return ws.terminate()
         const message = line.endsWith('\n') ? line.slice(0, -1) : line
         for (const frame of secure!.seal(message)) ws.send(frame)
-      }, options.policy())
+      }, options.policy(id))
     }
 
     /** Counted in `connected` since `open()`. */

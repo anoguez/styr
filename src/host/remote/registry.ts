@@ -1,6 +1,7 @@
 import type { AgentStatus } from '@core/agentState.js'
 import type {
   RemoteWorkspaceLink,
+  ServerUpgradeState,
   TerminalOutput,
   TerminalSessionInfo,
   WorkspaceInfo,
@@ -64,6 +65,11 @@ export interface HostEntry {
   attaching: Map<string, TerminalOutput[]>
   /** Disconnected from Settings → Remote hosts: stays offline until Connect. */
   userDisconnected: boolean
+  /**
+   * The server's own upgrade (`server:upgradeState`), which a phone may have started. Kept while
+   * disconnected, so a restart into the new version still shows as one until it says hello.
+   */
+  upgrade?: ServerUpgradeState
 }
 
 export function createHostEntry(host: string, conn: Connection): HostEntry {

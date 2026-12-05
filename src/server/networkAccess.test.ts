@@ -1,7 +1,7 @@
 import { createServer } from 'node:net'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createAccessStore } from '@host/remoteAccess/accessStore.js'
-import { createNetworkAccess, forwardToHub } from './networkAccess.js'
+import { createNetworkAccess, deviceLabel, forwardToHub } from './networkAccess.js'
 import { networkHost, TestPhone } from './networkFixture.js'
 
 async function freePort(): Promise<number> {
@@ -168,5 +168,24 @@ describe('forwardToHub', () => {
       'refresh',
       'broadcast tasks:changed'
     ])
+  })
+})
+
+describe('deviceLabel', () => {
+  const store = (name: string) => ({
+    devices: () => [{ id: 'd1', name, createdAt: 'now' }]
+  })
+
+  it('names a device by its name and id', () => {
+    expect(deviceLabel(store('Pixel'), 'd1')).toBe('device "Pixel" (d1)')
+    expect(deviceLabel(store('Pixel'), 'gone')).toBe('device gone')
+  })
+
+  it('cannot forge a log line or break out of its quotes', () => {
+    const label = deviceLabel(store('Pixel"\nStyr server: fake\u001b[2J\u2028x'), 'd1')
+    // eslint-disable-next-line no-control-regex
+    expect(label).not.toMatch(/[\n\r\u001b\u2028]/)
+    expect(label).toBe('device "Pixel Styr server: fake [2J x" (d1)')
+    expect(deviceLabel(store('x'.repeat(500)), 'd1').length).toBeLessThan(90)
   })
 })

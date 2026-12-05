@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { createChannelTable, type ChannelServices } from '@host/channelTable.js'
 import { RESPONSE_SCHEMAS } from '@host/remote/validation.js'
+import { serverUpgradeRequestSchema } from '@core/taskSchema.js'
 import { HANDSHAKE_MAX_BYTES, HANDSHAKE_TIMEOUT_MS } from '@host/remoteAccess/handshake.js'
 import {
   NOISE_PROLOGUE,
@@ -64,6 +65,29 @@ const HUB_CHANNELS: Record<string, { kind: 'invoke' | 'send'; params: z.ZodType;
       params: z.tuple([]),
       result: '{ statuses, titles } (shared workspaces only)'
     },
+    'server:updateInfo': {
+      kind: 'invoke',
+      params: z.tuple([]),
+      result:
+        'ServerUpdateInfo { current, latest?, notes?, checkedAt, canUpgrade, reason? }: the latest release, read on demand and cached about 6 hours. `styr serve` only'
+    },
+    'server:upgrade': {
+      kind: 'invoke',
+      params: z.tuple([serverUpgradeRequestSchema]),
+      result:
+        'ServerUpgradeState, the first step; progress follows as server:upgradeState. `version` must be the latest release. While waiting, asking again with when: now restarts at once. `styr serve` only'
+    },
+    'server:upgradeCancel': {
+      kind: 'invoke',
+      params: z.tuple([]),
+      result: 'ServerUpgradeState: stops an upgrade that is not yet restarting. `styr serve` only'
+    },
+    'server:upgradeState': {
+      kind: 'invoke',
+      params: z.tuple([]),
+      result:
+        'ServerUpgradeState { phase, version?, when?, agents?, reason?, requestedBy?, at }. `styr serve` only'
+    },
     'terminal:attach': {
       kind: 'invoke',
       params: z.tuple([z.string().min(1), size.optional(), size.optional()]),
@@ -103,7 +127,9 @@ const BROADCASTS: Record<string, string> = {
   'terminal:data': '{ id, data, sequence, marks }, only for terminals the client attached to',
   'terminal:runtimeState': 'TerminalRuntimeState',
   'terminal:exit': '{ id, exitCode }',
-  'server:tray': '{ statuses, titles }, shared workspaces only'
+  'server:tray': '{ statuses, titles }, shared workspaces only',
+  'server:upgradeState':
+    'ServerUpgradeState: phase is checking, downloading, verifying, installed, waiting (agents: how many still run), restarting, failed (reason) or cancelled'
 }
 
 export function buildProtocolSchema(): unknown {

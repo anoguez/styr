@@ -17,6 +17,8 @@ import {
   TASK_READINESS,
   REVIEW_LIMITS,
   TASK_STATUSES,
+  SERVER_UPGRADE_PHASES,
+  SERVER_UPGRADE_WHEN,
   type GlobalSettingKey
 } from './types.js'
 
@@ -623,6 +625,37 @@ export const remoteServerHelloSchema = z.object({
   platform: short,
   /** Absent from a host that predates it. */
   name: short.optional()
+})
+
+/**
+ * A release version, strictly `major.minor.patch` with an optional pre-release (`0.50.0-rc.1`):
+ * nothing that reads as a path (`..`) or an option (`--tarball`) when it reaches install.sh.
+ */
+export const RELEASE_VERSION_RE = /^\d{1,9}\.\d{1,9}\.\d{1,9}(-[0-9A-Za-z.]{1,32})?$/
+
+/** `server:upgrade`'s argument (the server parses it). */
+export const serverUpgradeRequestSchema = z.object({
+  version: z.string().max(64).regex(RELEASE_VERSION_RE, 'Not a release version like 0.50.0'),
+  when: z.enum(SERVER_UPGRADE_WHEN)
+})
+
+export const remoteServerUpdateInfoSchema = z.object({
+  current: short,
+  latest: short.optional(),
+  notes: z.string().max(REMOTE_LIMITS.message).optional(),
+  checkedAt: short,
+  canUpgrade: z.boolean(),
+  reason: z.string().max(REMOTE_LIMITS.line).optional()
+})
+
+export const remoteServerUpgradeStateSchema = z.object({
+  phase: z.enum(SERVER_UPGRADE_PHASES),
+  version: short.optional(),
+  when: z.enum(SERVER_UPGRADE_WHEN).optional(),
+  agents: z.number().int().min(0).optional(),
+  reason: z.string().max(REMOTE_LIMITS.line).optional(),
+  requestedBy: short.optional(),
+  at: short
 })
 
 export const remoteAutoStateSchema = z.object({

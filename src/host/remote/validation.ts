@@ -21,6 +21,8 @@ import {
   remoteRestTestSchema,
   remoteRuntimeStateSchema,
   remoteServerHelloSchema,
+  remoteServerUpdateInfoSchema,
+  remoteServerUpgradeStateSchema,
   remoteSessionIdSchema,
   remoteSourceSyncStateSchema,
   remoteSyncPreviewSchema,
@@ -73,6 +75,11 @@ export const RESPONSE_SCHEMAS: Readonly<Record<string, z.ZodType>> = {
   'server:info': remoteServerHelloSchema,
   'server:tray': remoteTraySchema,
   'server:experimental': ignored,
+  // The server's self-upgrade (`src/server/upgrade.ts`): the router reads the state on connect.
+  'server:updateInfo': remoteServerUpdateInfoSchema,
+  'server:upgrade': remoteServerUpgradeStateSchema,
+  'server:upgradeCancel': remoteServerUpgradeStateSchema,
+  'server:upgradeState': remoteServerUpgradeStateSchema,
   'tasks:list': tasks,
   'tasks:get': task.nullable(),
   'tasks:problems': z
@@ -213,6 +220,7 @@ export const NOTIFICATION_SCHEMAS: Readonly<Record<string, z.ZodType | typeof NO
   'terminal:runtimeState': remoteRuntimeStateSchema,
   'server:tray': remoteTraySchema,
   'server:notify': remoteNotifySchema,
+  'server:upgradeState': remoteServerUpgradeStateSchema,
   'workspaces:activity': remoteWorkspacesActivitySchema,
   'workspaces:changed': NO_PAYLOAD,
   // The router reads only which workspace the server shows; the board's settings are refetched.
