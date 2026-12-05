@@ -145,6 +145,17 @@ export const SECTIONS = [
     words: 'board'
   },
   {
+    id: 'agent-files',
+    label: 'Agent files',
+    scope: 'app',
+    live: true,
+    blurb:
+      'The instruction files (AGENTS.md, CLAUDE.md) and agent definitions Claude Code and Codex read: your global ones, and those of the repositories the active workspace uses. Each save applies to the file at once.',
+    keys: [],
+    words:
+      'agent files instructions agents.md claude.md subagent definitions codex claude edit markdown frontmatter toml override'
+  },
+  {
     id: 'remote-access',
     label: 'Connections',
     scope: 'app',

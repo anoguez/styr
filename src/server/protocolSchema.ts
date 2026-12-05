@@ -32,6 +32,7 @@ function standInServices(): ChannelServices {
       'tasksService',
       'gitService',
       'fileSearch',
+      'agentFiles',
       'agentsService',
       'worklogService',
       'reviewService',
@@ -54,7 +55,14 @@ const size = z.number().int().min(1).max(10_000)
  * Table channels whose answer the schema spells out, as the desktop's client checks it
  * (`RESPONSE_SCHEMAS`). New fields are optional, so a client that does not know one ignores it.
  */
-const DESCRIBED_RESULTS = ['agents:list'] as const
+const DESCRIBED_RESULTS = [
+  'agents:list',
+  'agentFiles:list',
+  'agentFiles:read',
+  'agentFiles:write',
+  'agentFiles:create',
+  'agentFiles:delete'
+] as const
 
 /** What the hub answers itself, beside the table (`hub.ts`). */
 const HUB_CHANNELS: Record<string, { kind: 'invoke' | 'send'; params: z.ZodType; result: string }> =

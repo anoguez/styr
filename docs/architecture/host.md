@@ -97,6 +97,10 @@ src/core/  (types, schemas, taskStore, pure rules)
   pass at a time, each task's `checkout.diffStat()` running its git off the main thread), `branches`, `gitContext` (`terminal:gitContext`) and `checkout(task)`, the active
   workspace's checkout of a task, which the tasks service removes a worktree through. Its ports are
   the settings, the index and `diskRepoGit` (`taskCheckout` and the `core/worktree.ts` reads).
+- `agentFiles.ts`: `agentFiles:list|read|write|create|delete`, the files that configure Claude Code
+  and Codex (`docs/architecture/agents.md`, Agent files). Its ports are the settings, the index,
+  `homes()` (`~/.claude`, `$CODEX_HOME`), an `AgentFilesFs` over the disk (`diskAgentFilesPorts`)
+  and a log line; the tests run it over a temp folder, never the real home.
 - `fileSearch.ts`: `files:search(target, query?, limit?)`, a folder's paths for @file mentions
   (`docs/architecture/remote-access.md`). It resolves the folder like the agent's working
   directory, lists it with `git ls-files` through `runGitAsync` (a bounded walk outside git) and

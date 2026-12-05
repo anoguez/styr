@@ -176,6 +176,13 @@ const BOARD = new Set([
   // command on this machine, so installing the repo's latest release grants no new power. With
   // nothing shared it can run nothing, and may not upgrade either. The server logs which device
   // asked (`remote-access.md`, Server upgrades from a device).
+  // The agent files (`remote-access.md`, Agent files): open while the workspace is shared, as
+  // the terminal is, and every write the hub logs with the device that made it.
+  'agentFiles:list',
+  'agentFiles:read',
+  'agentFiles:write',
+  'agentFiles:create',
+  'agentFiles:delete',
   'server:updateInfo',
   'server:upgrade',
   'server:upgradeCancel',
@@ -271,6 +278,16 @@ const SESSION_FIRST = new Set([
   'agent:prompt',
   'agent:approval',
   'agent:answerQuestion'
+])
+
+/**
+ * Calls that change what a future agent does. A device that may open a terminal can already run
+ * anything, so they are not closed to it; the hub logs each one with the device that sent it.
+ */
+export const AUDITED_CHANNELS: ReadonlySet<string> = new Set([
+  'agentFiles:write',
+  'agentFiles:create',
+  'agentFiles:delete'
 ])
 
 /** Every channel the gate has a rule for, for the test that forces new ones to be classified. */

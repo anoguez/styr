@@ -61,6 +61,11 @@ export const CHANNEL_CATALOG = {
 
   'files:uploadImage': { route: 'active', write: true },
   'files:search': { route: 'active' },
+  'agentFiles:list': { route: 'active' },
+  'agentFiles:read': { route: 'active' },
+  'agentFiles:write': { route: 'active', write: true },
+  'agentFiles:create': { route: 'active', write: true },
+  'agentFiles:delete': { route: 'active', write: true },
   'tasks:reveal': { route: 'special' },
   'tasks:openInEditor': { route: 'special' },
 

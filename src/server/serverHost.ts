@@ -26,6 +26,7 @@ import { createDiagnostics } from '@host/diagnostics.js'
 import { createDispatchService, diskDispatchSettings, realClock } from '@host/dispatchService.js'
 import { createInboxService, diskInboxStore } from '@host/inboxService.js'
 import { createGitService, diskRepoGit, nextTurn } from '@host/gitService.js'
+import { createAgentFiles, diskAgentFilesPorts } from '@host/agentFiles.js'
 import { createFileSearch, diskFileSearchPorts } from '@host/fileSearch.js'
 import { createLanding, diskLandingStore, landingRequests, mergedWorkCheck } from '@host/landing.js'
 import type { HostPorts } from '@host/ports.js'
@@ -219,6 +220,13 @@ export function createServerHost(ports: ServerHostPorts) {
     ...diskFileSearchPorts
   })
 
+  /** `agentFiles:*`: the files that configure Claude Code and Codex. */
+  const agentFiles = createAgentFiles({
+    loadSettings: () => loadSettings(),
+    index: { query: () => queryTasks() },
+    ...diskAgentFilesPorts
+  })
+
   const worklogService = createWorklogService({
     query: () => queryTasks(),
     sources: diskWorklogSources,
@@ -292,6 +300,7 @@ export function createServerHost(ports: ServerHostPorts) {
     tasksService,
     gitService,
     fileSearch,
+    agentFiles,
     agentsService,
     worklogService,
     reviewService,

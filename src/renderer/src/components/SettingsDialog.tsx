@@ -27,6 +27,7 @@ import {
 import { AgentsSection } from './settings/AgentsSection.js'
 import { DispatchSection } from './settings/DispatchSection.js'
 import { ExperimentalSection } from './settings/ExperimentalSection.js'
+import { AgentFilesSection } from './settings/AgentFilesSection.js'
 import { ConnectionsSection } from './settings/ConnectionsSection.js'
 import { RemoteSection } from './settings/RemoteSection.js'
 import { RemoteContext, boardAccess, useRemoteState } from '../lib/remoteStatus.js'
@@ -169,6 +170,20 @@ export function SettingsDialog({
     onNewRemoteWorkspace()
   }
 
+  /** The Agent files page saves on its own, so an unsaved draft there is asked about on leaving. */
+  const [filesDirty, setFilesDirty] = useState(false)
+  function leaveFiles(): boolean {
+    return !filesDirty || window.confirm('Discard the unsaved changes to the agent file?')
+  }
+  function goTo(id: SectionId): void {
+    if (id !== section && section === 'agent-files' && !leaveFiles()) return
+    setSection(id)
+  }
+  function close(): void {
+    if (section === 'agent-files' && !leaveFiles()) return
+    onClose()
+  }
+
   function discard(): void {
     setDraft((current) => ({
       ...current,
@@ -180,7 +195,7 @@ export function SettingsDialog({
   return (
     // Path fields browse the machine the edited workspace lives on (`PathBrowse`).
     <RemoteContext.Provider value={remoteContext}>
-      <Modal bare backdropCloses={false} title="Settings" onClose={onClose} onSubmit={save}>
+      <Modal bare backdropCloses={false} title="Settings" onClose={close} onSubmit={save}>
         <div className="grid min-h-0 flex-1 grid-cols-[220px_minmax(0,1fr)]">
           <nav className="flex min-h-0 flex-col gap-2.5 overflow-y-auto border-r border-edge bg-chrome/50 px-2.5 py-3">
             <div className="flex items-center justify-between px-1.5">
@@ -257,7 +272,7 @@ export function SettingsDialog({
                         key={item.id}
                         type="button"
                         aria-current={item.id === section}
-                        onClick={() => setSection(item.id)}
+                        onClick={() => goTo(item.id)}
                         className={`flex h-[26px] items-center gap-2 rounded-[7px] px-2 text-left text-[12.5px] transition-colors ${
                           item.id === section
                             ? 'bg-raised font-semibold text-ink'
@@ -310,7 +325,7 @@ export function SettingsDialog({
               <button
                 type="button"
                 aria-label="Close"
-                onClick={onClose}
+                onClick={close}
                 className="grid size-7 shrink-0 place-items-center rounded-lg text-dim transition-colors hover:bg-raised/70 hover:text-ink"
               >
                 <svg
@@ -390,6 +405,10 @@ export function SettingsDialog({
                     }}
                     onNewRemote={newRemoteWorkspace}
                   />
+                ) : null}
+
+                {section === 'agent-files' ? (
+                  <AgentFilesSection onDirtyChange={setFilesDirty} />
                 ) : null}
 
                 {section === 'remote-sharing' ? (
