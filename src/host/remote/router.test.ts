@@ -353,6 +353,29 @@ describe('remote router: merged events', () => {
     expect(t.notified).toEqual(['Auto-run paused: devbox · Three failures'])
   })
 
+  it('shows a server upgrade a phone started, while under way or failed', async () => {
+    const t = setup()
+    t.router.refresh()
+    await t.connectAll()
+    const devbox = () => t.router.state().hosts.find((h) => h.host === 'devbox')!
+    expect(devbox().serverUpgrade).toBeUndefined()
+    const waiting = {
+      phase: 'waiting',
+      version: '0.50.0',
+      when: 'whenIdle',
+      agents: 2,
+      requestedBy: 'device "Pixel" (d1)',
+      at: '2026-12-01T00:00:00.000Z'
+    }
+    t.devbox.server.push('server:upgradeState', waiting)
+    expect(devbox().serverUpgrade).toEqual(waiting)
+    t.devbox.server.push('server:upgradeState', { ...waiting, phase: 'cancelled' })
+    expect(devbox().serverUpgrade).toBeUndefined()
+    // A hostile payload is dropped, and the last good state stays.
+    t.devbox.server.push('server:upgradeState', { phase: 'pwned', at: 'x' })
+    expect(devbox().serverUpgrade).toBeUndefined()
+  })
+
   it('merges the switcher rollup under the stubs’ ids', async () => {
     const t = setup()
     t.router.refresh()

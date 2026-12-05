@@ -2,6 +2,8 @@ import { hostname } from 'node:os'
 import { describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { RPC_ERRORS, RpcPeer } from '@host/rpc/jsonRpc.js'
+import type { ClientPolicy } from '@host/remoteAccess/gate.js'
+import type { ServerUpgradeState } from '@core/types.js'
 import { computerName, createHub, PROTOCOL_VERSION, type HubPorts, type ServerInfo } from './hub.js'
 
 const INFO: ServerInfo = {
@@ -58,11 +60,11 @@ function setup(overrides: Partial<HubPorts> = {}) {
   const hub = createHub(ports)
 
   /** A client: its peer, and everything the server pushed to it. */
-  function client() {
+  function client(policy?: ClientPolicy) {
     const pushed: [string, unknown[]][] = []
     const end: { peer?: RpcPeer } = {}
     // The hello goes out before this end's peer exists; it is tested on its own, so drop it.
-    const connection = hub.connect((line) => end.peer?.receive(line))
+    const connection = hub.connect((line) => end.peer?.receive(line), policy)
     const peer = (end.peer = new RpcPeer((line) => connection.receive(line), {
       notification: (method, params) => pushed.push([method, params])
     }))
@@ -76,6 +78,54 @@ function setup(overrides: Partial<HubPorts> = {}) {
 const flush = () => new Promise((resolve) => setImmediate(resolve))
 
 describe('hub', () => {
+  it('answers the server upgrade channels, naming who asked', async () => {
+    const asked: string[] = []
+    const state: ServerUpgradeState = { phase: 'checking', version: '0.50.0', at: 'now' }
+    const { client } = setup({
+      upgrade: {
+        updateInfo: async () => ({ current: '0.49.0', checkedAt: 'now', canUpgrade: false }),
+        upgrade: (request, by) => {
+          asked.push(`${by} ${request.version} ${request.when}`)
+          return state
+        },
+        cancel: (by) => {
+          asked.push(`${by} cancel`)
+          return state
+        },
+        state: () => state
+      }
+    })
+    const local = client().peer
+    await expect(local.request('server:updateInfo')).resolves.toMatchObject({ current: '0.49.0' })
+    await expect(local.request('server:upgradeState')).resolves.toEqual(state)
+    await local.request('server:upgrade', [{ version: '0.50.0', when: 'whenIdle' }])
+    const device = client({
+      check: () => undefined,
+      params: (_method, params) => params,
+      result: (_method, _params, result) => result,
+      broadcast: (_channel, payload) => ({ payload }),
+      terminal: () => true,
+      requester: 'device "Pixel" (d1)'
+    }).peer
+    await device.request('server:upgrade', [{ version: '0.50.0', when: 'now' }])
+    await device.request('server:upgradeCancel')
+    expect(asked).toEqual([
+      'a client on the server socket 0.50.0 whenIdle',
+      'device "Pixel" (d1) 0.50.0 now',
+      'device "Pixel" (d1) cancel'
+    ])
+    await expect(
+      device.request('server:upgrade', [{ version: '0.50.0; rm -rf ~', when: 'now' }])
+    ).rejects.toMatchObject({ code: RPC_ERRORS.INVALID_PARAMS })
+  })
+
+  it('answers the upgrade channels as unknown on a host without one (the desktop)', async () => {
+    const { peer } = setup().client()
+    await expect(peer.request('server:updateInfo')).rejects.toMatchObject({
+      code: RPC_ERRORS.METHOD_NOT_FOUND
+    })
+  })
+
   it('greets each client with the server version on attach', () => {
     const lines: string[] = []
     const { hub } = setup()

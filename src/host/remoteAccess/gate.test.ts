@@ -353,6 +353,32 @@ describe('network policy: broadcasts', () => {
     expect(policy.broadcast('some:newChannel', {})).toBeNull()
   })
 
+  it('opens the server upgrade to a paired device whatever is shared, and names the device', () => {
+    const { policy } = setup({ shared: [] })
+    for (const method of [
+      'server:updateInfo',
+      'server:upgrade',
+      'server:upgradeCancel',
+      'server:upgradeState'
+    ]) {
+      expect(refused(() => policy.check(method, []))).toBe(false)
+    }
+    const state = { phase: 'waiting', agents: 1, at: 'now' }
+    expect(policy.broadcast('server:upgradeState', state)).toEqual({ payload: state })
+    expect(policy.requester).toBeUndefined()
+    const named = createNetworkPolicy(
+      {
+        isOpen: () => false,
+        activeId: () => 'x',
+        sessionWorkspace: () => ({ exists: false }),
+        currentGlobal: () => ({}),
+        sourcesOf: () => []
+      },
+      'device "Pixel" (d1)'
+    )
+    expect(named.requester).toBe('device "Pixel" (d1)')
+  })
+
   it('never forwards notifications for the desktop', () => {
     const { policy } = setup()
     expect(policy.broadcast('server:notify', { title: 't', body: 'b' })).toBeNull()

@@ -6,6 +6,7 @@ import { loadSettings } from '@core/settingsStore.js'
 import { globalSettingsFor } from '@core/types.js'
 import { listWorkspaces } from '@core/workspaces.js'
 import { renderUnicodeCompact } from 'uqr'
+import type { AgentStatus } from '@core/agentState.js'
 import { nodePtySpawn } from '@host/terminals/nodePty.js'
 import type { AppPaths } from '@host/ports.js'
 import {
@@ -21,6 +22,8 @@ import type { ListenSpec } from './cli.js'
 import { createNetworkAccess, forwardToHub } from './networkAccess.js'
 import { CTL } from './ctl.js'
 import { listen } from './socket.js'
+import { createServerUpgrade } from './upgrade.js'
+import { nodeUpgradePorts } from './upgradePorts.js'
 
 export interface ServeOptions {
   socketPath: string
@@ -61,10 +64,26 @@ export async function serve(options: ServeOptions): Promise<void> {
 
   // The last tray model, so a client that (re)connects can ask for it (`server:tray`).
   let tray: unknown = { statuses: [], titles: {} }
+  const upgrade = createServerUpgrade(
+    nodeUpgradePorts({
+      version: options.version,
+      root: options.root,
+      // Every workspace's agents, as the tray last had them.
+      agents: () => {
+        const statuses = (tray as { statuses?: unknown }).statuses
+        return Array.isArray(statuses) ? (statuses as Pick<AgentStatus, 'state'>[]) : []
+      },
+      broadcast: (state) => hub.broadcast('server:upgradeState', state),
+      log: (message) => process.stdout.write(`${message}\n`),
+      exit: () => process.kill(process.pid, 'SIGTERM')
+    })
+  )
   const host = createServerHost({
     broadcast: (channel, payload) => {
       if (channel === 'server:tray') tray = payload
       forwardToHub(hub, channel, payload)
+      // Every agent change reaches the tray: an upgrade waiting for idle agents moves on here.
+      if (channel === 'server:tray') upgrade.agentsChanged()
     },
     // A headless server has no desktop: the clients raise the notification.
     notify: (title, body) => hub.broadcast('server:notify', { title, body }),
@@ -85,7 +104,8 @@ export async function serve(options: ServeOptions): Promise<void> {
     tray: () => tray,
     experimental: host.setExperimental,
     terminals: { backlog: host.terminals.sessionBacklog, resize: host.terminals.resizeSession },
-    pin: host.pin
+    pin: host.pin,
+    upgrade
   })
 
   const listener = await listen(options.socketPath, hub)

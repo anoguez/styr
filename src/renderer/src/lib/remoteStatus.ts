@@ -6,6 +6,7 @@ import type {
   RemoteState,
   RemoteTransfer,
   RemoteWorkspaceState,
+  ServerUpgradeState,
   TerminalSessionInfo,
   WorkspaceInfo
 } from '@core/types.js'
@@ -235,4 +236,47 @@ export function useBrowseTarget(): BrowseTarget {
 
 export function useRemoteState(): RemoteState {
   return useContext(RemoteContext).state
+}
+
+/**
+ * A server's own upgrade as the badge and Settings → Remote hosts show it, the same steps a phone
+ * shows (`server:upgradeState`), whoever started it.
+ */
+export function serverUpgradeLabel(upgrade: ServerUpgradeState): string {
+  const target = `Styr ${upgrade.version ?? 'update'}`
+  switch (upgrade.phase) {
+    case 'checking':
+      return `Upgrading to ${target}: checking the release`
+    case 'downloading':
+      return `Upgrading to ${target}: downloading`
+    case 'verifying':
+      return `Upgrading to ${target}: verifying`
+    case 'installed':
+      return `${target} installed`
+    case 'waiting': {
+      const count = upgrade.agents ?? 0
+      return `${target} installed: restarts once ${count} ${count === 1 ? 'agent finishes' : 'agents finish'}`
+    }
+    case 'restarting':
+      return `Restarting into ${target}`
+    case 'failed':
+      return `The upgrade to ${target} failed${upgrade.reason ? `: ${upgrade.reason}` : ''}`
+    case 'cancelled':
+      return `The upgrade to ${target} was cancelled`
+    case 'idle':
+      return ''
+  }
+}
+
+/** Who started a server upgrade, for a tooltip. */
+export function serverUpgradeTitle(upgrade: ServerUpgradeState): string {
+  return [
+    serverUpgradeLabel(upgrade),
+    upgrade.requestedBy ? `Asked for by ${upgrade.requestedBy}.` : '',
+    upgrade.when === 'whenIdle' && upgrade.phase !== 'failed'
+      ? 'The server restarts once no agent is working or waiting on you.'
+      : ''
+  ]
+    .filter(Boolean)
+    .join('\n')
 }

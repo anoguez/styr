@@ -9,6 +9,8 @@ import type {
   RemoteState,
   RemoteWorkspaceLink,
   RemoteWorkspaceState,
+  ServerUpgradePhase,
+  ServerUpgradeState,
   Settings,
   Task,
   TerminalOutput,
@@ -78,6 +80,17 @@ export interface RouterPorts extends RegistryPorts {
   /** This app's version: a server on another one is offered the upgrade (the version lock). */
   clientVersion: string
 }
+
+/** A server upgrade worth showing: one under way, or one that failed. Idle and cancelled are not. */
+const SHOWN_UPGRADE_PHASES: ReadonlySet<ServerUpgradePhase> = new Set([
+  'checking',
+  'downloading',
+  'verifying',
+  'installed',
+  'waiting',
+  'restarting',
+  'failed'
+])
 
 /** The session a session broadcast is about (`terminal:runtimeState`, `usage:context` …). */
 function sessionIdOf(payload: unknown): string {
@@ -189,6 +202,15 @@ export function createRemoteRouter(ports: RouterPorts) {
       entry.conn.request('server:tray').then(
         (tray) => rollup.setTray(entry, tray),
         () => undefined
+      ),
+      // A server that predates self-upgrade, or another desktop, has no such call: no upgrade.
+      entry.conn.request('server:upgradeState').then(
+        (upgrade) => {
+          entry.upgrade = upgrade as ServerUpgradeState
+        },
+        () => {
+          entry.upgrade = undefined
+        }
       )
     ])
     emitState()
@@ -245,6 +267,10 @@ export function createRemoteRouter(ports: RouterPorts) {
         return terminals.onExit(entry, payload as { id: string; exitCode: number })
       case 'server:tray':
         return rollup.setTray(entry, payload)
+      case 'server:upgradeState':
+        // The server upgrading itself, whoever asked (a phone): the same progress, shown here.
+        entry.upgrade = payload as ServerUpgradeState
+        return emitState()
       case 'workspaces:activity':
         return rollup.setActivity(entry, payload as WorkspacesActivity)
       case 'server:notify': {
@@ -492,7 +518,10 @@ export function createRemoteRouter(ports: RouterPorts) {
       ...(base.serverVersion && base.serverVersion !== ports.clientVersion
         ? { upgradeTo: ports.clientVersion }
         : {}),
-      ...(entry.userDisconnected ? { userDisconnected: true } : {})
+      ...(entry.userDisconnected ? { userDisconnected: true } : {}),
+      ...(entry.upgrade && SHOWN_UPGRADE_PHASES.has(entry.upgrade.phase)
+        ? { serverUpgrade: entry.upgrade }
+        : {})
     }
     const id = entry.serverActiveId
     if (!entry.conn.connected || !id) return state

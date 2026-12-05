@@ -46,7 +46,13 @@ export function versionOfTag(tag: string): string | undefined {
 export function compareVersions(a: string, b: string): number {
   const split = (v: string): [number[], string] => {
     const [core = '', pre = ''] = v.split(/-(.*)/s)
-    return [core.split('+')[0]!.split('.').map((part) => Number.parseInt(part, 10) || 0), pre]
+    return [
+      core
+        .split('+')[0]!
+        .split('.')
+        .map((part) => Number.parseInt(part, 10) || 0),
+      pre
+    ]
   }
   const [x, xPre] = split(a)
   const [y, yPre] = split(b)
@@ -77,8 +83,7 @@ export interface LayoutPorts {
 }
 
 export type Layout =
-  | { ok: true; base: string; script: string; arch: string }
-  | { ok: false; reason: string }
+  { ok: true; base: string; script: string; arch: string } | { ok: false; reason: string }
 
 /**
  * Whether this server runs from install.sh's layout, the only one it can upgrade itself in:
@@ -268,7 +273,14 @@ export interface UpgradePorts {
 /** An upgrade that was stopped on purpose, not one that failed. */
 class Cancelled extends Error {}
 
-const ACTIVE = new Set(['checking', 'downloading', 'verifying', 'installed', 'waiting', 'restarting'])
+const ACTIVE = new Set([
+  'checking',
+  'downloading',
+  'verifying',
+  'installed',
+  'waiting',
+  'restarting'
+])
 
 export function createServerUpgrade(ports: UpgradePorts) {
   let cache: { info: ServerUpdateInfo; at: number; ttl: number } | undefined
@@ -438,7 +450,9 @@ export function createServerUpgrade(ports: UpgradePorts) {
       try {
         ports.pointCurrent(installedBase, ports.version)
       } catch (error) {
-        ports.log(`Styr server: could not point current back at ${ports.version}: ${message(error)}`)
+        ports.log(
+          `Styr server: could not point current back at ${ports.version}: ${message(error)}`
+        )
       }
     }
     set({ phase: 'cancelled' })
@@ -478,7 +492,8 @@ export function createServerUpgrade(ports: UpgradePorts) {
       void restartNow()
       return
     }
-    if (state.phase !== 'waiting' || state.agents !== count) set({ phase: 'waiting', agents: count })
+    if (state.phase !== 'waiting' || state.agents !== count)
+      set({ phase: 'waiting', agents: count })
   }
 
   /** `server:upgradeCancel`: stops an upgrade that has not begun restarting. */

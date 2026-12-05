@@ -269,6 +269,18 @@ A workspace is shared by `remoteAccess` in its settings: toggle it from a deskto
 server as a remote host (the remote workspace's Settings → Remote access) or set it in the
 workspace's `settings.json`.
 
+### Server upgrades from a device
+
+`server:updateInfo`, `server:upgrade`, `server:upgradeCancel` and `server:upgradeState` (and the
+`server:upgradeState` broadcast) are open to every paired device, whatever is shared
+(`WITHOUT_ACTIVE`). This grants no new power: a paired device can already run any command in a
+terminal it opens, `install.sh` included. The upgrade can only install the latest release of
+`anoguez/styr` (the repo install.sh installs from), checked against the release's SHA256SUMS, in
+install.sh's own layout, with the previous version kept. The server logs which device asked
+(`device "<name>" (<id>)`, from the policy's `requester`; a call on the Unix socket is "a client on
+the server socket"). The desktop's own listener has no upgrade, so it answers them as unknown.
+How the upgrade works is in `remote.md`, Self-upgrade.
+
 ## Pairing and sign-in
 
 Pairing happens once per device. Add device shows a QR for
@@ -443,7 +455,8 @@ a QR is open can spend it with one bad attempt, forcing a rescan.
   `terminal:runtimeState`, `agent:conversation` and `usage:context` only for open terminals
   (`terminal:exit` also reaches a device that was attached to it); `terminal:data` only for
   terminals it attached to; `settings:changed` always, but reduced to `{ remoteAccess: false }`
-  once the workspace stopped being shared. `server:notify` and the desktop's own events never.
+  once the workspace stopped being shared. `server:upgradeState` always (above).
+  `server:notify` and the desktop's own events never.
 - Unsharing a workspace: the hub re-checks on `settings:changed` / `workspaces:changed`
   (`forwardToHub`) and detaches the device's terminals; the PTYs keep running. Its next call is
   refused.

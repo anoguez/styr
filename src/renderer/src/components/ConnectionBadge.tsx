@@ -1,7 +1,13 @@
 import { useState, type ReactNode } from 'react'
 import { ipcMessage } from '../lib/ipcMessage.js'
 import { upgradeServer } from '../lib/remoteActions.js'
-import { connectionLabel, retryIn, type BoardAccess } from '../lib/remoteStatus.js'
+import {
+  connectionLabel,
+  retryIn,
+  serverUpgradeLabel,
+  serverUpgradeTitle,
+  type BoardAccess
+} from '../lib/remoteStatus.js'
 
 const ACTION =
   'rounded px-1.5 font-medium text-ink underline-offset-2 hover:bg-raised hover:underline'
@@ -9,8 +15,8 @@ const ACTION =
 /**
  * The status bar's connection badge for a remote workspace: connected, or reconnecting with the
  * last error and Retry now, or the server showing another workspace with Switch back, or a server
- * on another version or protocol with Upgrade server (asked first; never done unasked). Nothing
- * for a local workspace.
+ * on another version or protocol with Upgrade server (asked first; never done unasked), or the
+ * server upgrading itself (a phone asked it to). Nothing for a local workspace.
  */
 export function ConnectionBadge({
   access,
@@ -47,6 +53,22 @@ export function ConnectionBadge({
           {remote.host} runs Styr {host.serverVersion ?? '?'}, which this app cannot talk to
         </span>
         {upgradeButton}
+      </span>
+    )
+  }
+
+  const serverUpgrade = host?.serverUpgrade
+  if (serverUpgrade && (host.status === 'connected' || serverUpgrade.phase === 'restarting')) {
+    const tone = serverUpgrade.phase === 'failed' ? 'text-danger' : 'text-[var(--color-col-review)]'
+    return (
+      <span
+        className={`flex min-w-0 items-center gap-1.5 px-2.5 text-[11px] ${tone}`}
+        title={serverUpgradeTitle(serverUpgrade)}
+      >
+        <span aria-hidden className="size-[6px] shrink-0 rounded-full bg-current" />
+        <span className="truncate">
+          {remote.host} · {serverUpgradeLabel(serverUpgrade)}
+        </span>
       </span>
     )
   }

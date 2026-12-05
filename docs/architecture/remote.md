@@ -66,22 +66,27 @@ desktop main ──ssh -T host styr serve attach──▶ attach (stdio ↔ sock
 
 ## The protocol
 
-| Direction       | Kind         | Method                                         | Params                                  |
-| --------------- | ------------ | ---------------------------------------------- | --------------------------------------- |
-| server → client | notification | `server:hello`, on connect                     | `[ServerInfo]`                          |
-| client → server | request      | `server:info`                                  | `[]` → `ServerInfo`                     |
-| client → server | request      | `server:tray`, the last tray model             | `[]` → `{ statuses, titles }`           |
-| client → server | request      | `server:experimental`, the client's switches   | `[{ externalSources }]` → `null`        |
-| client → server | request      | any invoke channel (`tasks:list` …)            | the IPC arguments → the IPC result      |
-| client → server | notification | `terminal:write`                               | `[id, data]`                            |
-| client → server | request      | `terminal:attach`                              | `[id, cols?, rows?]` → `TerminalOutput` |
-| client → server | request      | `terminal:detach`                              | `[id]`                                  |
-| client → server | notification | `terminal:focus`                               | `[id]`                                  |
-| client → server | notification | `terminal:resize`                              | `[id, cols, rows]`                      |
-| server → client | notification | any broadcast channel (`tasks:changed` …)      | `[payload]`, or `[]` without one        |
-| server → client | notification | `terminal:data`, to attached clients only      | `[{ id, data, sequence, marks }]`       |
-| server → client | notification | `server:tray`, the tray model                  | `[{ statuses, titles }]`                |
-| server → client | notification | `server:notify`, a notification for the client | `[{ title, body }]`                     |
+| Direction       | Kind         | Method                                         | Params                                       |
+| --------------- | ------------ | ---------------------------------------------- | -------------------------------------------- |
+| server → client | notification | `server:hello`, on connect                     | `[ServerInfo]`                               |
+| client → server | request      | `server:info`                                  | `[]` → `ServerInfo`                          |
+| client → server | request      | `server:tray`, the last tray model             | `[]` → `{ statuses, titles }`                |
+| client → server | request      | `server:experimental`, the client's switches   | `[{ externalSources }]` → `null`             |
+| client → server | request      | any invoke channel (`tasks:list` …)            | the IPC arguments → the IPC result           |
+| client → server | notification | `terminal:write`                               | `[id, data]`                                 |
+| client → server | request      | `terminal:attach`                              | `[id, cols?, rows?]` → `TerminalOutput`      |
+| client → server | request      | `terminal:detach`                              | `[id]`                                       |
+| client → server | notification | `terminal:focus`                               | `[id]`                                       |
+| client → server | notification | `terminal:resize`                              | `[id, cols, rows]`                           |
+| server → client | notification | any broadcast channel (`tasks:changed` …)      | `[payload]`, or `[]` without one             |
+| server → client | notification | `terminal:data`, to attached clients only      | `[{ id, data, sequence, marks }]`            |
+| server → client | notification | `server:tray`, the tray model                  | `[{ statuses, titles }]`                     |
+| server → client | notification | `server:notify`, a notification for the client | `[{ title, body }]`                          |
+| client → server | request      | `server:updateInfo` (Self-upgrade, below)      | `[]` → `ServerUpdateInfo`                    |
+| client → server | request      | `server:upgrade`                               | `[{ version, when }]` → `ServerUpgradeState` |
+| client → server | request      | `server:upgradeCancel`                         | `[]` → `ServerUpgradeState`                  |
+| client → server | request      | `server:upgradeState`                          | `[]` → `ServerUpgradeState`                  |
+| server → client | notification | `server:upgradeState`, on every step           | `[ServerUpgradeState]`                       |
 
 `ServerInfo` is `{ protocol, version, pid, startedAt, storageDir, platform, name? }`. `name` is
 the computer's host name up to its first dot (`computerName` in `src/server/hub.ts`), so a phone can
@@ -566,6 +571,67 @@ server workspace and the stub (`SetupFlowPorts`). `sshRunner.ts` is the real por
 - **Upgrade server** lists the agents it would end (`remote:runningAgents`, the host's
   `terminal:list`) and proceeds only on confirm, then runs `--install` (beside the old version,
   repointing `current`) and `--restart` (the unit, or the hello's pid without one), and reconnects.
+
+### Self-upgrade (a phone's Update available)
+
+The server can upgrade itself on request, so a phone paired with it (`remote-access.md`) can offer
+"Update available: 0.50.0". `src/server/upgrade.ts` is the logic, behind ports;
+`upgradePorts.ts` is the real ones; `serve.ts` wires it and the hub answers its channels (they are
+`styr serve`'s alone, like `server:info`, so they are not in the channel table or the catalog).
+
+- **`server:updateInfo`** → `{ current, latest?, notes?, checkedAt, canUpgrade, reason? }`. Reads
+  `api.github.com/repos/anoguez/styr/releases/latest` (`STYR_REPO`, the same as install.sh's) only
+  when asked, and keeps the answer for 6 hours (a failed read for 10 minutes). No timer. `notes` is
+  the release body, trimmed and cut at 4000 characters. `canUpgrade` is false, with `reason`, off
+  Linux x64/arm64, outside install.sh's layout (`detectLayout`: the server runs from
+  `~/.styr/server/<its version>`, `current` is a symlink, and the bundle carries
+  `resources/server/install.sh`, which `scripts/server-bundle.mjs` copies in), when already on the
+  latest version, or when GitHub could not be read.
+- **`server:upgrade({ version, when: 'now' | 'whenIdle' })`** answers at once with the first step;
+  progress follows as `server:upgradeState` broadcasts (`checking`, `downloading`, `verifying`,
+  `installed`, `waiting` with `agents`, `restarting`, `failed` with `reason`, `cancelled`), each with
+  the version, `when`, `requestedBy` and `at`. `version` must be the latest release.
+  1. **Install** beside the running version. The server downloads two files only, from that
+     release: `styr-server-<v>-SHA256SUMS` and `styr-server-<v>-linux-<arch>.tar.gz`, into
+     `~/.styr/server/`. It checks the bundle's SHA-256 against SHA256SUMS and refuses a mismatch,
+     then runs the bundle's own install.sh: `--install --version <v> --tarball <file> --sha256
+<hash>`. install.sh checks the hash again, unpacks, checks the new version runs, repoints
+     `current` and rewrites the unit, exactly as a setup over ssh does, and leaves the running
+     server running. The previous version stays installed for rollback. SHA256SUMS comes from the
+     same release, so it catches a corrupt download, not a forged release. Checking the build
+     attestation needs sigstore verification (or `gh`, rarely on a server); it is not done. Verify
+     by hand with `gh attestation verify` (Security, above).
+  2. **Restart** onto it: `now` at once (the app confirms first, listing the agents that end),
+     `whenIdle` once no agent is `working` or `waiting` across every workspace. The count is read
+     from the tray model and checked again on every `server:tray`, which follows every agent
+     change: no timer. Asking again with `now` while waiting restarts at once.
+     `restartPlan` builds the restart:
+     - **Under systemd** (`INVOCATION_ID` set), `systemd-run --user --collect` runs install.sh
+       `--restart` in its own transient unit, `styr-upgrade-<pid>`. `systemctl stop` kills every
+       process in the server's cgroup, so a plain child could not finish the restart. install.sh
+       stops the unit (the server shuts down cleanly), starts it on `current` and waits until it
+       answers. Exiting with a failure code for `Restart=on-failure` was the alternative. It was
+       not chosen: it leans on a policy a drop-in may change, counts against the start limit, and
+       logs each upgrade as a crash.
+     - **Under nohup**, a detached `sh` waits for the server's pid to exit, then `exec`s
+       `~/.styr/server/current/bin/styr` with the same arguments (`--listen` included, which
+       install.sh's own nohup start would drop). The server then stops itself as on SIGTERM.
+- **`server:upgradeCancel`** stops an upgrade that is not restarting yet. While `installed` or
+  `waiting`, `current` goes back to the running version, so a reboot does not take the cancelled
+  one. Mid-download it stops at the next step. The new version stays installed.
+- **`server:upgradeState`** answers the current state (`idle` when none).
+- Every request and cancel is logged with who asked (`remote-access.md`, Server upgrades from a
+  device).
+
+**The desktop** reads `server:upgradeState` on every connect and follows the broadcast
+(`router.ts`). While an upgrade is under way or has failed, `RemoteHostState.serverUpgrade` carries
+it. The connection badge and Settings → Remote hosts then show the same steps the phone shows
+(`serverUpgradeLabel`), and Upgrade server is disabled meanwhile. Upgrade server itself still runs
+over ssh as before.
+
+Tests: `server/upgrade.test.ts` (the update check and its cache, the layout, a SHA mismatch
+refused, `whenIdle` moved on only by agent events, cancel, both restart plans), the upgrade cases
+in `server/hub.test.ts` and `host/remoteAccess/gate.test.ts`.
 
 ### Settings → Remote hosts
 
