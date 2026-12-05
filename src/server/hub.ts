@@ -2,7 +2,13 @@ import { hostname } from 'node:os'
 import { z } from 'zod'
 import { RPC_ERRORS, RpcError, RpcPeer } from '@host/rpc/jsonRpc.js'
 import type { ClientPolicy } from '@host/remoteAccess/gate.js'
-import type { TerminalOutput } from '@core/types.js'
+import { serverUpgradeRequestSchema } from '@core/taskSchema.js'
+import type {
+  ServerUpdateInfo,
+  ServerUpgradeRequest,
+  ServerUpgradeState,
+  TerminalOutput
+} from '@core/types.js'
 
 export type { Channel, ChannelTable } from '@host/channelTable.js'
 import type { ChannelTable } from '@host/channelTable.js'
@@ -53,7 +59,20 @@ export interface HubPorts {
   }
   /** `pinnedWorkspaceId` and the reset, so a handler that leaves the pin set is caught. */
   pin: { current(): string | undefined; clear(): void }
+  /**
+   * The server's self-upgrade (`upgrade.ts`); only `styr serve` has one, so the desktop's network
+   * listener answers its channels as unknown.
+   */
+  upgrade?: {
+    updateInfo(): Promise<ServerUpdateInfo>
+    upgrade(request: ServerUpgradeRequest, requestedBy: string): ServerUpgradeState
+    cancel(requestedBy: string): ServerUpgradeState
+    state(): ServerUpgradeState
+  }
 }
+
+/** Who a request came from, for the log: a paired device, or a client on the Unix socket. */
+const LOCAL_CLIENT = 'a client on the server socket'
 
 interface Client {
   id: number
@@ -71,6 +90,8 @@ const attachArgs = z.tuple([z.string().min(1), size.optional(), size.optional()]
 const terminalArgs = z.tuple([z.string().min(1)])
 const resizeArgs = z.tuple([z.string().min(1), size, size])
 const experimentalArgs = z.tuple([serverExperimentalSchema])
+const noArgs = z.tuple([])
+const upgradeArgs = z.tuple([serverUpgradeRequestSchema])
 
 /**
  * The connected clients. Each gets its own peer; broadcasts go to all of them, and terminal data
@@ -137,6 +158,11 @@ export function createHub(ports: HubPorts) {
         ports.experimental(flags)
         return undefined
       }
+      case 'server:updateInfo':
+      case 'server:upgrade':
+      case 'server:upgradeCancel':
+      case 'server:upgradeState':
+        return upgradeCall(client, method, params)
       case 'terminal:attach': {
         const [id, cols, rows] = attachArgs.parse(params)
         client.attached.add(id)
@@ -184,6 +210,27 @@ export function createHub(ports: HubPorts) {
     const channel = Object.hasOwn(ports.send, method) ? ports.send[method] : undefined
     if (!channel) return
     guarded(method, () => channel.run(...(channel.args.parse(params) as never[])))
+  }
+
+  function upgradeCall(client: Client, method: string, params: unknown[]): unknown {
+    const upgrade = ports.upgrade
+    if (!upgrade) throw new RpcError(RPC_ERRORS.METHOD_NOT_FOUND, `Unknown method: ${method}`)
+    const requestedBy = client.policy?.requester ?? LOCAL_CLIENT
+    switch (method) {
+      case 'server:updateInfo':
+        noArgs.parse(params)
+        return upgrade.updateInfo()
+      case 'server:upgrade': {
+        const [request] = upgradeArgs.parse(params)
+        return upgrade.upgrade(request, requestedBy)
+      }
+      case 'server:upgradeCancel':
+        noArgs.parse(params)
+        return upgrade.cancel(requestedBy)
+      default:
+        noArgs.parse(params)
+        return upgrade.state()
+    }
   }
 
   /** The terminal now follows `client`'s size, if its view has reported one. */

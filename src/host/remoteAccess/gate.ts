@@ -22,6 +22,8 @@ export interface ClientPolicy {
   broadcast(channel: string, payload: unknown): { payload: unknown } | null
   /** Whether the client may attach to, and hear from, this terminal. */
   terminal(id: string): boolean
+  /** Who the client is, for the log (a server upgrade says who asked for it). */
+  requester?: string
 }
 
 export interface GatePorts {
@@ -155,6 +157,13 @@ const forbidden = (message: string): RpcError => new RpcError(RPC_ERRORS.FORBIDD
 const WITHOUT_ACTIVE = new Set([
   'server:info',
   'server:tray',
+  // The server's self-upgrade (`styr serve` only). A paired device can already run any command
+  // in a terminal it opens, so installing the repo's latest release over the same server grants
+  // no new power; the server logs which device asked (`remote-access.md`, Server upgrades).
+  'server:updateInfo',
+  'server:upgrade',
+  'server:upgradeCancel',
+  'server:upgradeState',
   'terminal:detach',
   'workspaces:list',
   'workspaces:activity',
@@ -291,13 +300,18 @@ const BOARD_BROADCASTS = new Set([
 ])
 /** Events of the desktop window itself: the tray's command, the updater, ssh hosts, native frames. */
 const DESKTOP_BROADCASTS = /^(remote|updates|access|app|terminal:native):?/
-const ALWAYS_BROADCAST = new Set(['workspaces:changed', 'workspaces:activity', 'settings:changed'])
+const ALWAYS_BROADCAST = new Set([
+  'workspaces:changed',
+  'workspaces:activity',
+  'settings:changed',
+  'server:upgradeState'
+])
 
 /**
  * One policy per connection: it remembers the plain shells its device opened. A shell belongs to
  * no workspace, so a device may use only its own, never the ones open on the desktop.
  */
-export function createNetworkPolicy(ports: GatePorts): ClientPolicy {
+export function createNetworkPolicy(ports: GatePorts, requester?: string): ClientPolicy {
   const ownShells = new Set<string>()
   const activeOpen = (): boolean => ports.isOpen(ports.activeId())
 
@@ -453,7 +467,8 @@ export function createNetworkPolicy(ports: GatePorts): ClientPolicy {
       return BOARD_BROADCASTS.has(channel) && activeOpen() ? { payload } : null
     },
 
-    terminal: sessionOpen
+    terminal: sessionOpen,
+    ...(requester ? { requester } : {})
   }
 }
 

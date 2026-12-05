@@ -4,8 +4,8 @@
 //   node scripts/server-bundle.mjs        # after `yarn build:server` (or `yarn build`)
 //
 // The bundle holds its own Node runtime (this Node's version, checked against nodejs.org's
-// SHASUMS256.txt), `out/server/` (the server and its MCP entry), `resources/claude/`, and a
-// `node_modules/` with node-pty and better-sqlite3 installed by this Node's npm, so both are built
+// SHASUMS256.txt), `out/server/` (the server and its MCP entry), `resources/claude/`,
+// `resources/server/install.sh` (the server's self-upgrade runs it), and a `node_modules/` with node-pty and better-sqlite3 installed by this Node's npm, so both are built
 // for the bundled Node's ABI, never Electron's. `bin/styr` runs it. Releases build the linux-x64
 // and linux-arm64 bundles on matching runners (.github/workflows/release.yml); on a Mac this builds
 // a darwin one, which is only good for trying the bundle locally.
@@ -47,6 +47,13 @@ mkdirSync(stage, { recursive: true })
 console.log(`Building ${name}`)
 cpSync(join(root, 'out', 'server'), join(stage, 'out', 'server'), { recursive: true })
 cpSync(join(root, 'resources', 'claude'), join(stage, 'resources', 'claude'), { recursive: true })
+// The installer, which the server runs to upgrade itself (`server:upgrade`), so the layout stays
+// exactly what install.sh makes. Its version is always passed with --version.
+mkdirSync(join(stage, 'resources', 'server'), { recursive: true })
+copyFileSync(
+  join(root, 'resources', 'server', 'install.sh'),
+  join(stage, 'resources', 'server', 'install.sh')
+)
 
 // ── The Node runtime ──────────────────────────────────────────────────────────────────────
 const nodeVersion = process.version

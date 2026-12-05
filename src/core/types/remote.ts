@@ -69,6 +69,73 @@ export interface RemoteHostState {
   userDisconnected?: boolean
   /** The workspace the server is showing (its own id and name), once known. */
   serverWorkspace?: { id: string; name: string }
+  /**
+   * An upgrade the server runs itself (`server:upgrade`, which a phone may start), while one is
+   * under way or has just failed: the same progress the phone shows. Absent when there is none.
+   */
+  serverUpgrade?: ServerUpgradeState
+}
+
+/**
+ * `server:updateInfo`: whether a newer release of the server exists and whether this server can
+ * install it itself (`docs/architecture/remote.md`, Self-upgrade). `canUpgrade` is false, with
+ * `reason`, when it is not run from install.sh's layout, the platform is not one the bundles are
+ * built for, it is already on the latest version, or the release could not be read.
+ */
+export interface ServerUpdateInfo {
+  /** The running server's version. */
+  current: string
+  /** The newest release of the repo install.sh installs from, once read. */
+  latest?: string
+  /** That release's notes, trimmed. */
+  notes?: string
+  /** When the release was last read (ISO, the server's clock). */
+  checkedAt: string
+  canUpgrade: boolean
+  reason?: string
+}
+
+/** When `server:upgrade` restarts onto the new version. */
+export const SERVER_UPGRADE_WHEN = ['now', 'whenIdle'] as const
+export type ServerUpgradeWhen = (typeof SERVER_UPGRADE_WHEN)[number]
+
+/** What `server:upgrade` takes: the version `server:updateInfo` offered, and when to restart. */
+export interface ServerUpgradeRequest {
+  version: string
+  when: ServerUpgradeWhen
+}
+
+/**
+ * The steps of a self-upgrade, in order. `waiting` holds until no agent is running (`whenIdle`);
+ * `failed` and `cancelled` end it with the running version still in place.
+ */
+export const SERVER_UPGRADE_PHASES = [
+  'idle',
+  'checking',
+  'downloading',
+  'verifying',
+  'installed',
+  'waiting',
+  'restarting',
+  'failed',
+  'cancelled'
+] as const
+export type ServerUpgradePhase = (typeof SERVER_UPGRADE_PHASES)[number]
+
+/** `server:upgradeState`, broadcast on every change and answered on request. */
+export interface ServerUpgradeState {
+  phase: ServerUpgradePhase
+  /** The version being installed. */
+  version?: string
+  when?: ServerUpgradeWhen
+  /** While `waiting`: how many agents are still running. */
+  agents?: number
+  /** Why it `failed`. */
+  reason?: string
+  /** Who asked for it: a paired device's name, or the server's own socket. */
+  requestedBy?: string
+  /** When it entered this phase (ISO, the server's clock). */
+  at: string
 }
 
 /** One remote workspace as the client sees it. */

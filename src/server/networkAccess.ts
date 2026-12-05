@@ -64,7 +64,7 @@ export function createNetworkAccess(options: NetworkAccessOptions): {
         {
           hub: options.hub,
           store,
-          policy: () => createNetworkPolicy(options.gate),
+          policy: (deviceId) => createNetworkPolicy(options.gate, deviceLabel(store, deviceId)),
           log: options.log,
           onConnections: (count) => service.connections(count),
           ...(options.admit ? { admit: options.admit } : {}),
@@ -83,6 +83,12 @@ export function createNetworkAccess(options: NetworkAccessOptions): {
     ...(options.workspaces ? { workspaces: options.workspaces } : {})
   })
   return { service, store }
+}
+
+/** A device as the log names it: its name and id. */
+function deviceLabel(store: AccessStore, deviceId: string): string {
+  const name = store.devices().find((device) => device.id === deviceId)?.name
+  return name ? `device "${name}" (${deviceId})` : `device ${deviceId}`
 }
 
 /** Broadcasts after which what network clients may hold has to be checked again. */

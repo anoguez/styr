@@ -17,6 +17,8 @@ import {
   TASK_READINESS,
   REVIEW_LIMITS,
   TASK_STATUSES,
+  SERVER_UPGRADE_PHASES,
+  SERVER_UPGRADE_WHEN,
   type GlobalSettingKey
 } from './types.js'
 
@@ -623,6 +625,35 @@ export const remoteServerHelloSchema = z.object({
   platform: short,
   /** Absent from a host that predates it. */
   name: short.optional()
+})
+
+/** `server:upgrade`'s argument (the server parses it; a version as install.sh accepts one). */
+export const serverUpgradeRequestSchema = z.object({
+  version: z
+    .string()
+    .min(1)
+    .max(64)
+    .regex(/^[0-9A-Za-z.+-]+$/, 'A version holds only letters, digits, dots, + and -'),
+  when: z.enum(SERVER_UPGRADE_WHEN)
+})
+
+export const remoteServerUpdateInfoSchema = z.object({
+  current: short,
+  latest: short.optional(),
+  notes: z.string().max(REMOTE_LIMITS.message).optional(),
+  checkedAt: short,
+  canUpgrade: z.boolean(),
+  reason: z.string().max(REMOTE_LIMITS.line).optional()
+})
+
+export const remoteServerUpgradeStateSchema = z.object({
+  phase: z.enum(SERVER_UPGRADE_PHASES),
+  version: short.optional(),
+  when: z.enum(SERVER_UPGRADE_WHEN).optional(),
+  agents: z.number().int().min(0).optional(),
+  reason: z.string().max(REMOTE_LIMITS.line).optional(),
+  requestedBy: short.optional(),
+  at: short
 })
 
 export const remoteAutoStateSchema = z.object({
