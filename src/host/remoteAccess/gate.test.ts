@@ -353,19 +353,31 @@ describe('network policy: broadcasts', () => {
     expect(policy.broadcast('some:newChannel', {})).toBeNull()
   })
 
-  it('opens the server upgrade to a paired device whatever is shared, and names the device', () => {
-    const { policy } = setup({ shared: [] })
-    for (const method of [
-      'server:updateInfo',
-      'server:upgrade',
-      'server:upgradeCancel',
-      'server:upgradeState'
-    ]) {
-      expect(refused(() => policy.check(method, []))).toBe(false)
-    }
+  const UPGRADE = [
+    'server:updateInfo',
+    'server:upgrade',
+    'server:upgradeCancel',
+    'server:upgradeState'
+  ]
+
+  it('lets a device upgrade the server only while the active workspace is shared', () => {
+    const { policy } = setup()
+    for (const method of UPGRADE) expect(refused(() => policy.check(method, []))).toBe(false)
     const state = { phase: 'waiting', agents: 1, at: 'now' }
     expect(policy.broadcast('server:upgradeState', state)).toEqual({ payload: state })
-    expect(policy.requester).toBeUndefined()
+  })
+
+  it('refuses the server upgrade, and its progress, with nothing shared', () => {
+    // A device that may open no terminal may not run an install either.
+    const { policy } = setup({ shared: [] })
+    for (const method of UPGRADE) expect(refused(() => policy.check(method, []))).toBe(true)
+    expect(policy.broadcast('server:upgradeState', { phase: 'idle', at: 'now' })).toBeNull()
+    const other = setup({ shared: ['other'], active: 'open' })
+    for (const method of UPGRADE) expect(refused(() => other.policy.check(method, []))).toBe(true)
+  })
+
+  it('names the device it is for, for the log', () => {
+    expect(setup().policy.requester).toBeUndefined()
     const named = createNetworkPolicy(
       {
         isOpen: () => false,

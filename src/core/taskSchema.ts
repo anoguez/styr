@@ -627,13 +627,15 @@ export const remoteServerHelloSchema = z.object({
   name: short.optional()
 })
 
-/** `server:upgrade`'s argument (the server parses it; a version as install.sh accepts one). */
+/**
+ * A release version, strictly `major.minor.patch` with an optional pre-release (`0.50.0-rc.1`):
+ * nothing that reads as a path (`..`) or an option (`--tarball`) when it reaches install.sh.
+ */
+export const RELEASE_VERSION_RE = /^\d{1,9}\.\d{1,9}\.\d{1,9}(-[0-9A-Za-z.]{1,32})?$/
+
+/** `server:upgrade`'s argument (the server parses it). */
 export const serverUpgradeRequestSchema = z.object({
-  version: z
-    .string()
-    .min(1)
-    .max(64)
-    .regex(/^[0-9A-Za-z.+-]+$/, 'A version holds only letters, digits, dots, + and -'),
+  version: z.string().max(64).regex(RELEASE_VERSION_RE, 'Not a release version like 0.50.0'),
   when: z.enum(SERVER_UPGRADE_WHEN)
 })
 

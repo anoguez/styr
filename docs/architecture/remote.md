@@ -575,63 +575,128 @@ server workspace and the stub (`SetupFlowPorts`). `sshRunner.ts` is the real por
 ### Self-upgrade (a phone's Update available)
 
 The server can upgrade itself on request, so a phone paired with it (`remote-access.md`) can offer
-"Update available: 0.50.0". `src/server/upgrade.ts` is the logic, behind ports;
-`upgradePorts.ts` is the real ones; `serve.ts` wires it and the hub answers its channels (they are
-`styr serve`'s alone, like `server:info`, so they are not in the channel table or the catalog).
+"Update available: 0.50.0". The code is in three places:
 
-- **`server:updateInfo`** → `{ current, latest?, notes?, checkedAt, canUpgrade, reason? }`. Reads
-  `api.github.com/repos/anoguez/styr/releases/latest` (`STYR_REPO`, the same as install.sh's) only
-  when asked, and keeps the answer for 6 hours (a failed read for 10 minutes). No timer. `notes` is
-  the release body, trimmed and cut at 4000 characters. `canUpgrade` is false, with `reason`, off
-  Linux x64/arm64, outside install.sh's layout (`detectLayout`: the server runs from
-  `~/.styr/server/<its version>`, `current` is a symlink, and the bundle carries
-  `resources/server/install.sh`, which `scripts/server-bundle.mjs` copies in), when already on the
-  latest version, or when GitHub could not be read.
-- **`server:upgrade({ version, when: 'now' | 'whenIdle' })`** answers at once with the first step;
-  progress follows as `server:upgradeState` broadcasts (`checking`, `downloading`, `verifying`,
-  `installed`, `waiting` with `agents`, `restarting`, `failed` with `reason`, `cancelled`), each with
-  the version, `when`, `requestedBy` and `at`. `version` must be the latest release.
-  1. **Install** beside the running version. The server downloads two files only, from that
-     release: `styr-server-<v>-SHA256SUMS` and `styr-server-<v>-linux-<arch>.tar.gz`, into
-     `~/.styr/server/`. It checks the bundle's SHA-256 against SHA256SUMS and refuses a mismatch,
-     then runs the bundle's own install.sh: `--install --version <v> --tarball <file> --sha256
-<hash>`. install.sh checks the hash again, unpacks, checks the new version runs, repoints
-     `current` and rewrites the unit, exactly as a setup over ssh does, and leaves the running
-     server running. The previous version stays installed for rollback. SHA256SUMS comes from the
-     same release, so it catches a corrupt download, not a forged release. Checking the build
-     attestation needs sigstore verification (or `gh`, rarely on a server); it is not done. Verify
-     by hand with `gh attestation verify` (Security, above).
-  2. **Restart** onto it: `now` at once (the app confirms first, listing the agents that end),
-     `whenIdle` once no agent is `working` or `waiting` across every workspace. The count is read
-     from the tray model and checked again on every `server:tray`, which follows every agent
-     change: no timer. Asking again with `now` while waiting restarts at once.
-     `restartPlan` builds the restart:
-     - **Under systemd** (`INVOCATION_ID` set), `systemd-run --user --collect` runs install.sh
-       `--restart` in its own transient unit, `styr-upgrade-<pid>`. `systemctl stop` kills every
-       process in the server's cgroup, so a plain child could not finish the restart. install.sh
-       stops the unit (the server shuts down cleanly), starts it on `current` and waits until it
-       answers. Exiting with a failure code for `Restart=on-failure` was the alternative. It was
-       not chosen: it leans on a policy a drop-in may change, counts against the start limit, and
-       logs each upgrade as a crash.
-     - **Under nohup**, a detached `sh` waits for the server's pid to exit, then `exec`s
-       `~/.styr/server/current/bin/styr` with the same arguments (`--listen` included, which
-       install.sh's own nohup start would drop). The server then stops itself as on SIGTERM.
-- **`server:upgradeCancel`** stops an upgrade that is not restarting yet. While `installed` or
-  `waiting`, `current` goes back to the running version, so a reboot does not take the cancelled
-  one. Mid-download it stops at the next step. The new version stays installed.
-- **`server:upgradeState`** answers the current state (`idle` when none).
-- Every request and cancel is logged with who asked (`remote-access.md`, Server upgrades from a
-  device).
+- `src/server/upgrade.ts`: the logic, behind ports;
+- `upgradePorts.ts`: the real ports;
+- `serve.ts`: wires it up. The hub answers its channels.
+
+These channels are `styr serve`'s alone, like `server:info`, so they are not in the channel table
+or the catalog. Devices may call them only while the active workspace is shared
+(`remote-access.md`, Server upgrades from a device).
+
+**`server:updateInfo`** → `{ current, latest?, notes?, checkedAt, canUpgrade, reason? }`.
+
+- It reads `api.github.com/repos/anoguez/styr/releases/latest` only when asked (`STYR_REPO`, the
+  same repo as install.sh's). It keeps the answer for 6 hours, and a failed read for 10 minutes.
+  No timer.
+- `notes` is the release body, trimmed and cut at 4000 characters.
+- A tag that is not strict `major.minor.patch[-pre]` (`RELEASE_VERSION_RE`) is refused.
+- `canUpgrade` is false, with `reason`, in these cases:
+  - off Linux x64/arm64;
+  - outside install.sh's layout (`detectLayout`, below);
+  - already on the latest version;
+  - GitHub could not be read.
+- `detectLayout` wants the server to run from `~/.styr/server/<its version>`, with `current` a
+  symlink, from a bundle that carries `resources/server/install.sh` (copied in by
+  `scripts/server-bundle.mjs`).
+
+**`server:upgrade({ version, when: 'now' | 'whenIdle' })`** answers at once with the first step.
+
+- Progress follows as `server:upgradeState` broadcasts. The steps are `checking`, `downloading`,
+  `verifying`, `installed`, `waiting` (with `agents`), `restarting`, `failed` (with `reason`) and
+  `cancelled`. Each carries the version, `when`, `requestedBy` and `at`.
+- `version` must be the latest release, and strict semver.
+- A `reason` sent to clients never names a local path. Only failures the code words itself
+  (`UpgradeError`) are shown. Anything else reads "the server log says why", and the log holds the
+  detail.
+
+It runs in two steps:
+
+1. **Install** beside the running version.
+   - The server downloads two files only, from that release, into `~/.styr/server/`:
+     `styr-server-<v>-SHA256SUMS` and `styr-server-<v>-linux-<arch>.tar.gz`.
+   - Each download has a size cap, checked on Content-Length and again while streaming: 500 MB
+     for the bundle, 256 KB for the text files and the release JSON. Each has a timeout too. A
+     partial file is deleted.
+   - The server checks the bundle's SHA-256 against SHA256SUMS and refuses a mismatch. SHA256SUMS
+     comes from the same release, so it catches a corrupt download, not a forged release.
+   - Checking the build attestation needs sigstore verification (or `gh`, rarely on a server), so
+     it is not done. Verify by hand with `gh attestation verify` (Security, above).
+   - The server then runs the **running version's** install.sh, from its own bundle, as
+     `install.sh --install --version <v> --tarball <file> --sha256 <hash>`.
+   - The script gets an environment allowlist only (`installEnv`: PATH, HOME, SHELL, the locale,
+     TMPDIR, the XDG folders, the session bus), so tokens in the server's environment never reach
+     it.
+   - install.sh checks the hash again, unpacks, checks the new version runs, repoints `current`
+     and rewrites the unit, exactly as a setup over ssh does. The running server keeps running.
+   - The previous version stays installed, for rollback.
+2. **Restart** onto it.
+   - `now` restarts at once. The app confirms first, listing the agents that will end.
+   - `whenIdle` restarts once no agent is `working` or `waiting`, across every workspace. The
+     count comes from the tray model. It is checked again on every `server:tray`, which follows
+     every agent change, so there is no timer.
+   - Asking again with `now` while waiting restarts at once.
+
+   `restartPlan` builds the restart:
+   - **Under systemd** (`INVOCATION_ID` set), `systemd-run --user --collect` runs install.sh
+     `--restart` in its own transient unit, `styr-upgrade-<pid>`.
+     - `systemctl stop` kills every process in the server's cgroup, so a plain child of the server
+       could not finish the restart.
+     - systemd-run gets the same allowlist, and passes the unit `HOME` and `SHELL`.
+     - install.sh stops the unit (the server shuts down cleanly), starts it on `current`, and waits
+       until it answers.
+     - Exiting with a failure code for `Restart=on-failure` was the alternative. It was not
+       chosen: it leans on a policy a drop-in may change, counts against the start limit, and logs
+       each upgrade as a crash.
+   - **Under nohup**, a detached `sh` waits for the server's pid to exit, then `exec`s
+     `~/.styr/server/current/bin/styr` with the same arguments.
+     - That keeps `--listen`, which install.sh's own nohup start would drop.
+     - It keeps the server's full environment, since it is the same server starting again.
+     - The server then stops itself as on SIGTERM.
+   - If the process is still running 60 s after the restart was started, the upgrade turns
+     `failed` rather than showing `restarting` forever. This is one unref'd one-shot timer,
+     started only by a restart; it never polls.
+
+**`server:upgradeCancel`** stops an upgrade that is not restarting yet.
+
+- While `installed` or `waiting`, it points `current` back at the running version, so a reboot
+  does not take the cancelled one.
+- Mid-download, the upgrade stops at the next step.
+- The new version stays installed.
+
+**`server:upgradeState`** answers the current state (`idle` when there is none).
+
+Every request and every cancel is logged with who asked.
 
 **The desktop** reads `server:upgradeState` on every connect and follows the broadcast
-(`router.ts`). While an upgrade is under way or has failed, `RemoteHostState.serverUpgrade` carries
-it. The connection badge and Settings → Remote hosts then show the same steps the phone shows
-(`serverUpgradeLabel`), and Upgrade server is disabled meanwhile. Upgrade server itself still runs
-over ssh as before.
+(`router.ts`).
 
-Tests: `server/upgrade.test.ts` (the update check and its cache, the layout, a SHA mismatch
-refused, `whenIdle` moved on only by agent events, cancel, both restart plans), the upgrade cases
-in `server/hub.test.ts` and `host/remoteAccess/gate.test.ts`.
+- While an upgrade is under way or has failed, `RemoteHostState.serverUpgrade` carries it.
+- The connection badge and Settings → Remote hosts then show the same steps the phone shows
+  (`serverUpgradeLabel`).
+- Upgrade server is disabled meanwhile. Upgrade server itself still runs over ssh, as before.
+
+**Tests:**
+
+- `server/upgrade.test.ts`:
+  - the update check and its cache;
+  - a release of the wrong shape;
+  - the layout;
+  - hostile versions;
+  - a SHA mismatch refused;
+  - no local path in what devices see;
+  - `whenIdle` moved on only by agent events;
+  - cancel;
+  - the restart give-up;
+  - both restart plans.
+- `server/upgradePorts.test.ts`: the size caps by header and while streaming, timeouts, a partial
+  file deleted, `pointCurrent`, the env allowlist.
+- The upgrade cases in:
+  - `server/hub.test.ts`;
+  - `host/remoteAccess/gate.test.ts` (shared versus nothing shared);
+  - `server/networkAccess.test.ts` (the device label);
+  - `host/remote/router.test.ts`.
 
 ### Settings → Remote hosts
 

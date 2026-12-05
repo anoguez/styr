@@ -85,10 +85,20 @@ export function createNetworkAccess(options: NetworkAccessOptions): {
   return { service, store }
 }
 
-/** A device as the log names it: its name and id. */
-function deviceLabel(store: AccessStore, deviceId: string): string {
-  const name = store.devices().find((device) => device.id === deviceId)?.name
-  return name ? `device "${name}" (${deviceId})` : `device ${deviceId}`
+/**
+ * A device as the log names it: its name and id, with control characters (a newline that would
+ * forge a log line, escape sequences) and quotes taken out, and cut short.
+ */
+export function deviceLabel(store: Pick<AccessStore, 'devices'>, deviceId: string): string {
+  const clean = (value: string, max: number): string =>
+    value
+      .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}"]/gu, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, max)
+  const name = clean(store.devices().find((device) => device.id === deviceId)?.name ?? '', 64)
+  const id = clean(deviceId, 64)
+  return name ? `device "${name}" (${id})` : `device ${id}`
 }
 
 /** Broadcasts after which what network clients may hold has to be checked again. */

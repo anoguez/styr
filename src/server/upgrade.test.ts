@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
+import { serverUpgradeRequestSchema } from '@core/taskSchema.js'
 import type { ServerUpgradeState } from '@core/types.js'
 import {
   FAILED_CHECK_TTL_MS,
+  RESTART_GIVE_UP_MS,
   STYR_REPO,
   UPDATE_TTL_MS,
+  UpgradeError,
   checksumFor,
   compareVersions,
   createServerUpgrade,
@@ -41,7 +44,9 @@ function setup(overrides: Partial<UpgradePorts> = {}) {
     install: [] as string[][],
     point: [] as string[],
     restarts: [] as string[],
-    removed: [] as string[]
+    removed: [] as string[],
+    /** One-shot timers the service asked for: run by hand. */
+    later: [] as { ms: number; run: () => void }[]
   }
   const ports: UpgradePorts = {
     version: '0.49.0',
@@ -70,6 +75,7 @@ function setup(overrides: Partial<UpgradePorts> = {}) {
     restart: async (script) => {
       calls.restarts.push(script)
     },
+    later: (ms, run) => calls.later.push({ ms, run }),
     agents: () => agents,
     broadcast: (state) => states.push(state),
     log: (message) => logs.push(message),
@@ -121,13 +127,15 @@ describe('server:updateInfo', () => {
     const { upgrade, advance, calls } = setup({
       latestRelease: async () => {
         calls.releases++
-        if (fail) throw new Error('getaddrinfo ENOTFOUND api.github.com')
+        if (fail) throw new UpgradeError('Could not reach api.github.com (ENOTFOUND).')
         return { tag_name: 'v0.50.0', body: null }
       }
     })
     const info = await upgrade.updateInfo()
     expect(info.canUpgrade).toBe(false)
-    expect(info.reason).toContain('ENOTFOUND')
+    expect(info.reason).toBe(
+      `Could not read the latest release of ${STYR_REPO}: Could not reach api.github.com (ENOTFOUND).`
+    )
     fail = false
     advance(FAILED_CHECK_TTL_MS - 1)
     expect((await upgrade.updateInfo()).canUpgrade).toBe(false)
@@ -136,6 +144,35 @@ describe('server:updateInfo', () => {
     expect(later).toMatchObject({ canUpgrade: true, latest: '0.50.0' })
     expect(later.notes).toBeUndefined()
     expect(calls.releases).toBe(2)
+  })
+
+  it('gives a device a generic reason for an unexpected error, and logs the detail', async () => {
+    const { upgrade, logs } = setup({
+      latestRelease: async () => {
+        throw new Error("EACCES: permission denied, open '/home/u/.styr/secret'")
+      }
+    })
+    const info = await upgrade.updateInfo()
+    expect(info.reason).toBe(`Could not read the latest release of ${STYR_REPO}.`)
+    expect(logs.join('\n')).toContain('/home/u/.styr/secret')
+  })
+
+  it('refuses a release JSON of the wrong shape, or a tag that is no release version', async () => {
+    for (const release of [
+      {},
+      { tag_name: 42 },
+      null,
+      'v0.50.0',
+      { tag_name: 'v0.50.0/../../evil' },
+      { tag_name: '--tarball' },
+      { tag_name: 'v0.50' }
+    ]) {
+      const { upgrade } = setup({ latestRelease: async () => release })
+      const info = await upgrade.updateInfo()
+      expect(info).toMatchObject({ canUpgrade: false })
+      expect(info.latest).toBeUndefined()
+      expect(info.reason).toMatch(/is not a release/)
+    }
   })
 
   it('cannot upgrade when already on the latest version', async () => {
@@ -147,13 +184,16 @@ describe('server:updateInfo', () => {
     })
   })
 
-  it('cannot upgrade outside install.sh’s layout, and says why', async () => {
-    const { upgrade } = setup({ layout: () => ({ ok: false, reason: 'not install.sh' }) })
+  it('cannot upgrade outside install.sh’s layout: says why, with the paths in the log only', async () => {
+    const { upgrade, logs } = setup({
+      layout: () => ({ ok: false, reason: 'not install.sh', detail: 'runs from /opt/styr' })
+    })
     expect(await upgrade.updateInfo()).toMatchObject({
       latest: '0.50.0',
       canUpgrade: false,
       reason: 'not install.sh'
     })
+    expect(logs.join('\n')).toContain('runs from /opt/styr')
   })
 })
 
@@ -185,14 +225,19 @@ describe('detectLayout', () => {
     for (const root of ['/home/u/src/styr', '/opt/styr/0.49.0', `${BASE}/0.48.0`]) {
       const result = layout({ root })
       expect(result.ok).toBe(false)
-      expect((result as { reason: string }).reason).toContain('not installed by install.sh')
+      const { reason, detail } = result as { reason: string; detail: string }
+      expect(reason).toContain('not installed by install.sh')
+      // A device is told why without the paths of this machine; the log has them.
+      expect(reason).not.toContain('/')
+      expect(detail).toContain(root)
     }
   })
 
   it('refuses when current is not a symlink, or the bundle has no install.sh', () => {
-    expect((layout({ isSymlink: () => false }) as { reason: string }).reason).toContain(
-      'not a symlink'
-    )
+    const notLinked = layout({ isSymlink: () => false }) as { reason: string; detail: string }
+    expect(notLinked.reason).toContain("not install.sh's layout")
+    expect(notLinked.reason).not.toContain('/')
+    expect(notLinked.detail).toContain(`${BASE}/current is not a symlink`)
     expect((layout({ exists: () => false }) as { reason: string }).reason).toContain(
       'no install.sh'
     )
@@ -258,8 +303,8 @@ describe('server:upgrade', () => {
     expect(elsewhere.states.at(-1)).toMatchObject({ phase: 'failed', reason: 'not install.sh' })
   })
 
-  it('reports install.sh’s own reason when it fails', async () => {
-    const { upgrade, calls, states } = setup({
+  it('reports what install.sh’s exit means, with its own words in the log only', async () => {
+    const { upgrade, calls, states, logs } = setup({
       runInstall: async () => ({
         code: 21,
         output: 'Downloading…\nstyr: the unpacked bundle does not run here (it says: nothing)\n'
@@ -268,8 +313,9 @@ describe('server:upgrade', () => {
     upgrade.upgrade({ version: '0.50.0', when: 'now' }, 'me')
     await settle()
     expect(states.at(-1)?.reason).toBe(
-      'install.sh failed (exit 21): the unpacked bundle does not run here (it says: nothing)'
+      'install.sh failed (exit 21): the bundle is broken or does not run here.'
     )
+    expect(logs.join('\n')).toContain('the unpacked bundle does not run here')
     expect(calls.restarts).toEqual([])
   })
 
@@ -334,8 +380,49 @@ describe('server:upgrade', () => {
     await settle()
     expect(t.states.at(-1)).toMatchObject({
       phase: 'failed',
-      reason: 'Could not restart: systemd-run exited 1'
+      reason: 'Could not restart the server; the server log says why.'
     })
+    expect(t.logs.join('\n')).toContain('systemd-run exited 1')
+  })
+
+  it('gives a device no local path from an unexpected failure', async () => {
+    const t = setup({
+      tempFile: () => {
+        throw new Error("ENOSPC: no space left on device, open '/home/u/.styr/server/x'")
+      }
+    })
+    t.upgrade.upgrade({ version: '0.50.0', when: 'now' }, 'me')
+    await settle()
+    expect(t.states.at(-1)).toMatchObject({
+      phase: 'failed',
+      reason: 'The upgrade failed; the server log says why.'
+    })
+    expect(t.logs.join('\n')).toContain('ENOSPC')
+  })
+
+  it('gives up on a restart that did not end the process, with one one-shot check', async () => {
+    const t = setup()
+    t.upgrade.upgrade({ version: '0.50.0', when: 'now' }, 'me')
+    await settle()
+    expect(t.states.at(-1)?.phase).toBe('restarting')
+    expect(t.calls.later.map((entry) => entry.ms)).toEqual([RESTART_GIVE_UP_MS])
+    t.calls.later[0]!.run()
+    expect(t.states.at(-1)).toMatchObject({ phase: 'failed' })
+    expect(t.states.at(-1)?.reason).toContain('did not restart')
+    // Failed, the server may be asked again.
+    t.upgrade.upgrade({ version: '0.50.0', when: 'now' }, 'me')
+    await settle()
+    expect(t.calls.restarts).toHaveLength(2)
+  })
+
+  it('changes nothing when the give-up check finds the state already moved on', async () => {
+    const t = setup()
+    t.upgrade.upgrade({ version: '0.50.0', when: 'now' }, 'me')
+    await settle()
+    t.calls.later[0]!.run()
+    const after = t.states.length
+    t.calls.later[0]!.run()
+    expect(t.states.length).toBe(after)
   })
 })
 
@@ -392,6 +479,9 @@ describe('restartPlan', () => {
   }
 
   it('under systemd, runs install.sh --restart in its own transient unit', () => {
+    expect(restartPlan({ ...input, systemd: true, shell: '/bin/bash' }).args).toContain(
+      '--setenv=SHELL=/bin/bash'
+    )
     expect(restartPlan({ ...input, systemd: true })).toEqual({
       command: 'systemd-run',
       args: [
@@ -424,6 +514,34 @@ describe('restartPlan', () => {
     expect(plan.args[1]).toContain('while kill -0 "$pid"')
     expect(plan.args[1]).toContain('exec "$bin" "$@"')
     expect(plan).toMatchObject({ waitForExit: false, exitAfter: true })
+  })
+})
+
+describe('serverUpgradeRequestSchema', () => {
+  it('takes only release versions: nothing that reads as a path or an option', () => {
+    for (const version of ['0.50.0', '1.2.3-rc.1', '10.0.0']) {
+      expect(serverUpgradeRequestSchema.safeParse({ version, when: 'now' }).success).toBe(true)
+    }
+    for (const version of [
+      '',
+      '..',
+      '../0.50.0',
+      '0.50.0/..',
+      '--tarball',
+      '-0.50.0',
+      '0.50',
+      'v0.50.0',
+      '0.50.0+build',
+      '0.50.0; rm -rf ~',
+      '0.50.0\n',
+      '0.50.0-$(id)',
+      '1.2.3-' + 'a'.repeat(40)
+    ]) {
+      expect(serverUpgradeRequestSchema.safeParse({ version, when: 'now' }).success).toBe(false)
+    }
+    expect(serverUpgradeRequestSchema.safeParse({ version: '0.50.0', when: 'later' }).success).toBe(
+      false
+    )
   })
 })
 

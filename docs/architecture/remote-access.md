@@ -271,15 +271,27 @@ workspace's `settings.json`.
 
 ### Server upgrades from a device
 
-`server:updateInfo`, `server:upgrade`, `server:upgradeCancel` and `server:upgradeState` (and the
-`server:upgradeState` broadcast) are open to every paired device, whatever is shared
-(`WITHOUT_ACTIVE`). This grants no new power: a paired device can already run any command in a
-terminal it opens, `install.sh` included. The upgrade can only install the latest release of
-`anoguez/styr` (the repo install.sh installs from), checked against the release's SHA256SUMS, in
-install.sh's own layout, with the previous version kept. The server logs which device asked
-(`device "<name>" (<id>)`, from the policy's `requester`; a call on the Unix socket is "a client on
-the server socket"). The desktop's own listener has no upgrade, so it answers them as unknown.
-How the upgrade works is in `remote.md`, Self-upgrade.
+`server:updateInfo`, `server:upgrade`, `server:upgradeCancel` and `server:upgradeState`, and the
+`server:upgradeState` broadcast, are open to a paired device under the same condition as the
+terminals it opens: while the active workspace is shared (they are in `BOARD`). With that, the
+device can already run any command on this machine in a terminal, `install.sh` included, so an
+upgrade grants it nothing new. With nothing shared, a device can run nothing, and it can neither
+upgrade the server nor see an upgrade's progress.
+
+The upgrade itself is narrow:
+
+- it installs only the latest release of `anoguez/styr`, the repo install.sh installs from;
+- the version must be strict `major.minor.patch[-pre]`;
+- the bundle is size-capped and checked against the release's SHA256SUMS;
+- it goes into install.sh's own layout, and the previous version stays installed.
+
+The server logs which device asked: `device "<name>" (<id>)`, from the policy's `requester`, with
+control characters and quotes stripped from the name. A call on the Unix socket is logged as "a
+client on the server socket". What a device is told names no local path; the details go to the
+server's log only.
+
+The desktop's own listener has no upgrade, so it answers these channels as unknown. How the
+upgrade works is in `remote.md`, Self-upgrade.
 
 ## Pairing and sign-in
 
@@ -455,7 +467,7 @@ a QR is open can spend it with one bad attempt, forcing a rescan.
   `terminal:runtimeState`, `agent:conversation` and `usage:context` only for open terminals
   (`terminal:exit` also reaches a device that was attached to it); `terminal:data` only for
   terminals it attached to; `settings:changed` always, but reduced to `{ remoteAccess: false }`
-  once the workspace stopped being shared. `server:upgradeState` always (above).
+  once the workspace stopped being shared. `server:upgradeState` is a board event (above).
   `server:notify` and the desktop's own events never.
 - Unsharing a workspace: the hub re-checks on `settings:changed` / `workspaces:changed`
   (`forwardToHub`) and detaches the device's terminals; the PTYs keep running. Its next call is

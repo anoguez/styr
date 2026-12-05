@@ -1,6 +1,7 @@
 import { basename, dirname, join } from 'node:path'
 import { z } from 'zod'
 import type { AgentStatus } from '@core/agentState.js'
+import { RELEASE_VERSION_RE } from '@core/taskSchema.js'
 import type {
   ServerUpdateInfo,
   ServerUpgradeRequest,
@@ -25,8 +26,6 @@ export const FAILED_CHECK_TTL_MS = 10 * 60 * 1000
 /** Release notes longer than this are cut. */
 export const NOTES_MAX = 4000
 
-const VERSION = /^[0-9A-Za-z.+-]+$/
-
 /** The part of GitHub's release JSON the check reads. */
 const releaseSchema = z.object({
   tag_name: z.string().min(1).max(64),
@@ -36,7 +35,7 @@ const releaseSchema = z.object({
 /** `v0.50.0` → `0.50.0`; undefined for a tag that is no version install.sh accepts. */
 export function versionOfTag(tag: string): string | undefined {
   const version = tag.startsWith('v') ? tag.slice(1) : tag
-  return VERSION.test(version) ? version : undefined
+  return RELEASE_VERSION_RE.test(version) ? version : undefined
 }
 
 /**
@@ -82,8 +81,19 @@ export interface LayoutPorts {
   exists(path: string): boolean
 }
 
+/**
+ * `reason` is shown to devices, so it names no path on this machine; `detail`, with the paths, is
+ * for the server's log.
+ */
 export type Layout =
-  { ok: true; base: string; script: string; arch: string } | { ok: false; reason: string }
+  | { ok: true; base: string; script: string; arch: string }
+  | { ok: false; reason: string; detail?: string }
+
+/**
+ * A failure whose message may be shown to a device: it names no local path. Any other error
+ * reaches a device as a generic reason, and its message only the server's log.
+ */
+export class UpgradeError extends Error {}
 
 /**
  * Whether this server runs from install.sh's layout, the only one it can upgrade itself in:
@@ -108,13 +118,16 @@ export function detectLayout(ports: LayoutPorts): Layout {
   if (dirname(ports.root) !== base || basename(ports.root) !== ports.version) {
     return {
       ok: false,
-      reason: `This server was not installed by install.sh (it runs from ${ports.root}, not ${join(base, ports.version)}). Upgrade it the way it was installed.`
+      reason: 'This server was not installed by install.sh. Upgrade it the way it was installed.',
+      detail: `It runs from ${ports.root}, not ${join(base, ports.version)}.`
     }
   }
   if (!ports.isSymlink(join(base, 'current'))) {
     return {
       ok: false,
-      reason: `${join(base, 'current')} is not a symlink, so this is not install.sh's layout. Upgrade it the way it was installed.`
+      reason:
+        "This server's install folder is not install.sh's layout. Upgrade it the way it was installed.",
+      detail: `${join(base, 'current')} is not a symlink.`
     }
   }
   const script = join(ports.root, 'resources', 'server', 'install.sh')
@@ -157,14 +170,13 @@ const INSTALL_EXITS: Record<number, string> = {
   64: 'install.sh was given bad arguments'
 }
 
-function installFailure(code: number, output: string): string {
-  // install.sh says why on its last `styr:` line.
-  const said = output
+/** What install.sh's last `styr:` line says, for the log only: it may name local paths. */
+function installSaid(output: string): string | undefined {
+  return output
     .split('\n')
     .reverse()
     .find((line) => line.startsWith('styr: '))
     ?.slice(6)
-  return `install.sh failed (exit ${code}): ${said ?? INSTALL_EXITS[code] ?? 'see the server log'}`
 }
 
 /** Agents a restart would interrupt mid-turn: working, or waiting on the user. */
@@ -179,6 +191,11 @@ export interface RestartPlanInput {
   /** The install.sh of the running bundle. */
   script: string
   home: string
+  /**
+   * The login shell, for the transient unit: install.sh builds the unit's PATH from it (where
+   * agents find `claude`), and a transient unit does not inherit the server's environment.
+   */
+  shell?: string
   pid: number
   /** `~/.styr/server/current/bin/styr`, which now resolves to the new version. */
   bin: string
@@ -219,6 +236,7 @@ export function restartPlan(input: RestartPlanInput): RestartPlan {
         '--quiet',
         `--unit=styr-upgrade-${input.pid}`,
         `--setenv=HOME=${input.home}`,
+        ...(input.shell ? [`--setenv=SHELL=${input.shell}`] : []),
         'sh',
         input.script,
         '--restart'
@@ -262,13 +280,21 @@ export interface UpgradePorts {
   runInstall(script: string, args: string[]): Promise<{ code: number; output: string }>
   /** Points `~/.styr/server/current` at a version again (a cancelled upgrade). */
   pointCurrent(base: string, version: string): void
-  /** Restarts onto `current` (`restartPlan`): may end this process. */
+  /** Restarts onto `current` (`restartPlan`): ends this process, now or soon. */
   restart(script: string): Promise<void>
+  /** Runs `run` once after `ms` (a one-shot timer, never repeated). */
+  later(ms: number, run: () => void): void
   /** The agents of every workspace, as the tray last had them. */
   agents(): readonly Pick<AgentStatus, 'state'>[]
   broadcast(state: ServerUpgradeState): void
   log(message: string): void
 }
+
+/**
+ * How long a restart may take to end this process before the upgrade is called failed. systemd's
+ * install.sh --restart waits up to 15 s for the stop and 15 s for the start.
+ */
+export const RESTART_GIVE_UP_MS = 60_000
 
 /** An upgrade that was stopped on purpose, not one that failed. */
 class Cancelled extends Error {}
@@ -318,16 +344,19 @@ export function createServerUpgrade(ports: UpgradePorts) {
     let latest: string | undefined
     let notes: string | undefined
     try {
-      const release = releaseSchema.parse(await ports.latestRelease())
+      const parsed = releaseSchema.safeParse(await ports.latestRelease())
+      if (!parsed.success) throw new UpgradeError("GitHub's answer is not a release.")
+      const release = parsed.data
       latest = versionOfTag(release.tag_name)
-      if (!latest) throw new Error(`its tag ${release.tag_name} is not a version`)
+      if (!latest) throw new UpgradeError('its tag is not a release version.')
       const body = release.body?.trim()
       if (body) notes = body.length > NOTES_MAX ? `${body.slice(0, NOTES_MAX).trimEnd()}…` : body
     } catch (error) {
+      ports.log(`Styr server: could not read the latest release: ${message(error)}`)
       const info: ServerUpdateInfo = {
         ...base,
         canUpgrade: false,
-        reason: `Could not read the latest release of ${ports.repo}: ${message(error)}`
+        reason: `Could not read the latest release of ${ports.repo}${error instanceof UpgradeError ? `: ${error.message}` : '.'}`
       }
       cache = { info, at, ttl: FAILED_CHECK_TTL_MS }
       return info
@@ -346,7 +375,10 @@ export function createServerUpgrade(ports: UpgradePorts) {
 
   function blocker(latest: string): string | undefined {
     const layout = ports.layout()
-    if (!layout.ok) return layout.reason
+    if (!layout.ok) {
+      if (layout.detail) ports.log(`Styr server: cannot upgrade itself: ${layout.detail}`)
+      return layout.reason
+    }
     if (compareVersions(latest, ports.version) <= 0) {
       return `Styr ${ports.version} is the latest version.`
     }
@@ -381,14 +413,16 @@ export function createServerUpgrade(ports: UpgradePorts) {
     let file: string | undefined
     try {
       const info = await updateInfo()
-      if (!info.canUpgrade) throw new Error(info.reason ?? 'This server cannot upgrade itself.')
+      if (!info.canUpgrade) {
+        throw new UpgradeError(info.reason ?? 'This server cannot upgrade itself.')
+      }
       if (info.latest !== version) {
-        throw new Error(
+        throw new UpgradeError(
           `${version} is not the latest release of ${ports.repo} (${info.latest ?? 'unknown'}).`
         )
       }
       const layout = ports.layout()
-      if (!layout.ok) throw new Error(layout.reason)
+      if (!layout.ok) throw new UpgradeError(layout.reason)
       step()
 
       set({ phase: 'downloading' })
@@ -396,7 +430,7 @@ export function createServerUpgrade(ports: UpgradePorts) {
       const url = releaseUrl(ports.repo, version)
       const sums = await ports.fetchText(`${url}/styr-server-${version}-SHA256SUMS`)
       const expected = checksumFor(sums, name)
-      if (!expected) throw new Error(`The release lists no SHA-256 for ${name}.`)
+      if (!expected) throw new UpgradeError(`The release lists no SHA-256 for ${name}.`)
       file = ports.tempFile(layout.base, name)
       await ports.download(`${url}/${name}`, file)
       step()
@@ -404,7 +438,7 @@ export function createServerUpgrade(ports: UpgradePorts) {
       set({ phase: 'verifying' })
       const actual = await ports.sha256(file)
       if (actual !== expected) {
-        throw new Error(
+        throw new UpgradeError(
           `${name} does not match the SHA-256 in the release's SHA256SUMS; it was not installed.`
         )
       }
@@ -421,7 +455,13 @@ export function createServerUpgrade(ports: UpgradePorts) {
         '--sha256',
         expected
       ])
-      if (result.code !== 0) throw new Error(installFailure(result.code, result.output))
+      if (result.code !== 0) {
+        const said = installSaid(result.output)
+        if (said) ports.log(`Styr server: install.sh said: ${said}`)
+        throw new UpgradeError(
+          `install.sh failed (exit ${result.code}): ${INSTALL_EXITS[result.code] ?? 'the server log says why'}.`
+        )
+      }
       installedBase = layout.base
       set({ phase: 'installed' })
       step()
@@ -430,7 +470,7 @@ export function createServerUpgrade(ports: UpgradePorts) {
       else agentsChanged()
     } catch (error) {
       if (error instanceof Cancelled) return
-      fail(message(error))
+      fail(shown(error, 'The upgrade failed; the server log says why.'), message(error))
     } finally {
       if (file) ports.remove(file)
     }
@@ -458,8 +498,9 @@ export function createServerUpgrade(ports: UpgradePorts) {
     set({ phase: 'cancelled' })
   }
 
-  function fail(reason: string): void {
-    ports.log(`Styr server: the upgrade to ${job?.version ?? '?'} failed: ${reason}`)
+  /** `reason` goes to every client; `detail`, which may name local paths, only to the log. */
+  function fail(reason: string, detail = reason): void {
+    ports.log(`Styr server: the upgrade to ${job?.version ?? '?'} failed: ${detail}`)
     set({ phase: 'failed', reason })
   }
 
@@ -470,13 +511,24 @@ export function createServerUpgrade(ports: UpgradePorts) {
     try {
       await ports.restart(installedScript())
     } catch (error) {
-      fail(`Could not restart: ${message(error)}`)
+      fail('Could not restart the server; the server log says why.', message(error))
+      return
     }
+    // The process should end within seconds (SIGTERM under nohup, install.sh stopping the unit
+    // under systemd). If it does not, `restarting` must not stay on every screen forever: one
+    // one-shot check, which is not a polling loop and runs only after a restart was started.
+    ports.later(RESTART_GIVE_UP_MS, () => {
+      if (state.phase !== 'restarting') return
+      fail(
+        'The server did not restart; it keeps running this version. The server log says why.',
+        `still running ${Math.round(RESTART_GIVE_UP_MS / 1000)} s after the restart was started`
+      )
+    })
   }
 
   function installedScript(): string {
     const layout = ports.layout()
-    if (!layout.ok) throw new Error(layout.reason)
+    if (!layout.ok) throw new UpgradeError(layout.reason)
     return layout.script
   }
 
@@ -517,6 +569,11 @@ export function createServerUpgrade(ports: UpgradePorts) {
 }
 
 export type ServerUpgrade = ReturnType<typeof createServerUpgrade>
+
+/** The error's message when it may be shown to a device, else `fallback`. */
+function shown(error: unknown, fallback: string): string {
+  return error instanceof UpgradeError ? error.message : fallback
+}
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
