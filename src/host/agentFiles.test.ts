@@ -3,7 +3,6 @@ import {
   rmSync,
   readFileSync,
   readdirSync,
-  realpathSync,
   chmodSync,
   statSync,
   symlinkSync,
@@ -11,7 +10,7 @@ import {
   writeFileSync,
   existsSync
 } from 'node:fs'
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { removeTemporaryDirectories, temporaryDirectory } from '@core/gitFixture.js'
 import type { Task } from '@core/types.js'
@@ -164,9 +163,14 @@ describe('reading and writing', () => {
     await h.files.write(id, 'two', read.version)
     expect(ops).toHaveLength(2)
     const temp = ops[0]!.slice('write '.length)
-    expect(temp).not.toBe(path)
-    expect(temp.startsWith(realpathSync(h.repo))).toBe(true)
-    expect(ops[1]).toBe(`rename ${temp} -> ${realpathSync(path)}`)
+    // The same folder as the file, whatever spelling the platform gives its parents (Windows
+    // short names), and the rename is onto the file's own name.
+    const target = ops[1]!.slice(`rename ${temp} -> `.length)
+    expect(ops[1]).toBe(`rename ${temp} -> ${target}`)
+    expect(basename(target)).toBe('AGENTS.md')
+    expect(basename(temp)).not.toBe('AGENTS.md')
+    expect(dirname(temp)).toBe(dirname(target))
+    expect(basename(dirname(target))).toBe(basename(h.repo))
     expect(readdirSync(h.repo).filter((name) => name.endsWith('.tmp'))).toEqual([])
   })
 
