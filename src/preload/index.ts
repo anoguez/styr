@@ -4,6 +4,7 @@ import type { DiagnosticsSnapshot } from '../core/diagnostics.js'
 import type { ContextUsage, ProviderUsage } from '../core/usage.js'
 import type { AgentConversation, QuestionAnswer } from '../core/agentConversation.js'
 import type { DiffResult, DiffStat, PatchResult } from '../core/diff.js'
+import type { FileSearchResult, FileSearchTarget } from '../core/fileSearch.js'
 import type { InboxOverview, InboxSnapshot } from '../core/inboxTriage.js'
 import type { TerminalBenchRecord } from '../core/terminalBench.js'
 import type {
@@ -95,6 +96,12 @@ const api = {
       mime: string,
       base64: string
     ): Promise<string> => ipcRenderer.invoke('files:uploadImage', taskId, name, mime, base64),
+    /** A repository's paths matching `query`, for @file mentions (devices use it). */
+    searchFiles: (
+      target: FileSearchTarget,
+      query?: string,
+      limit?: number
+    ): Promise<FileSearchResult> => ipcRenderer.invoke('files:search', target, query, limit),
     reorder: (status: TaskStatus, orderedIds: string[]): Promise<Task[]> =>
       ipcRenderer.invoke('tasks:reorder', status, orderedIds),
     archive: (id: string, archived: boolean): Promise<Task> =>

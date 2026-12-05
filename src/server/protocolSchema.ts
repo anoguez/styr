@@ -31,6 +31,7 @@ function standInServices(): ChannelServices {
       'sources',
       'tasksService',
       'gitService',
+      'fileSearch',
       'agentsService',
       'worklogService',
       'reviewService',

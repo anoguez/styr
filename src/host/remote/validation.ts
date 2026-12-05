@@ -95,6 +95,15 @@ export const RESPONSE_SCHEMAS: Readonly<Record<string, z.ZodType>> = {
   'tasks:removeWorktree': task.nullable(),
   'tasks:checkMerged': ignored,
   'files:uploadImage': remotePathSchema,
+  'files:search': z.union([
+    z.object({
+      folder: remotePathSchema,
+      entries: z
+        .array(z.object({ path: remotePathSchema, kind: z.enum(['file', 'dir']) }))
+        .max(1000)
+    }),
+    z.object({ error: z.string().max(REMOTE_LIMITS.message) })
+  ]),
   'git:branches': z.object({
     branches: z.array(line).max(REMOTE_LIMITS.entries),
     current: line.optional()

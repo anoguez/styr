@@ -46,6 +46,7 @@ import { createAgentsService, diskAgentStore, diskGit } from '@host/agentsServic
 import { createDispatchService, diskDispatchSettings, realClock } from '@host/dispatchService.js'
 import { createInboxService, diskInboxStore } from '@host/inboxService.js'
 import { createGitService, diskRepoGit, nextTurn } from '@host/gitService.js'
+import { createFileSearch, diskFileSearchPorts } from '@host/fileSearch.js'
 import { landingRequests, mergedWorkCheck } from '@host/landing.js'
 import { createSettingsService, diskSettingsStore } from '@host/settingsService.js'
 import { createTasksService } from '@host/tasksService.js'
@@ -291,6 +292,13 @@ const gitService = createGitService({
   git: diskRepoGit
 })
 
+/** `files:search`: a task's repository paths, for @file mentions. */
+const fileSearch = createFileSearch({
+  loadSettings: () => loadSettings(),
+  index: { query: () => queryTasks(), find: (id) => findTask(id) },
+  ...diskFileSearchPorts
+})
+
 const worklogService = createWorklogService({
   query: () => queryTasks(),
   sources: diskWorklogSources,
@@ -454,6 +462,7 @@ export const channelTable = createChannelTable({
   },
   tasksService,
   gitService,
+  fileSearch,
   agentsService,
   worklogService,
   reviewService,

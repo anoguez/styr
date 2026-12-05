@@ -147,11 +147,14 @@ export function* gitStep(args: string[], cwd: string, timeout?: number): GitStep
   return yield { args, cwd, timeout }
 }
 
-/** A `gitStep` with stdin and room for large output; its output is trimmed like `git()`'s. */
+/**
+ * A `gitStep` with stdin, room for large output and an optional timeout; its output is trimmed
+ * like `git()`'s.
+ */
 export function* gitPipeStep(
   args: string[],
   cwd: string,
-  options: { input?: string; maxBuffer?: number }
+  options: { input?: string; maxBuffer?: number; timeout?: number }
 ): GitSteps<string> {
   return yield { args, cwd, ...options }
 }
