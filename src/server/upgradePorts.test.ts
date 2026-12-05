@@ -168,15 +168,19 @@ describe('the release check over fetch', () => {
 })
 
 describe('pointCurrent', () => {
-  it('repoints the current symlink, replacing the old one', () => {
-    mkdirSync(join(dir, '0.49.0'))
-    mkdirSync(join(dir, '0.50.0'))
-    pointCurrent(dir, '0.50.0', 1)
-    expect(readlinkSync(join(dir, 'current'))).toBe('0.50.0')
-    pointCurrent(dir, '0.49.0', 1)
-    expect(readlinkSync(join(dir, 'current'))).toBe('0.49.0')
-    expect(existsSync(join(dir, '.current-1'))).toBe(false)
-  })
+  // Self-upgrade runs on Linux only (`detectLayout`); Windows will not rename over a symlink.
+  it.skipIf(process.platform === 'win32')(
+    'repoints the current symlink, replacing the old one',
+    () => {
+      mkdirSync(join(dir, '0.49.0'))
+      mkdirSync(join(dir, '0.50.0'))
+      pointCurrent(dir, '0.50.0', 1)
+      expect(readlinkSync(join(dir, 'current'))).toBe('0.50.0')
+      pointCurrent(dir, '0.49.0', 1)
+      expect(readlinkSync(join(dir, 'current'))).toBe('0.49.0')
+      expect(existsSync(join(dir, '.current-1'))).toBe(false)
+    }
+  )
 })
 
 describe('installEnv', () => {

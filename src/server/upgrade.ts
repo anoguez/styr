@@ -1,4 +1,5 @@
-import { basename, dirname, join } from 'node:path'
+// The layout is Linux's, wherever the code is checked (the tests run on Windows too).
+import { posix } from 'node:path'
 import { z } from 'zod'
 import type { AgentStatus } from '@core/agentState.js'
 import { RELEASE_VERSION_RE } from '@core/taskSchema.js'
@@ -101,6 +102,7 @@ export class UpgradeError extends Error {}
  * from a bundle that carries install.sh.
  */
 export function detectLayout(ports: LayoutPorts): Layout {
+  const { basename, dirname, join } = posix
   if (ports.platform !== 'linux') {
     return {
       ok: false,
