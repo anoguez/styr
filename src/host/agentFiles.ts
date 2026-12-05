@@ -632,7 +632,8 @@ export function createAgentFiles(ports: AgentFilesPorts) {
       if (!claudeDir) return failure('unsafe', 'That folder is outside the agent files.')
       const claudePath = join(claudeDir, 'CLAUDE.md')
       if (await fs.lstat(claudePath)) {
-        const real = await confinedFile(claudePath, plan.claudeRoot)
+        // `confinedFile` takes the path as named (under the root as named), not the resolved one.
+        const real = await confinedFile(join(plan.claudeRoot.path, 'CLAUDE.md'), plan.claudeRoot)
         if (!real) return failure('unsafe', 'CLAUDE.md is not a plain file in that folder.')
         const own = await fs.readFile(real)
         if (hasImport(own, line)) {

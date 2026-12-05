@@ -3,6 +3,7 @@ import {
   rmSync,
   readFileSync,
   readdirSync,
+  realpathSync,
   chmodSync,
   statSync,
   symlinkSync,
@@ -164,8 +165,8 @@ describe('reading and writing', () => {
     expect(ops).toHaveLength(2)
     const temp = ops[0]!.slice('write '.length)
     expect(temp).not.toBe(path)
-    expect(temp.startsWith(h.repo)).toBe(true)
-    expect(ops[1]).toBe(`rename ${temp} -> ${path}`)
+    expect(temp.startsWith(realpathSync(h.repo))).toBe(true)
+    expect(ops[1]).toBe(`rename ${temp} -> ${realpathSync(path)}`)
     expect(readdirSync(h.repo).filter((name) => name.endsWith('.tmp'))).toEqual([])
   })
 
