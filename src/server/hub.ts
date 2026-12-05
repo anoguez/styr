@@ -1,7 +1,7 @@
 import { hostname } from 'node:os'
 import { z } from 'zod'
 import { RPC_ERRORS, RpcError, RpcPeer } from '@host/rpc/jsonRpc.js'
-import type { ClientPolicy } from '@host/remoteAccess/gate.js'
+import { AUDITED_CHANNELS, type ClientPolicy } from '@host/remoteAccess/gate.js'
 import { serverUpgradeRequestSchema } from '@core/taskSchema.js'
 import type {
   ServerUpdateInfo,
@@ -141,10 +141,28 @@ export function createHub(ports: HubPorts) {
     const result = handle(client, method, client.policy?.params(method, params) ?? params)
     const policy = client.policy
     if (!policy) return result
+    if (AUDITED_CHANNELS.has(method)) audit(policy, method, params, result)
     // What the client may see of the answer: another workspace's rows are not for it.
     return result instanceof Promise
       ? result.then((value) => policy.result(method, params, value))
       : policy.result(method, params, result)
+  }
+
+  /**
+   * A device's call that changes what a future agent does (`AUDITED_CHANNELS`) is logged with the
+   * device and the file's id, and how it ended; the content is not.
+   */
+  function audit(policy: ClientPolicy, method: string, params: unknown[], result: unknown): void {
+    const who = policy.requester ?? 'a device'
+    const target = typeof params[0] === 'string' ? params[0] : JSON.stringify(params[0])
+    const settle = (answer: unknown): void => {
+      const outcome = (answer as { ok?: boolean; error?: string } | null)?.ok
+        ? 'ok'
+        : ((answer as { error?: string } | null)?.error ?? 'failed')
+      console.warn(`[styr] ${method} by ${who} on ${String(target).slice(0, 200)}: ${outcome}`)
+    }
+    if (result instanceof Promise) result.then(settle, () => settle(undefined))
+    else settle(result)
   }
 
   function handle(client: Client, method: string, params: unknown[]): unknown {

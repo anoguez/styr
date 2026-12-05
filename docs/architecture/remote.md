@@ -265,9 +265,12 @@ Per call, `router.invoke(channel, args, local)`:
 
 - **No remote workspace at all**: `local()`, synchronously, exactly as before.
 - **Board channels** (`tasks:*`, `git:*`, `agents:list`, `orchestrate:*`, `terminal:launchAgent`,
-  `sources:*`, `worklog:load` …) go where the active workspace is: in-process for a local one,
+  `sources:*`, `worklog:load`, `agentFiles:*` …) go where the active workspace is: in-process for a local one,
   the host's connection for a remote one. The server answers for its own active workspace, which
-  the client keeps pointed at the stub's remote id.
+  the client keeps pointed at the stub's remote id. `agentFiles:*` is one of them: the files are
+  the host's, so Settings → Agent files on a remote workspace edits the server's home and
+  repositories (answers are checked by `RESPONSE_SCHEMAS`, `write` channels refused while it is
+  not live).
 - **Session channels** (`terminal:kill`, `terminal:backlog`, `usage:context`, `agent:prompt` …)
   and the one-way `terminal:write` and `terminal:resize` go where the session runs, whatever
   workspace is open: a local tab stays local while a remote board is shown. The router learns

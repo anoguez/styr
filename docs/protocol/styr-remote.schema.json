@@ -1031,6 +1031,515 @@
         "maxItems": 3
       }
     },
+    "agentFiles:list": {
+      "kind": "invoke",
+      "params": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "array",
+        "prefixItems": [],
+        "items": false,
+        "maxItems": 0
+      },
+      "result": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "maxItems": 20000,
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "maxLength": 1024
+            },
+            "provider": {
+              "type": "string",
+              "enum": [
+                "claude",
+                "codex",
+                "both"
+              ]
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "agent",
+                "instructions"
+              ]
+            },
+            "scope": {
+              "type": "string",
+              "enum": [
+                "global",
+                "project"
+              ]
+            },
+            "name": {
+              "type": "string",
+              "maxLength": 8192
+            },
+            "description": {
+              "type": "string",
+              "maxLength": 65536
+            },
+            "path": {
+              "type": "string",
+              "maxLength": 8192
+            },
+            "repoPath": {
+              "type": "string",
+              "maxLength": 8192
+            },
+            "mtime": {
+              "type": "number"
+            },
+            "format": {
+              "type": "string",
+              "enum": [
+                "markdown",
+                "toml"
+              ]
+            },
+            "note": {
+              "type": "string",
+              "enum": [
+                "imports-agents",
+                "duplicates-agents"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "provider",
+            "kind",
+            "scope",
+            "name",
+            "path",
+            "mtime",
+            "format"
+          ]
+        }
+      }
+    },
+    "agentFiles:read": {
+      "kind": "invoke",
+      "params": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        ],
+        "items": false,
+        "minItems": 1,
+        "maxItems": 1
+      },
+      "result": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "ok": {
+                "type": "boolean",
+                "const": true
+              },
+              "id": {
+                "type": "string",
+                "maxLength": 1024
+              },
+              "content": {
+                "type": "string",
+                "maxLength": 1048576
+              },
+              "version": {
+                "type": "string",
+                "maxLength": 1024
+              },
+              "warnings": {
+                "maxItems": 50,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "maxLength": 1024
+                    },
+                    "message": {
+                      "type": "string",
+                      "maxLength": 8192
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "ok",
+              "id",
+              "content",
+              "version",
+              "warnings"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "ok": {
+                "type": "boolean",
+                "const": false
+              },
+              "error": {
+                "type": "string",
+                "enum": [
+                  "not-found",
+                  "conflict",
+                  "too-large",
+                  "invalid",
+                  "exists",
+                  "unsafe",
+                  "failed"
+                ]
+              },
+              "message": {
+                "type": "string",
+                "maxLength": 8192
+              },
+              "version": {
+                "type": "string",
+                "maxLength": 1024
+              }
+            },
+            "required": [
+              "ok",
+              "error",
+              "message"
+            ]
+          }
+        ]
+      }
+    },
+    "agentFiles:write": {
+      "kind": "invoke",
+      "params": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          {
+            "type": "string",
+            "maxLength": 262144
+          },
+          {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        ],
+        "items": false,
+        "minItems": 3,
+        "maxItems": 3
+      },
+      "result": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "ok": {
+                "type": "boolean",
+                "const": true
+              },
+              "id": {
+                "type": "string",
+                "maxLength": 1024
+              },
+              "version": {
+                "type": "string",
+                "maxLength": 1024
+              },
+              "warnings": {
+                "maxItems": 50,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "maxLength": 1024
+                    },
+                    "message": {
+                      "type": "string",
+                      "maxLength": 8192
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "ok",
+              "id",
+              "version"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "ok": {
+                "type": "boolean",
+                "const": false
+              },
+              "error": {
+                "type": "string",
+                "enum": [
+                  "not-found",
+                  "conflict",
+                  "too-large",
+                  "invalid",
+                  "exists",
+                  "unsafe",
+                  "failed"
+                ]
+              },
+              "message": {
+                "type": "string",
+                "maxLength": 8192
+              },
+              "version": {
+                "type": "string",
+                "maxLength": 1024
+              }
+            },
+            "required": [
+              "ok",
+              "error",
+              "message"
+            ]
+          }
+        ]
+      }
+    },
+    "agentFiles:create": {
+      "kind": "invoke",
+      "params": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "object",
+            "properties": {
+              "target": {
+                "type": "string",
+                "enum": [
+                  "agents-md",
+                  "claude-md",
+                  "agents-md-import",
+                  "claude-agent",
+                  "codex-agent"
+                ]
+              },
+              "scope": {
+                "type": "string",
+                "enum": [
+                  "global",
+                  "project"
+                ]
+              },
+              "repoPath": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 8192
+              },
+              "name": {
+                "type": "string",
+                "maxLength": 64
+              }
+            },
+            "required": [
+              "target",
+              "scope"
+            ]
+          }
+        ],
+        "items": false,
+        "minItems": 1,
+        "maxItems": 1
+      },
+      "result": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "ok": {
+                "type": "boolean",
+                "const": true
+              },
+              "id": {
+                "type": "string",
+                "maxLength": 1024
+              },
+              "version": {
+                "type": "string",
+                "maxLength": 1024
+              },
+              "warnings": {
+                "maxItems": 50,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "maxLength": 1024
+                    },
+                    "message": {
+                      "type": "string",
+                      "maxLength": 8192
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "ok",
+              "id",
+              "version"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "ok": {
+                "type": "boolean",
+                "const": false
+              },
+              "error": {
+                "type": "string",
+                "enum": [
+                  "not-found",
+                  "conflict",
+                  "too-large",
+                  "invalid",
+                  "exists",
+                  "unsafe",
+                  "failed"
+                ]
+              },
+              "message": {
+                "type": "string",
+                "maxLength": 8192
+              },
+              "version": {
+                "type": "string",
+                "maxLength": 1024
+              }
+            },
+            "required": [
+              "ok",
+              "error",
+              "message"
+            ]
+          }
+        ]
+      }
+    },
+    "agentFiles:delete": {
+      "kind": "invoke",
+      "params": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        ],
+        "items": false,
+        "minItems": 2,
+        "maxItems": 2
+      },
+      "result": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "ok": {
+                "type": "boolean",
+                "const": true
+              },
+              "id": {
+                "type": "string",
+                "maxLength": 1024
+              }
+            },
+            "required": [
+              "ok",
+              "id"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "ok": {
+                "type": "boolean",
+                "const": false
+              },
+              "error": {
+                "type": "string",
+                "enum": [
+                  "not-found",
+                  "conflict",
+                  "too-large",
+                  "invalid",
+                  "exists",
+                  "unsafe",
+                  "failed"
+                ]
+              },
+              "message": {
+                "type": "string",
+                "maxLength": 8192
+              },
+              "version": {
+                "type": "string",
+                "maxLength": 1024
+              }
+            },
+            "required": [
+              "ok",
+              "error",
+              "message"
+            ]
+          }
+        ]
+      }
+    },
     "git:branches": {
       "kind": "invoke",
       "params": {

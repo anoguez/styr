@@ -66,6 +66,23 @@ describe('network policy: calls', () => {
     ).toBe(true)
   })
 
+  it('lets a device read and write the agent files only while the active workspace is shared', () => {
+    const calls: [string, unknown[]][] = [
+      ['agentFiles:list', []],
+      ['agentFiles:read', ['af_1']],
+      ['agentFiles:write', ['af_1', 'text', 'v1']],
+      ['agentFiles:create', [{ target: 'agents-md', scope: 'global' }]],
+      ['agentFiles:delete', ['af_1', 'v1']]
+    ]
+    for (const [method, args] of calls) {
+      expect(refused(() => setup().policy.check(method, args))).toBe(false)
+      expect(refused(() => setup({ shared: [] }).policy.check(method, args))).toBe(true)
+      expect(
+        refused(() => setup({ shared: ['other'], active: 'open' }).policy.check(method, args))
+      ).toBe(true)
+    }
+  })
+
   it('lets a shared active workspace use the board', () => {
     const { policy } = setup()
     for (const method of [
@@ -626,7 +643,9 @@ describe('network policy: every channel is classified', () => {
       fileURLToPath(new URL('../channelTable.ts', import.meta.url)),
       'utf8'
     )
-    const channels = [...table.matchAll(/^\s+'([a-z]+:[A-Za-z]+)': channel\(/gm)].map((m) => m[1]!)
+    const channels = [...table.matchAll(/^\s+'([a-zA-Z]+:[A-Za-z]+)': channel\(/gm)].map(
+      (m) => m[1]!
+    )
     const hub = [
       'server:info',
       'server:tray',

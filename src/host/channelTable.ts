@@ -1,6 +1,12 @@
 import { z } from 'zod'
 import { loadSettings } from '@core/settingsStore.js'
 import { fileSearchTargetSchema } from '@core/fileSearch.js'
+import {
+  agentFileCreateSchema,
+  agentFileIdSchema,
+  agentFileVersionSchema,
+  AGENT_FILE_MAX_BYTES
+} from '@core/agentFiles.js'
 import { sourceProviders } from '@core/sources/index.js'
 import {
   questionAnswersSchema,
@@ -11,6 +17,7 @@ import {
 import { uploadImage } from '@host/attachments.js'
 import { listDirectories } from '@host/directories.js'
 import type { FileSearch } from '@host/fileSearch.js'
+import type { AgentFiles } from '@host/agentFiles.js'
 import type { createAgentCliChecks } from '@host/agentCli.js'
 import type { AgentsService } from '@host/agentsService.js'
 import type { DispatchService } from '@host/dispatchService.js'
@@ -55,6 +62,7 @@ export interface ChannelServices {
   tasksService: TasksService
   gitService: GitService
   fileSearch: FileSearch
+  agentFiles: AgentFiles
   agentsService: AgentsService
   worklogService: ReturnType<typeof createWorklogService>
   reviewService: ReviewService
@@ -126,6 +134,7 @@ export function createChannelTable(services: ChannelServices): {
     tasksService,
     gitService,
     fileSearch,
+    agentFiles,
     agentsService,
     worklogService,
     reviewService,
@@ -192,6 +201,26 @@ export function createChannelTable(services: ChannelServices): {
         z.number().int().min(1).max(1000).nullish()
       ]),
       (target, query, limit) => fileSearch.search(target, query, limit)
+    ),
+
+    // The files that configure the agents (`host/agentFiles.ts`); an id is one `list` gave.
+    'agentFiles:list': channel(none, () => agentFiles.list()),
+    'agentFiles:read': channel(z.tuple([agentFileIdSchema]), (id) => agentFiles.read(id)),
+    'agentFiles:write': channel(
+      z.tuple([
+        agentFileIdSchema,
+        // Characters, not bytes: the service checks the bytes against the same cap.
+        z.string().max(AGENT_FILE_MAX_BYTES),
+        agentFileVersionSchema
+      ]),
+      (id, content, expectedVersion) => agentFiles.write(id, content, expectedVersion)
+    ),
+    'agentFiles:create': channel(z.tuple([agentFileCreateSchema]), (request) =>
+      agentFiles.create(request)
+    ),
+    'agentFiles:delete': channel(
+      z.tuple([agentFileIdSchema, agentFileVersionSchema]),
+      (id, expectedVersion) => agentFiles.remove(id, expectedVersion)
     ),
 
     'git:branches': channel(z.tuple([str]), (repoPath) => gitService.branches(repoPath)),

@@ -5,6 +5,14 @@ import type { ContextUsage, ProviderUsage } from '../core/usage.js'
 import type { AgentConversation, QuestionAnswer } from '../core/agentConversation.js'
 import type { DiffResult, DiffStat, PatchResult } from '../core/diff.js'
 import type { FileSearchResult, FileSearchTarget } from '../core/fileSearch.js'
+import type {
+  AgentFileCreate,
+  AgentFileDeleteResult,
+  AgentFileEntry,
+  AgentFileReadResult,
+  AgentFileResult,
+  AgentFileWriteResult
+} from '../core/agentFiles.js'
 import type { InboxOverview, InboxSnapshot } from '../core/inboxTriage.js'
 import type { TerminalBenchRecord } from '../core/terminalBench.js'
 import type {
@@ -201,6 +209,16 @@ const api = {
       subscribe('orchestrate:autoStarted', handler as (...args: never[]) => void),
     onAutoState: (handler: (state: AutoDispatchState) => void): (() => void) =>
       subscribe('orchestrate:autoState', handler as (...args: never[]) => void)
+  },
+  agentFiles: {
+    list: (): Promise<AgentFileEntry[]> => ipcRenderer.invoke('agentFiles:list'),
+    read: (id: string): Promise<AgentFileReadResult> => ipcRenderer.invoke('agentFiles:read', id),
+    write: (id: string, content: string, expectedVersion: string): Promise<AgentFileWriteResult> =>
+      ipcRenderer.invoke('agentFiles:write', id, content, expectedVersion),
+    create: (request: AgentFileCreate): Promise<AgentFileResult<{ id: string; version: string }>> =>
+      ipcRenderer.invoke('agentFiles:create', request),
+    remove: (id: string, expectedVersion: string): Promise<AgentFileDeleteResult> =>
+      ipcRenderer.invoke('agentFiles:delete', id, expectedVersion)
   },
   agents: {
     list: (): Promise<AgentStatus[]> => ipcRenderer.invoke('agents:list'),

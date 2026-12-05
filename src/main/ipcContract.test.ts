@@ -59,7 +59,7 @@ const subscribed = calls(preload, 'subscribe')
 // counted as handled (or listened on, for the one-way ones) where they are declared.
 const table = readFileSync(join(ROOT, 'src/host/channelTable.ts'), 'utf8')
 const tableCalls = (section: string): Call[] =>
-  [...section.matchAll(/^\s+'([a-z]+:[A-Za-z]+)': channel\(/gm)].map((match) => ({
+  [...section.matchAll(/^\s+'([a-zA-Z]+:[A-Za-z]+)': channel\(/gm)].map((match) => ({
     channel: match[1] ?? '',
     where: `src/host/channelTable.ts:${table.slice(0, table.indexOf(match[0])).split('\n').length}`
   }))

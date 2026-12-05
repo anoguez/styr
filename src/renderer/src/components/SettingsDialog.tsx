@@ -27,6 +27,7 @@ import {
 import { AgentsSection } from './settings/AgentsSection.js'
 import { DispatchSection } from './settings/DispatchSection.js'
 import { ExperimentalSection } from './settings/ExperimentalSection.js'
+import { AgentFilesSection } from './settings/AgentFilesSection.js'
 import { ConnectionsSection } from './settings/ConnectionsSection.js'
 import { RemoteSection } from './settings/RemoteSection.js'
 import { RemoteContext, boardAccess, useRemoteState } from '../lib/remoteStatus.js'
@@ -391,6 +392,8 @@ export function SettingsDialog({
                     onNewRemote={newRemoteWorkspace}
                   />
                 ) : null}
+
+                {section === 'agent-files' ? <AgentFilesSection /> : null}
 
                 {section === 'remote-sharing' ? (
                   <WorkspaceSharingSection draft={draft} patch={patch} />
