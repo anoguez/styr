@@ -30,6 +30,7 @@
     "src/core/worklogPrompt.ts",
     "src/core/blocking.ts",
     "src/core/diff.ts",
+    "src/core/fileSearch.ts",
     "src/core/usage.ts",
     "src/core/diffView.ts",
     "src/core/review.ts",

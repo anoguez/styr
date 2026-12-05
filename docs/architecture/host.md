@@ -97,6 +97,11 @@ src/core/  (types, schemas, taskStore, pure rules)
   pass at a time, each task's `checkout.diffStat()` running its git off the main thread), `branches`, `gitContext` (`terminal:gitContext`) and `checkout(task)`, the active
   workspace's checkout of a task, which the tasks service removes a worktree through. Its ports are
   the settings, the index and `diskRepoGit` (`taskCheckout` and the `core/worktree.ts` reads).
+- `fileSearch.ts`: `files:search(target, query?, limit?)`, a folder's paths for @file mentions
+  (`docs/architecture/remote-access.md`). It resolves the folder like the agent's working
+  directory, lists it with `git ls-files` through `runGitAsync` (a bounded walk outside git) and
+  keeps each listing for `FILE_LIST_TTL_MS`, checked on the next call: no timer. Its ports are the
+  settings, the index, `list`, `exists` and the clock (`diskFileSearchPorts`).
 - `worklogService.ts`: `worklog:load`, the Worklog for a span, yielding between tasks through
   `yieldTurn` (`nextTurn` for real). Its ports are the index, the transcripts (`diskWorklogSources`) and `yieldTurn`.
 - `inboxService.ts`: the `inbox:*` channels (see `tasks.md`, Inbox on the host): the Inbox with

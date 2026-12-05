@@ -57,6 +57,15 @@ describe('network policy: calls', () => {
     ).toBe(true)
   })
 
+  it("lets a device search a task's file paths only while the active workspace is shared", () => {
+    const args = ['TASK-0001', 'butt', 20]
+    expect(refused(() => setup().policy.check('files:search', args))).toBe(false)
+    expect(refused(() => setup({ shared: [] }).policy.check('files:search', args))).toBe(true)
+    expect(
+      refused(() => setup({ shared: ['other'], active: 'open' }).policy.check('files:search', args))
+    ).toBe(true)
+  })
+
   it('lets a shared active workspace use the board', () => {
     const { policy } = setup()
     for (const method of [

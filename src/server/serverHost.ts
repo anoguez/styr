@@ -26,6 +26,7 @@ import { createDiagnostics } from '@host/diagnostics.js'
 import { createDispatchService, diskDispatchSettings, realClock } from '@host/dispatchService.js'
 import { createInboxService, diskInboxStore } from '@host/inboxService.js'
 import { createGitService, diskRepoGit, nextTurn } from '@host/gitService.js'
+import { createFileSearch, diskFileSearchPorts } from '@host/fileSearch.js'
 import { createLanding, diskLandingStore, landingRequests, mergedWorkCheck } from '@host/landing.js'
 import type { HostPorts } from '@host/ports.js'
 import { createSettingsService, diskSettingsStore } from '@host/settingsService.js'
@@ -211,6 +212,13 @@ export function createServerHost(ports: ServerHostPorts) {
     git: diskRepoGit
   })
 
+  /** `files:search`: a task's repository paths, for @file mentions. */
+  const fileSearch = createFileSearch({
+    loadSettings: () => loadSettings(),
+    index: { query: () => queryTasks(), find: (id) => findTask(id) },
+    ...diskFileSearchPorts
+  })
+
   const worklogService = createWorklogService({
     query: () => queryTasks(),
     sources: diskWorklogSources,
@@ -283,6 +291,7 @@ export function createServerHost(ports: ServerHostPorts) {
     sources,
     tasksService,
     gitService,
+    fileSearch,
     agentsService,
     worklogService,
     reviewService,

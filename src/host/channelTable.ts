@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { loadSettings } from '@core/settingsStore.js'
+import { fileSearchTargetSchema } from '@core/fileSearch.js'
 import { sourceProviders } from '@core/sources/index.js'
 import {
   questionAnswersSchema,
@@ -9,6 +10,7 @@ import {
 } from '@core/taskSchema.js'
 import { uploadImage } from '@host/attachments.js'
 import { listDirectories } from '@host/directories.js'
+import type { FileSearch } from '@host/fileSearch.js'
 import type { createAgentCliChecks } from '@host/agentCli.js'
 import type { AgentsService } from '@host/agentsService.js'
 import type { DispatchService } from '@host/dispatchService.js'
@@ -52,6 +54,7 @@ export interface ChannelServices {
   >
   tasksService: TasksService
   gitService: GitService
+  fileSearch: FileSearch
   agentsService: AgentsService
   worklogService: ReturnType<typeof createWorklogService>
   reviewService: ReviewService
@@ -122,6 +125,7 @@ export function createChannelTable(services: ChannelServices): {
     sources,
     tasksService,
     gitService,
+    fileSearch,
     agentsService,
     worklogService,
     reviewService,
@@ -179,6 +183,15 @@ export function createChannelTable(services: ChannelServices): {
     'files:uploadImage': channel(
       z.tuple([str.nullable(), str.max(512), str.max(100), str]),
       (taskId, name, mime, base64) => uploadImage(taskId, name, mime, base64)
+    ),
+    // Paths only, never contents, in a folder the active workspace knows (`host/fileSearch.ts`).
+    'files:search': channel(
+      z.tuple([
+        fileSearchTargetSchema,
+        z.string().max(1024).nullish(),
+        z.number().int().min(1).max(1000).nullish()
+      ]),
+      (target, query, limit) => fileSearch.search(target, query, limit)
     ),
 
     'git:branches': channel(z.tuple([str]), (repoPath) => gitService.branches(repoPath)),
