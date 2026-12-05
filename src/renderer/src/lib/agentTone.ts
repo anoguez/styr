@@ -9,10 +9,10 @@ export const AGENT_TONE: Record<AgentState, string> = {
   exited: 'text-faint'
 }
 
-/** Watching reads as neither working nor finished: the accent, not idle's green. */
+/** Watching reads as neither working nor finished: the soft accent (readable on dark chrome), not idle's green. */
 export function agentTone(
   status: Pick<AgentStatus, 'state' | 'background'>,
   shown: AgentState = status.state
 ): string {
-  return shown === 'idle' && isWatching(status) ? 'text-accent' : AGENT_TONE[shown]
+  return shown === 'idle' && isWatching(status) ? 'text-accent-soft' : AGENT_TONE[shown]
 }

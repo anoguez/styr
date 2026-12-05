@@ -4,7 +4,7 @@ import { AGENT_TONE, agentTone } from './agentTone.js'
 describe('agentTone', () => {
   it('gives a watching agent its own tone, not idle’s', () => {
     const tone = agentTone({ state: 'idle', background: { running: 1 } })
-    expect(tone).toBe('text-accent')
+    expect(tone).toBe('text-accent-soft')
     expect(tone).not.toBe(AGENT_TONE.idle)
   })
 
