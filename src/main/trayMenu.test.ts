@@ -81,6 +81,11 @@ describe('trayMenu', () => {
     ])
   })
 
+  it('labels a watching agent Watching, still listed as an agent', () => {
+    const watching: AgentStatus = { ...agent('TASK-0001', 'idle'), background: { running: 1 } }
+    expect(labels(trayMenu(input({ statuses: [watching] })))[0]).toMatch(/— Watching$/)
+  })
+
   it('lists at most MENU_LIMIT agents, waiting first, without exited ones', () => {
     const statuses = [
       agent('TASK-0001', 'working'),

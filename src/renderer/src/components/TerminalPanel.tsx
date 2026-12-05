@@ -16,7 +16,7 @@ import {
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import {
-  AGENT_STATE_LABELS,
+  agentStateTitle,
   runningSubagents,
   subagentCountLabel,
   type AgentStatus
@@ -105,7 +105,7 @@ function TerminalTab({
         aria-hidden
         title={
           agent
-            ? `${AGENT_STATE_LABELS[agent.state]}${subagents ? ` · ${subagentCountLabel(subagents)} running` : ''}`
+            ? `${agentStateTitle(agent)}${subagents ? ` · ${subagentCountLabel(subagents)} running` : ''}`
             : undefined
         }
         className={`size-[6px] shrink-0 rounded-full bg-current ${

@@ -1,5 +1,5 @@
 import {
-  AGENT_STATE_LABELS,
+  agentStateLabel,
   agentKey,
   compareAgentStatus,
   type AgentState,
@@ -77,7 +77,7 @@ function agentLabel(status: AgentStatus, titles: Map<string, string>): string {
   const title = titles.get(agentKey(status)) ?? status.taskId
   const trimmed = title.length > 46 ? `${title.slice(0, 45)}…` : title
   const where = status.workspaceName ? `${status.workspaceName} · ` : ''
-  return `${STATE_MARK[status.state]}  ${where}${trimmed} — ${AGENT_STATE_LABELS[status.state]}`
+  return `${STATE_MARK[status.state]}  ${where}${trimmed} — ${agentStateLabel(status)}`
 }
 
 function item(

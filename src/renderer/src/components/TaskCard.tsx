@@ -3,8 +3,8 @@ import { createPortal } from 'react-dom'
 import { useSortable } from '@dnd-kit/sortable'
 import { useBoardAccess } from '../lib/remoteStatus.js'
 import { CSS } from '@dnd-kit/utilities'
-import { AGENT_STATE_LABELS, type AgentStatus } from '@core/agentState.js'
-import { AGENT_TONE } from '../lib/agentTone.js'
+import { agentStateLabel, agentStateTitle, type AgentStatus } from '@core/agentState.js'
+import { agentTone } from '../lib/agentTone.js'
 import {
   ORCHESTRATION_LANE_LABELS,
   TASK_STATUS_LABELS,
@@ -80,13 +80,15 @@ function Dot({ pulse = false }: { pulse?: boolean }): ReactNode {
 export function AgentBadge({ agent }: { agent: AgentStatus }): ReactNode {
   return (
     <span
-      className={`inline-flex min-w-0 items-center gap-[5px] whitespace-nowrap font-medium ${AGENT_TONE[agent.state]}`}
+      className={`inline-flex min-w-0 items-center gap-[5px] whitespace-nowrap font-medium ${agentTone(agent)}`}
       title={
-        agent.lastMessage ? `${AGENT_STATE_LABELS[agent.state]} — ${agent.lastMessage}` : undefined
+        agent.lastMessage
+          ? `${agentStateTitle(agent)} — ${agent.lastMessage}`
+          : agentStateTitle(agent)
       }
     >
       <Dot pulse={agent.state === 'working'} />
-      <span className="truncate">{AGENT_STATE_LABELS[agent.state]}</span>
+      <span className="truncate">{agentStateLabel(agent)}</span>
     </span>
   )
 }

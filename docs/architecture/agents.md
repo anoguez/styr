@@ -170,6 +170,16 @@ an `idle_prompt` notification a minute after `Stop`; hooked, it overwrote the `S
 last message), so a finished turn read Idle or Waiting on you depending on when you looked.
 `agentStore` still reads an `idle_prompt` record as `idle`, for sessions launched before the matcher.
 
+**Watching.** Claude's hook payload lists `background_tasks` (a Monitor watcher, a long command)
+with a `status` each. `readAgentStatus` turns the running ones into `AgentStatus.background`
+(`{running, kinds?}`, `backgroundOf`) on an idle record only; Codex sends none, so it has no field.
+A stop with `background.running > 0` is **watching** (`isWatching`): derived, never stored, and the
+state stays `idle`. Only the label and tone change (`agentStateLabel`, `agentStateTitle` — "Watching ·
+1 monitor" — and `agentTone`), so Dispatch slots, counts, the tray, the Inbox, archive and Done means
+landed all see an idle agent, and a working turn with background tasks is still Working. The
+server's `whenIdle` upgrade (`runningAgents`) also treats it as idle: a restart only loses a watcher.
+`background` is optional on the wire (`remoteAgentStatusSchema`), so an older server works.
+
 `shownAgentState` is the label the views use: an idle agent on an In Review task with Dispatch off
 (`orchestrate: false`) reads _Waiting on you_, since only you can move it on; a dispatched one stays
 _Idle_. It is display only — Dispatch slots, the Create PR / review buttons and the "ask once it

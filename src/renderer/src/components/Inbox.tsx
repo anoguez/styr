@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import type { ApprovalOption, QuestionAnswer } from '@core/agentConversation.js'
-import { AGENT_STATE_LABELS, shownAgentState } from '@core/agentState.js'
+import { agentStateLabel, shownAgentState } from '@core/agentState.js'
 import type { AgentStatus } from '@core/agentState.js'
 import type { DiffStat } from '@core/diff.js'
 import {
@@ -103,7 +103,8 @@ function itemStatus(item: InboxRow): string {
   if (item.payload?.kind === 'question') return 'Asked you a question'
   if (item.payload?.kind === 'approval') return 'Wants your permission'
   if (item.kind === 'review') return 'Ready for review'
-  if (item.agent) return AGENT_STATE_LABELS[shownAgentState(item.agent.state, taskState(item))]
+  if (item.agent)
+    return agentStateLabel(item.agent, shownAgentState(item.agent.state, taskState(item)))
   if (item.kind === 'spec') return 'Needs a spec'
   if (item.kind === 'blocked') return 'Blocked'
   if (item.kind === 'done') return 'Done'

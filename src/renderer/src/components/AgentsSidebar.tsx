@@ -1,7 +1,7 @@
 import type { PanelHeaderProps } from './PanelGrid.js'
 import { useEffect, useRef, type ReactNode } from 'react'
-import { AGENT_STATE_LABELS } from '@core/agentState.js'
-import { AGENT_TONE } from '../lib/agentTone.js'
+import { agentStateLabel } from '@core/agentState.js'
+import { agentTone } from '../lib/agentTone.js'
 import { timeAgo } from '../lib/timeAgo.js'
 import type { AgentRow } from '../lib/agentRows.js'
 import type { Task } from '@core/types.js'
@@ -50,7 +50,7 @@ function AgentRowItem({
 }): ReactNode {
   const { task, agent, session } = row
   const state = agent?.state
-  const label = state ? AGENT_STATE_LABELS[state] : 'No status yet'
+  const label = agent ? agentStateLabel(agent) : 'No status yet'
   const button = useRef<HTMLButtonElement>(null)
 
   // a tab focused from the strip or the palette may belong to a row scrolled out of sight
@@ -77,9 +77,9 @@ function AgentRowItem({
             aria-hidden
             className={`size-[6px] shrink-0 rounded-full bg-current ${
               state === 'working' ? 'wd-pulse' : ''
-            } ${state ? AGENT_TONE[state] : 'text-faint'}`}
+            } ${agent ? agentTone(agent) : 'text-faint'}`}
           />
-          <span className={`text-[11.5px] font-medium ${state ? AGENT_TONE[state] : 'text-faint'}`}>
+          <span className={`text-[11.5px] font-medium ${agent ? agentTone(agent) : 'text-faint'}`}>
             {label}
           </span>
           {session ? (

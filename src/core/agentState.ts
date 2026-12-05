@@ -24,11 +24,81 @@ export interface AgentStatus {
    */
   waitingOn?: AgentWait
   branch?: string
+  /**
+   * Background tasks (a Monitor watcher, a long command) the agent left running when its turn
+   * ended. Absent when none run or the CLI reports none (Codex, an older server). Read from the
+   * hook payload (`backgroundOf`), never stored by Styr.
+   */
+  background?: BackgroundStatus
   /** Helpers the agent spawned in its current session, oldest first. Absent when there are none. */
   subagents?: SubagentStatus[]
   /** Set for agents of other workspaces (tray, notifications); task ids repeat across them. */
   workspaceId?: string
   workspaceName?: string
+}
+
+/** Provider-neutral summary of an agent's running background tasks. */
+export interface BackgroundStatus {
+  running: number
+  kinds?: string[]
+}
+
+/**
+ * Reads a hook payload's `background_tasks` (a list with a `status` each) into a summary: only the
+ * running ones count. Undefined when nothing runs or the field is missing or malformed.
+ */
+export function backgroundOf(tasks: unknown): BackgroundStatus | undefined {
+  if (!Array.isArray(tasks)) return undefined
+  const running = tasks.filter(
+    (task): task is Record<string, unknown> =>
+      typeof task === 'object' &&
+      task !== null &&
+      (task as { status?: unknown }).status === 'running'
+  )
+  if (running.length === 0) return undefined
+  const kinds = [
+    ...new Set(
+      running
+        .map((task) => task.type ?? task.kind)
+        .filter((kind): kind is string => typeof kind === 'string' && kind.length > 0)
+    )
+  ]
+  return kinds.length > 0 ? { running: running.length, kinds } : { running: running.length }
+}
+
+/**
+ * Watching: the turn ended (idle) but a background task is still running and will wake the agent.
+ * Derived, never stored. It is idle for every count and slot (Dispatch, the tray, the upgrade wait);
+ * only the label differs.
+ */
+export function isWatching(status: Pick<AgentStatus, 'state' | 'background'>): boolean {
+  return status.state === 'idle' && (status.background?.running ?? 0) > 0
+}
+
+export const WATCHING_LABEL = 'Watching'
+
+/** The label a view shows for a status (`state` may be `shownAgentState`'s): Watching or the state's. */
+export function agentStateLabel(
+  status: Pick<AgentStatus, 'state' | 'background'>,
+  shown: AgentState = status.state
+): string {
+  return shown === 'idle' && isWatching(status) ? WATCHING_LABEL : AGENT_STATE_LABELS[shown]
+}
+
+/** The tooltip of a status: its label, with "· 1 monitor" while watching. */
+export function agentStateTitle(
+  status: Pick<AgentStatus, 'state' | 'background'>,
+  shown: AgentState = status.state
+): string {
+  const label = agentStateLabel(status, shown)
+  return shown === 'idle' && isWatching(status)
+    ? `${label} · ${backgroundCountLabel(status.background!.running)}`
+    : label
+}
+
+/** "1 monitor" / "3 monitors": the tooltip suffix of a watching agent. */
+export function backgroundCountLabel(count: number): string {
+  return `${count} monitor${count === 1 ? '' : 's'}`
 }
 
 export const AGENT_WAITS = ['permission', 'question'] as const

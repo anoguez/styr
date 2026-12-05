@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
+  agentStateLabel,
+  agentStateTitle,
+  backgroundOf,
+  isWatching,
   withConversationWait,
   runningSubagents,
   shownAgentState,
@@ -11,6 +15,57 @@ import {
 } from './agentState.js'
 
 const inReview = { status: 'in_review', orchestrate: false, readiness: 'ready' } as const
+
+const at = '2026-01-01T00:00:00Z'
+
+describe('watching', () => {
+  const idle = (running?: number): AgentStatus => ({
+    taskId: 'TASK-1',
+    state: 'idle',
+    at,
+    ...(running === undefined ? {} : { background: { running } })
+  })
+
+  it('is an idle turn with a running background task', () => {
+    expect(isWatching(idle(1))).toBe(true)
+    expect(agentStateLabel(idle(1))).toBe('Watching')
+    expect(agentStateTitle(idle(1))).toBe('Watching · 1 monitor')
+    expect(agentStateTitle(idle(2))).toBe('Watching · 2 monitors')
+  })
+
+  it('is not watching with none running or no field: as before', () => {
+    expect(isWatching(idle(0))).toBe(false)
+    expect(isWatching(idle())).toBe(false)
+    expect(agentStateLabel(idle())).toBe('Idle')
+    expect(agentStateTitle(idle())).toBe('Idle')
+  })
+
+  it('never turns a working or waiting turn into watching', () => {
+    const working: AgentStatus = { taskId: 'T', state: 'working', at, background: { running: 1 } }
+    expect(isWatching(working)).toBe(false)
+    expect(agentStateLabel(working)).toBe('Working')
+    expect(agentStateLabel({ ...working, state: 'waiting' })).toBe('Waiting on you')
+  })
+
+  it('keeps Waiting on you when the board shows an idle review that way', () => {
+    expect(agentStateLabel(idle(1), 'waiting')).toBe('Waiting on you')
+  })
+
+  it('counts only running tasks, with their kinds, and ignores a malformed list', () => {
+    expect(
+      backgroundOf([
+        { status: 'running', type: 'monitor' },
+        { status: 'running', type: 'monitor' },
+        { status: 'completed', type: 'bash' }
+      ])
+    ).toEqual({ running: 2, kinds: ['monitor'] })
+    expect(backgroundOf([{ status: 'running' }])).toEqual({ running: 1 })
+    expect(backgroundOf([{ status: 'completed' }])).toBeUndefined()
+    expect(backgroundOf([])).toBeUndefined()
+    expect(backgroundOf('x')).toBeUndefined()
+    expect(backgroundOf([null, 3])).toBeUndefined()
+  })
+})
 
 describe('shownAgentState', () => {
   it('shows an idle agent on an In Review task outside Dispatch as waiting on you', () => {

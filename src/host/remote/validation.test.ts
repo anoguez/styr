@@ -169,4 +169,14 @@ describe('agents:list', () => {
     expect(schema.parse([agent])).toEqual([agent])
     expect(schema.parse([{ ...agent, waitingOn: 'coffee' }])).toEqual([agent])
   })
+
+  it('keeps background tasks, and an older server without them still parses', () => {
+    const schema = RESPONSE_SCHEMAS['agents:list']!
+    const watching = { ...agent, state: 'idle', background: { running: 1, kinds: ['monitor'] } }
+    expect(schema.parse([watching])).toEqual([watching])
+    expect(schema.parse([{ ...agent, state: 'idle' }])).toEqual([{ ...agent, state: 'idle' }])
+    expect(schema.parse([{ ...agent, state: 'idle', background: 'x' }])).toEqual([
+      { ...agent, state: 'idle' }
+    ])
+  })
 })
