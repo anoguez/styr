@@ -57,12 +57,14 @@ export type AgentFileResult<T> =
   ({ ok: true } & T) | { ok: false; error: AgentFileFailure; message: string; version?: string }
 
 export type AgentFileReadResult = AgentFileResult<Omit<AgentFileContent, 'id'> & { id: string }>
+/** `path` is the file as listed, so a log of a device's change can name it. */
 export type AgentFileWriteResult = AgentFileResult<{
   id: string
   version: string
   warnings: AgentFileWarning[]
+  path: string
 }>
-export type AgentFileDeleteResult = AgentFileResult<{ id: string }>
+export type AgentFileDeleteResult = AgentFileResult<{ id: string; path: string }>
 
 /** What `agentFiles:create` makes. `agents-md-import` also appends an import to `CLAUDE.md`. */
 export const AGENT_FILE_TARGETS = [

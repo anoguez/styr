@@ -38,7 +38,12 @@ const FRONT_FIELDS = [
  * scope and edited in place. Every change is saved against the version the file was opened at:
  * when the file changed on disk meanwhile, the save is refused and the editor says so.
  */
-export function AgentFilesSection(): ReactNode {
+export function AgentFilesSection({
+  onDirtyChange
+}: {
+  /** Tells the dialog whether a draft is unsaved, so leaving the page or closing asks first. */
+  onDirtyChange?: (dirty: boolean) => void
+}): ReactNode {
   const [entries, setEntries] = useState<AgentFileEntry[] | null>(null)
   const [loadError, setLoadError] = useState('')
   const [query, setQuery] = useState('')
@@ -62,6 +67,10 @@ export function AgentFilesSection(): ReactNode {
 
   const entry = entries?.find((item) => item.id === open?.id)
   const dirty = open !== null && open.draft !== open.saved
+  useEffect(() => {
+    onDirtyChange?.(dirty)
+    return () => onDirtyChange?.(false)
+  }, [dirty, onDirtyChange])
   const warnings = useMemo(
     () => (entry && open ? warningsFor(entry, open.draft) : []),
     [entry, open]
@@ -132,6 +141,8 @@ export function AgentFilesSection(): ReactNode {
             : { kind: 'error', message: result.message }
         )
       }
+    } catch (error) {
+      setBanner({ kind: 'error', message: error instanceof Error ? error.message : 'Failed.' })
     } finally {
       setBusy(false)
     }
@@ -202,7 +213,10 @@ export function AgentFilesSection(): ReactNode {
             </div>
           ))}
         </div>
-        <NewFile entries={entries ?? []} onCreated={(id) => void refresh().then(() => load(id))} />
+        <NewFile
+          entries={entries ?? []}
+          onCreated={(id) => void refresh().then(() => select(id))}
+        />
       </div>
 
       <div className="flex min-w-0 flex-1 flex-col gap-3">

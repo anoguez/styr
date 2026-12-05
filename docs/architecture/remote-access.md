@@ -99,7 +99,13 @@ name>.<ext>` and the call answers with that absolute path, for the device to put
   still the files that decide what _future_ agents do on every task and in every repository, so
   `AUDITED_CHANNELS` (`write`, `create`, `delete`) are logged by the hub with the device's label,
   the file id and how the call ended, and the service logs the path written, never the content.
-  The device names a file by an id from `list`; it cannot ask for a path.
+  The device names a file by an id from `list`; it sends no path. The folders `list` searches
+  are the agent homes and the repositories of the board's tasks, and a device can set a task's
+  `repoPath`: so a root must be an existing git repository that is not the home folder, a
+  filesystem root or an agent home, symlinks and `.git` are never followed or touched, and what
+  remains is that a device can point a task at any git repository the host can write to and then
+  edit its instruction and agent files (`files:search` has the same reach, for paths). The log line
+  carries the device, the file id and the path.
 - **File paths for @-mentions** (`files:search(target, query?, limit?)`, `host/fileSearch.ts`): a
   board read, open only while the active workspace is shared, like `git:taskDiff`. It answers
   `{ folder, entries: [{ path, kind: 'file' | 'dir' }] }` (paths relative to `folder`, `/`-separated)

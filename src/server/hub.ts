@@ -156,10 +156,12 @@ export function createHub(ports: HubPorts) {
     const who = policy.requester ?? 'a device'
     const target = typeof params[0] === 'string' ? params[0] : JSON.stringify(params[0])
     const settle = (answer: unknown): void => {
-      const outcome = (answer as { ok?: boolean; error?: string } | null)?.ok
-        ? 'ok'
-        : ((answer as { error?: string } | null)?.error ?? 'failed')
-      console.warn(`[styr] ${method} by ${who} on ${String(target).slice(0, 200)}: ${outcome}`)
+      const done = answer as { ok?: boolean; error?: string; path?: string } | null
+      const outcome = done?.ok ? 'ok' : (done?.error ?? 'failed')
+      const path = done?.path ? ` (${done.path})` : ''
+      console.warn(
+        `[styr] ${method} by ${who} on ${String(target).slice(0, 200)}${path}: ${outcome}`
+      )
     }
     if (result instanceof Promise) result.then(settle, () => settle(undefined))
     else settle(result)

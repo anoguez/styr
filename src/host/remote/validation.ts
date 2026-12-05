@@ -95,7 +95,8 @@ const agentFileWritten = z.union([
     ok: z.literal(true),
     id: short,
     version: short,
-    warnings: agentFileWarnings.optional()
+    warnings: agentFileWarnings.optional(),
+    path: remotePathSchema.optional()
   }),
   agentFileFailed
 ])
@@ -147,7 +148,10 @@ export const RESPONSE_SCHEMAS: Readonly<Record<string, z.ZodType>> = {
   ]),
   'agentFiles:write': agentFileWritten,
   'agentFiles:create': agentFileWritten,
-  'agentFiles:delete': z.union([z.object({ ok: z.literal(true), id: short }), agentFileFailed]),
+  'agentFiles:delete': z.union([
+    z.object({ ok: z.literal(true), id: short, path: remotePathSchema.optional() }),
+    agentFileFailed
+  ]),
   'git:branches': z.object({
     branches: z.array(line).max(REMOTE_LIMITS.entries),
     current: line.optional()

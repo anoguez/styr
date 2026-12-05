@@ -1,8 +1,12 @@
 import {
   mkdirSync,
+  rmSync,
   readFileSync,
   readdirSync,
+  chmodSync,
+  statSync,
   symlinkSync,
+  unlinkSync,
   writeFileSync,
   existsSync
 } from 'node:fs'
@@ -21,7 +25,7 @@ function harness(options: { tasks?: Partial<Task>[]; fs?: Partial<AgentFilesFs> 
   const claude = join(base, 'home', '.claude')
   const codex = join(base, 'home', '.codex')
   const repo = join(base, 'repo')
-  for (const dir of [claude, codex, repo]) mkdirSync(dir, { recursive: true })
+  for (const dir of [claude, codex, join(repo, '.git')]) mkdirSync(dir, { recursive: true })
   const log: string[] = []
   const rows = (options.tasks ?? [{ repoPath: repo }]).map(
     (task, index) => ({ id: `TASK-${index}`, extraRepos: [], ...task }) as unknown as Task
@@ -29,7 +33,7 @@ function harness(options: { tasks?: Partial<Task>[]; fs?: Partial<AgentFilesFs> 
   const files = createAgentFiles({
     loadSettings: () => ({ defaultRepoPath: '' }),
     index: { query: () => rows },
-    homes: () => ({ claude, codex }),
+    homes: () => ({ claude, codex, home: join(base, 'home') }),
     fs: { ...diskAgentFilesFs, ...options.fs },
     log: (line) => log.push(line)
   })
@@ -141,9 +145,9 @@ describe('reading and writing', () => {
     const ops: string[] = []
     const h = harness({
       fs: {
-        writeFile: async (path, content, exclusive) => {
+        writeFile: async (path, content, exclusive, mode) => {
           ops.push(`write ${path}`)
-          await diskAgentFilesFs.writeFile(path, content, exclusive)
+          await diskAgentFilesFs.writeFile(path, content, exclusive, mode)
         },
         rename: async (from, to) => {
           ops.push(`rename ${from} -> ${to}`)
@@ -185,6 +189,28 @@ describe('reading and writing', () => {
     expect(readFileSync(path, 'utf8')).toBe('one')
     expect(readdirSync(h.repo).filter((name) => name.endsWith('.tmp'))).toEqual([])
   })
+
+  it.skipIf(process.platform === 'win32')(
+    'keeps the file mode on save and when adding an import',
+    async () => {
+      const h = harness()
+      const path = join(h.repo, 'AGENTS.md')
+      put(path, 'one')
+      chmodSync(path, 0o600)
+      const id = await idOf(h.files, path)
+      const read = await h.files.read(id)
+      if (!read.ok) throw new Error('read')
+      await h.files.write(id, 'two', read.version)
+      expect(statSync(path).mode & 0o777).toBe(0o600)
+      const claude = join(h.repo, 'CLAUDE.md')
+      put(claude, 'rules')
+      chmodSync(claude, 0o640)
+      unlinkSync(path)
+      await h.files.create({ target: 'agents-md-import', scope: 'project', repoPath: h.repo })
+      expect(readFileSync(claude, 'utf8')).toContain('@AGENTS.md')
+      expect(statSync(claude).mode & 0o777).toBe(0o640)
+    }
+  )
 
   it('saves a Claude agent with a frontmatter warning', async () => {
     const h = harness()
@@ -234,50 +260,140 @@ describe('paths', () => {
     expect(readFileSync(join(h.base, 'secret.md'), 'utf8')).toBe('secret')
   })
 
-  it('does not list a symlink that leaves its folder, but lists one that stays', async () => {
+  const posix = it.skipIf(process.platform === 'win32')
+
+  posix(
+    'lists no symlink at all: not one out of its folder, not one that stays inside',
+    async () => {
+      const h = harness()
+      put(join(h.base, 'outside.md'), 'outside')
+      put(join(h.repo, 'real.md'), 'inside')
+      symlinkSync(join(h.base, 'outside.md'), join(h.repo, 'AGENTS.md'))
+      symlinkSync(join(h.repo, 'real.md'), join(h.repo, 'CLAUDE.md'))
+      expect(await h.files.list()).toEqual([])
+    }
+  )
+
+  posix('refuses a link into .git and never edits its target', async () => {
     const h = harness()
-    put(join(h.base, 'outside.md'), 'outside')
-    put(join(h.repo, 'real.md'), 'inside')
-    symlinkSync(join(h.base, 'outside.md'), join(h.repo, 'AGENTS.md'))
-    symlinkSync(join(h.repo, 'real.md'), join(h.repo, 'CLAUDE.md'))
-    const names = (await h.files.list()).map((entry) => entry.name)
-    expect(names).not.toContain('AGENTS.md')
-    expect(names).toContain('CLAUDE.md')
+    put(join(h.repo, '.git', 'hooks', 'pre-commit'), '#!/bin/sh\n')
+    symlinkSync(join(h.repo, '.git', 'hooks', 'pre-commit'), join(h.repo, 'AGENTS.md'))
+    expect(await h.files.list()).toEqual([])
+    expect(readFileSync(join(h.repo, '.git', 'hooks', 'pre-commit'), 'utf8')).toBe('#!/bin/sh\n')
   })
 
-  it('writes through a symlink that stays inside, keeping the link', async () => {
-    const h = harness()
-    put(join(h.repo, 'real.md'), 'inside')
-    symlinkSync(join(h.repo, 'real.md'), join(h.repo, 'CLAUDE.md'))
-    const id = await idOf(h.files, join(h.repo, 'CLAUDE.md'))
-    const read = await h.files.read(id)
-    if (!read.ok) throw new Error('read')
-    await h.files.write(id, 'changed', read.version)
-    expect(readFileSync(join(h.repo, 'real.md'), 'utf8')).toBe('changed')
-  })
-
-  it('does not list agents in a folder that is a symlink out, and a file swapped for one is refused', async () => {
+  posix('does not list files under a symlinked parent, inside or out', async () => {
     const h = harness()
     put(join(h.base, 'elsewhere', 'evil.md'), AGENT)
+    put(join(h.repo, 'real', 'agents', 'ok.md'), AGENT)
     mkdirSync(join(h.repo, '.claude'), { recursive: true })
     symlinkSync(join(h.base, 'elsewhere'), join(h.repo, '.claude', 'agents'))
     expect((await h.files.list()).filter((e) => e.kind === 'agent')).toEqual([])
+    unlinkSync(join(h.repo, '.claude', 'agents'))
+    symlinkSync(join(h.repo, 'real', 'agents'), join(h.repo, '.claude', 'agents'))
+    expect((await h.files.list()).filter((e) => e.kind === 'agent')).toEqual([])
+  })
 
+  posix('refuses a file swapped for a link after it was listed', async () => {
+    const h = harness()
     const path = join(h.repo, 'AGENTS.md')
     put(path, 'one')
     const id = await idOf(h.files, path)
     const read = await h.files.read(id)
     if (!read.ok) throw new Error('read')
-    // Swapped for a link out after the listing: the next call lists again and refuses.
     writeFileSync(join(h.base, 'target.md'), 'target')
-    const { unlinkSync } = await import('node:fs')
     unlinkSync(path)
     symlinkSync(join(h.base, 'target.md'), path)
-    expect(await h.files.write(id, 'pwned', read.version)).toMatchObject({
-      ok: false,
-      error: 'not-found'
-    })
+    for (const result of [
+      await h.files.write(id, 'pwned', read.version),
+      await h.files.read(id),
+      await h.files.remove(id, read.version)
+    ]) {
+      expect(result).toMatchObject({ ok: false, error: 'not-found' })
+    }
     expect(readFileSync(join(h.base, 'target.md'), 'utf8')).toBe('target')
+  })
+
+  posix(
+    'follows a global home that is itself a symlink (a dotfile manager), and nothing below it',
+    async () => {
+      const h = harness()
+      const dotfiles = join(h.base, 'dotfiles', 'claude')
+      put(join(dotfiles, 'CLAUDE.md'), 'mine')
+      put(join(dotfiles, 'real.md'), 'real')
+      symlinkSync(join(dotfiles, 'real.md'), join(dotfiles, 'AGENTS.md'))
+      rmSync(h.claude, { recursive: true })
+      symlinkSync(dotfiles, h.claude)
+      const names = (await h.files.list()).filter((e) => e.scope === 'global').map((e) => e.name)
+      expect(names).toContain('CLAUDE.md')
+      const id = await idOf(h.files, join(h.claude, 'CLAUDE.md'))
+      const read = await h.files.read(id)
+      if (!read.ok) throw new Error('read')
+      expect((await h.files.write(id, 'edited', read.version)).ok).toBe(true)
+      expect(readFileSync(join(dotfiles, 'CLAUDE.md'), 'utf8')).toBe('edited')
+    }
+  )
+})
+
+describe('project roots', () => {
+  it('counts only an existing git repository', async () => {
+    const base = temporaryDirectory('styr-agent-plain-')
+    const plain = join(base, 'plain')
+    put(join(plain, 'AGENTS.md'), 'not a repo')
+    const h = harness({ tasks: [{ repoPath: plain }, { repoPath: join(base, 'missing') }] })
+    expect(await h.files.list()).toEqual([])
+    expect(
+      await h.files.create({ target: 'agents-md', scope: 'project', repoPath: plain })
+    ).toMatchObject({ ok: false, error: 'invalid' })
+    expect(existsSync(join(plain, 'AGENTS.md'))).toBe(true)
+    expect(readFileSync(join(plain, 'AGENTS.md'), 'utf8')).toBe('not a repo')
+  })
+
+  it('refuses the home folder, a filesystem root and the agent homes, even with a .git', async () => {
+    const base = temporaryDirectory('styr-agent-roots-')
+    const home = join(base, 'home')
+    const claude = join(home, '.claude')
+    const codex = join(home, '.codex')
+    for (const dir of [home, claude, codex]) mkdirSync(join(dir, '.git'), { recursive: true })
+    put(join(home, 'AGENTS.md'), 'home')
+    put(join(claude, 'AGENTS.md'), 'claude home')
+    const files = createAgentFiles({
+      loadSettings: () => ({ defaultRepoPath: '/' }),
+      index: {
+        query: () =>
+          [home, claude, codex, '/'].map(
+            (repoPath, index) => ({ id: `T${index}`, repoPath, extraRepos: [] }) as unknown as Task
+          )
+      },
+      homes: () => ({ claude, codex, home }),
+      fs: diskAgentFilesFs,
+      log: () => undefined
+    })
+    expect((await files.list()).filter((entry) => entry.scope === 'project')).toEqual([])
+    for (const repoPath of [home, claude, codex, '/']) {
+      expect(await files.create({ target: 'agents-md', scope: 'project', repoPath })).toMatchObject(
+        {
+          ok: false,
+          error: 'invalid'
+        }
+      )
+    }
+    expect(existsSync(join(home, '.claude', 'AGENTS.md'))).toBe(true)
+  })
+
+  it('never makes a folder or file in a path that is not a repository', async () => {
+    const base = temporaryDirectory('styr-agent-none-')
+    const target = join(base, 'nowhere')
+    const h = harness({ tasks: [{ repoPath: target }] })
+    expect(
+      await h.files.create({
+        target: 'claude-agent',
+        scope: 'project',
+        repoPath: target,
+        name: 'x'
+      })
+    ).toMatchObject({ ok: false, error: 'invalid' })
+    expect(existsSync(target)).toBe(false)
   })
 })
 
@@ -319,15 +435,47 @@ describe('creating and deleting', () => {
     expect(existsSync(join(h.repo, 'AGENTS.md'))).toBe(true)
   })
 
-  it('refuses the import when AGENTS.md exists, leaving both files alone', async () => {
+  it('refuses the import when AGENTS.md exists and CLAUDE.md already imports it', async () => {
     const h = harness()
-    put(join(h.repo, 'CLAUDE.md'), 'My rules')
+    put(join(h.repo, 'CLAUDE.md'), 'My rules\n@AGENTS.md\n')
     put(join(h.repo, 'AGENTS.md'), 'theirs')
     expect(
       await h.files.create({ target: 'agents-md-import', scope: 'project', repoPath: h.repo })
     ).toMatchObject({ ok: false, error: 'exists' })
-    expect(readFileSync(join(h.repo, 'CLAUDE.md'), 'utf8')).toBe('My rules')
+    expect(readFileSync(join(h.repo, 'CLAUDE.md'), 'utf8')).toBe('My rules\n@AGENTS.md\n')
     expect(readFileSync(join(h.repo, 'AGENTS.md'), 'utf8')).toBe('theirs')
+  })
+
+  it('finishes the import on a retry: AGENTS.md is kept, the missing line is added once', async () => {
+    const h = harness()
+    put(join(h.repo, 'CLAUDE.md'), 'My rules')
+    put(join(h.repo, 'AGENTS.md'), 'theirs')
+    const request = { target: 'agents-md-import', scope: 'project', repoPath: h.repo } as const
+    expect((await h.files.create(request)).ok).toBe(true)
+    expect(readFileSync(join(h.repo, 'AGENTS.md'), 'utf8')).toBe('theirs')
+    expect(readFileSync(join(h.repo, 'CLAUDE.md'), 'utf8')).toBe('My rules\n\n@AGENTS.md\n')
+    expect(await h.files.create(request)).toMatchObject({ ok: false, error: 'exists' })
+    expect(readFileSync(join(h.repo, 'CLAUDE.md'), 'utf8')).toBe('My rules\n\n@AGENTS.md\n')
+  })
+
+  it('will not write an import for a path with a space', async () => {
+    const base = temporaryDirectory('styr-agent-space-')
+    const codex = join(base, 'my home', '.codex')
+    const claude = join(base, 'my home', '.claude')
+    mkdirSync(codex, { recursive: true })
+    mkdirSync(claude, { recursive: true })
+    const files = createAgentFiles({
+      loadSettings: () => ({ defaultRepoPath: '' }),
+      index: { query: () => [] },
+      homes: () => ({ claude, codex, home: join(base, 'my home') }),
+      fs: diskAgentFilesFs,
+      log: () => undefined
+    })
+    expect(await files.create({ target: 'agents-md-import', scope: 'global' })).toMatchObject({
+      ok: false,
+      error: 'invalid'
+    })
+    expect(existsSync(join(codex, 'AGENTS.md'))).toBe(false)
   })
 
   it('creates agents for both providers, with a safe name, in a repository it knows', async () => {
@@ -363,21 +511,24 @@ describe('creating and deleting', () => {
     ).toMatchObject({ ok: false, error: 'invalid' })
   })
 
-  it('will not create inside a folder that is a symlink out', async () => {
-    const h = harness()
-    mkdirSync(join(h.base, 'elsewhere'))
-    mkdirSync(join(h.repo, '.claude'), { recursive: true })
-    symlinkSync(join(h.base, 'elsewhere'), join(h.repo, '.claude', 'agents'))
-    expect(
-      await h.files.create({
-        target: 'claude-agent',
-        scope: 'project',
-        repoPath: h.repo,
-        name: 'x'
-      })
-    ).toMatchObject({ ok: false, error: 'unsafe' })
-    expect(readdirSync(join(h.base, 'elsewhere'))).toEqual([])
-  })
+  it.skipIf(process.platform === 'win32')(
+    'will not create inside a folder that is a symlink',
+    async () => {
+      const h = harness()
+      mkdirSync(join(h.base, 'elsewhere'))
+      mkdirSync(join(h.repo, '.claude'), { recursive: true })
+      symlinkSync(join(h.base, 'elsewhere'), join(h.repo, '.claude', 'agents'))
+      expect(
+        await h.files.create({
+          target: 'claude-agent',
+          scope: 'project',
+          repoPath: h.repo,
+          name: 'x'
+        })
+      ).toMatchObject({ ok: false, error: 'unsafe' })
+      expect(readdirSync(join(h.base, 'elsewhere'))).toEqual([])
+    }
+  )
 
   it('deletes an agent at its version, and never an instruction file', async () => {
     const h = harness()

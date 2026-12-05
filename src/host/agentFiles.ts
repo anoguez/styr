@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 import {
+  chmod,
   lstat,
   mkdir,
   readdir,
@@ -11,7 +12,7 @@ import {
   writeFile
 } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { basename, dirname, join, resolve, sep } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import {
   AGENT_FILE_MAX_BYTES,
   AGENT_NAME_PATTERN,
@@ -36,8 +37,10 @@ import type { Settings, Task } from '@core/types.js'
  * (`docs/architecture/agents.md`, Agent files). Nothing here takes a path from the caller:
  * `list` finds the files itself (fixed names in the two agent homes and in each repository the
  * workspace uses), every other call names one by the id `list` gave it, and an id is resolved by
- * listing again. A path that leaves its folder (a `..`, a symlink out) is never listed and a
- * call that finds one refuses. Writes are a temp file in the same folder, then a rename.
+ * listing again. A path with a symlink anywhere below its root, or a `.git` component, is never
+ * listed, so a call that names one refuses. A project root counts only when it is a git
+ * repository that is not the home folder, a filesystem root or an agent home. Writes are a temp
+ * file in the same folder, then a rename that keeps the file's mode.
  */
 
 /** How deep an `agents/` folder is searched for definitions. */
@@ -57,11 +60,14 @@ export interface AgentFilesFs {
   /** `null` when there is nothing at the path. Does not follow a final symlink. */
   lstat(path: string): Promise<{ isSymlink: boolean; isFile: boolean } | null>
   /** Follows symlinks. `null` when there is nothing there. */
-  stat(path: string): Promise<{ isFile: boolean; size: number; mtimeMs: number } | null>
+  stat(
+    path: string
+  ): Promise<{ isFile: boolean; size: number; mtimeMs: number; mode: number } | null>
   readdir(path: string): Promise<DirEntry[]>
   readFile(path: string): Promise<string>
-  /** `exclusive` fails when the file exists. */
-  writeFile(path: string, content: string, exclusive: boolean): Promise<void>
+  /** `exclusive` fails when the file exists; `mode` is the permission bits of a new file. */
+  writeFile(path: string, content: string, exclusive: boolean, mode?: number): Promise<void>
+  chmod(path: string, mode: number): Promise<void>
   rename(from: string, to: string): Promise<void>
   unlink(path: string): Promise<void>
   mkdir(path: string): Promise<void>
@@ -71,8 +77,8 @@ export interface AgentFilesPorts {
   loadSettings(): Pick<Settings, 'defaultRepoPath'>
   /** The active board, from the index. */
   index: { query(): Task[] }
-  /** The two agent homes: `~/.claude` and Codex's home (`CODEX_HOME`, else `~/.codex`). */
-  homes(): { claude: string; codex: string }
+  /** The two agent homes (`~/.claude`, Codex's `CODEX_HOME` else `~/.codex`) and the user's home. */
+  homes(): { claude: string; codex: string; home: string }
   fs: AgentFilesFs
   /** A line for the host's log: what changed, never the content. */
   log(line: string): void
@@ -96,7 +102,12 @@ export const diskAgentFilesFs: AgentFilesFs = {
   async stat(path) {
     try {
       const info = await stat(path)
-      return { isFile: info.isFile(), size: info.size, mtimeMs: info.mtimeMs }
+      return {
+        isFile: info.isFile(),
+        size: info.size,
+        mtimeMs: info.mtimeMs,
+        mode: info.mode & 0o7777
+      }
     } catch (error) {
       if (missing(error)) return null
       throw error
@@ -111,9 +122,14 @@ export const diskAgentFilesFs: AgentFilesFs = {
     }))
   },
   readFile: (path) => readFile(path, 'utf8'),
-  async writeFile(path, content, exclusive) {
-    await writeFile(path, content, { encoding: 'utf8', flag: exclusive ? 'wx' : 'w' })
+  async writeFile(path, content, exclusive, mode) {
+    await writeFile(path, content, {
+      encoding: 'utf8',
+      flag: exclusive ? 'wx' : 'w',
+      ...(mode === undefined ? {} : { mode })
+    })
   },
+  chmod: (path, mode) => chmod(path, mode),
   rename: (from, to) => rename(from, to),
   unlink: (path) => unlink(path),
   async mkdir(path) {
@@ -125,7 +141,8 @@ export const diskAgentFilesFs: AgentFilesFs = {
 export const diskAgentFilesPorts: Pick<AgentFilesPorts, 'homes' | 'fs' | 'log'> = {
   homes: () => ({
     claude: join(homedir(), '.claude'),
-    codex: process.env.CODEX_HOME?.trim() || join(homedir(), '.codex')
+    codex: process.env.CODEX_HOME?.trim() || join(homedir(), '.codex'),
+    home: homedir()
   }),
   fs: diskAgentFilesFs,
   log: (line) => console.warn(`[styr] ${line}`)
@@ -135,6 +152,8 @@ export const diskAgentFilesPorts: Pick<AgentFilesPorts, 'homes' | 'fs' | 'log'> 
 interface Root {
   /** The folder as named: the agent home, or a repository. */
   path: string
+  /** Its canonical path, resolved once: the only symlinks the service follows are in here. */
+  real: string
   scope: 'global' | 'project'
   repoPath?: string
 }
@@ -172,8 +191,8 @@ function inside(path: string, folder: string): boolean {
 export function createAgentFiles(ports: AgentFilesPorts) {
   const { fs } = ports
 
-  /** The repositories this workspace's tasks use, and its default one. */
-  function repos(): string[] {
+  /** The repositories this workspace's tasks use, and its default one, as named. */
+  function namedRepos(): string[] {
     const found: string[] = []
     const add = (path: string | undefined): void => {
       const text = path?.trim()
@@ -187,45 +206,94 @@ export function createAgentFiles(ports: AgentFilesPorts) {
     return found
   }
 
-  function roots(): Root[] {
-    const homes = ports.homes()
-    return [
-      { path: homes.claude, scope: 'global' },
-      { path: homes.codex, scope: 'global' },
-      ...repos().map((path): Root => ({ path, scope: 'project', repoPath: path }))
-    ]
+  /** A global home's canonical path; the home may not exist yet (its parent then decides). */
+  async function realHome(path: string): Promise<string | null> {
+    try {
+      return await fs.realpath(path)
+    } catch {
+      try {
+        return join(await fs.realpath(dirname(path)), basename(path))
+      } catch {
+        return null
+      }
+    }
   }
 
   /**
-   * The canonical path of `path` when it is a regular file inside `root`, however many symlinks
-   * lie between, and null when it is anything else or leaves the folder.
+   * The folders the service may touch. A device can point a task at any folder (`tasks:update`),
+   * so a repository counts only when it exists, holds a `.git` of its own, and is not the user's
+   * home, a filesystem root or an agent home (or inside one). What is left: any git repository
+   * the host can write to, the same reach `files:search` has.
+   */
+  async function roots(): Promise<Root[]> {
+    const homes = ports.homes()
+    const globals: Root[] = []
+    for (const path of [homes.claude, homes.codex]) {
+      const real = await realHome(path)
+      if (real) globals.push({ path, real, scope: 'global' })
+    }
+    const userHome = await fs.realpath(homes.home).catch(() => resolve(homes.home))
+    const projects: Root[] = []
+    for (const path of namedRepos()) {
+      let real: string
+      try {
+        real = await fs.realpath(path)
+      } catch {
+        continue
+      }
+      if (real === dirname(real) || real === userHome) continue
+      if (globals.some((home) => inside(real, home.real) || inside(home.real, real))) continue
+      const git = await fs.lstat(join(real, '.git')).catch(() => null)
+      if (!git || git.isSymlink) continue
+      projects.push({ path, real, scope: 'project', repoPath: path })
+    }
+    return [...globals, ...projects]
+  }
+
+  /** The path parts of `path` below `root`, or null when it is not below it or holds `.git`. */
+  function partsBelow(path: string, root: Root): string[] | null {
+    const rel = relative(resolve(root.path), resolve(path))
+    if (rel === '' || rel.startsWith('..') || isAbsolute(rel)) return null
+    const parts = rel.split(sep)
+    return parts.some((part) => part.toLowerCase() === '.git') ? null : parts
+  }
+
+  /**
+   * The canonical path of `path` when it is a regular file below `root` with no symlink on the
+   * way (the root itself may be one: it was resolved once) and no `.git` part; else null.
    */
   async function confinedFile(path: string, root: Root): Promise<string | null> {
+    const parts = partsBelow(path, root)
+    if (!parts) return null
     try {
-      const [real, base] = await Promise.all([fs.realpath(path), fs.realpath(root.path)])
-      if (!inside(real, base)) return null
-      const info = await fs.stat(real)
-      return info?.isFile ? real : null
+      let current = root.real
+      let info: Awaited<ReturnType<AgentFilesFs['lstat']>> = null
+      for (const part of parts) {
+        current = join(current, part)
+        info = await fs.lstat(current)
+        if (!info || info.isSymlink) return null
+      }
+      return info?.isFile ? current : null
     } catch {
       return null
     }
   }
 
-  /** The canonical folder of a file to make, or null when it would be outside `root`. */
+  /**
+   * The folder of a file to make, below `root`: null when a part that exists is a symlink or the
+   * path holds `.git`. The parts that do not exist are the ones a create makes.
+   */
   async function confinedDir(dir: string, root: Root): Promise<string | null> {
+    const parts = dir === root.path ? [] : partsBelow(dir, root)
+    if (!parts) return null
     try {
-      const base = await fs.realpath(root.path)
-      // The nearest folder that exists decides where the new ones would land.
-      let existing = resolve(dir)
-      const rest: string[] = []
-      while (!(await fs.lstat(existing))) {
-        rest.unshift(basename(existing))
-        const parent = dirname(existing)
-        if (parent === existing) return null
-        existing = parent
+      let current = root.real
+      for (const part of parts) {
+        current = join(current, part)
+        const info = await fs.lstat(current)
+        if (info?.isSymlink) return null
       }
-      const real = await fs.realpath(existing)
-      return inside(real, base) ? join(real, ...rest) : null
+      return current
     } catch {
       return null
     }
@@ -251,6 +319,7 @@ export function createAgentFiles(ports: AgentFilesPorts) {
     for (const entry of entries) {
       const path = join(dir, entry.name)
       if (entry.isDirectory) {
+        if (entry.name.toLowerCase() === '.git') continue
         await agentDir(path, root, ext, format, provider, out, depth + 1)
       } else if (entry.name.endsWith(ext) && !entry.name.startsWith('.')) {
         out.push({ path, root, provider, kind: 'agent', format })
@@ -261,7 +330,11 @@ export function createAgentFiles(ports: AgentFilesPorts) {
 
   async function candidates(): Promise<Candidate[]> {
     const out: Candidate[] = []
-    const [claudeHome, codexHome, ...projects] = roots()
+    const all = await roots()
+    const homes = ports.homes()
+    const claudeHome = all.find((root) => root.scope === 'global' && root.path === homes.claude)
+    const codexHome = all.find((root) => root.scope === 'global' && root.path === homes.codex)
+    const projects = all.filter((root) => root.scope === 'project')
     const instruction = (root: Root, rel: string, provider: Candidate['provider']): void => {
       out.push({
         path: join(root.path, rel),
@@ -271,9 +344,11 @@ export function createAgentFiles(ports: AgentFilesPorts) {
         format: 'markdown'
       })
     }
-    if (claudeHome && codexHome) {
+    if (claudeHome) {
       instruction(claudeHome, 'CLAUDE.md', 'claude')
       await agentDir(join(claudeHome.path, 'agents'), claudeHome, '.md', 'markdown', 'claude', out)
+    }
+    if (codexHome) {
       instruction(codexHome, 'AGENTS.md', 'codex')
       instruction(codexHome, 'AGENTS.override.md', 'codex')
       await agentDir(join(codexHome.path, 'agents'), codexHome, '.toml', 'toml', 'codex', out)
@@ -359,6 +434,8 @@ export function createAgentFiles(ports: AgentFilesPorts) {
     return list
   }
 
+  // Every call lists again rather than caching: an id is only ever good for a file that is still
+  // there, still plain and still inside its folder, and no state outlives the call (no watcher).
   async function resolveId(id: string): Promise<Found | null> {
     return (await found()).find((item) => item.entry.id === id) ?? null
   }
@@ -397,8 +474,12 @@ export function createAgentFiles(ports: AgentFilesPorts) {
   /** A temp file in the file's own folder, then a rename over it: a reader sees one or the other. */
   async function replace(real: string, content: string): Promise<void> {
     const temp = join(dirname(real), `.${basename(real)}.${randomBytes(6).toString('hex')}.tmp`)
+    // The original's permission bits go to the new file (a 0600 CLAUDE.md stays 0600): set on
+    // the temp file, which the umask would otherwise have shaped, before it takes the name.
+    const mode = (await fs.stat(real))?.mode
     try {
-      await fs.writeFile(temp, content, true)
+      await fs.writeFile(temp, content, true, mode)
+      if (mode !== undefined) await fs.chmod(temp, mode)
       await fs.rename(temp, real)
     } catch (error) {
       await fs.unlink(temp).catch(() => undefined)
@@ -437,7 +518,13 @@ export function createAgentFiles(ports: AgentFilesPorts) {
       return failure('failed', 'The file could not be written.')
     }
     ports.log(`agentFiles: wrote ${item.entry.path} (${Buffer.byteLength(content)} bytes)`)
-    return { ok: true, id, version: versionOf(content), warnings: warningsFor(item.entry, content) }
+    return {
+      ok: true,
+      id,
+      version: versionOf(content),
+      warnings: warningsFor(item.entry, content),
+      path: item.entry.path
+    }
   }
 
   /** Agent definitions only: the instruction files are never deleted from here. */
@@ -459,107 +546,125 @@ export function createAgentFiles(ports: AgentFilesPorts) {
       return failure('failed', 'The file could not be deleted.')
     }
     ports.log(`agentFiles: deleted ${item.entry.path}`)
-    return { ok: true, id }
+    return { ok: true, id, path: item.entry.path }
   }
 
   /** Where a create would put its file, from names the service validates itself. */
-  function planCreate(
+  async function planCreate(
     request: AgentFileCreate
-  ): { root: Root; rel: string[]; text: string } | { error: string } {
+  ): Promise<{ root: Root; claudeRoot: Root; rel: string[]; text: string } | { error: string }> {
+    const all = await roots()
     const homes = ports.homes()
     const project = request.scope === 'project'
     let root: Root | undefined
     if (project) {
       const wanted = request.repoPath
-      const repo =
-        wanted === undefined ? undefined : repos().find((known) => samePath(known, wanted))
-      if (!repo) return { error: 'That repository is not part of this workspace.' }
-      root = { path: repo, scope: 'project', repoPath: repo }
+      root =
+        wanted === undefined
+          ? undefined
+          : all.find((known) => known.scope === 'project' && samePath(known.path, wanted))
+      if (!root) {
+        return { error: 'That folder is not a git repository this workspace uses.' }
+      }
     }
-    const claudeRoot = root ?? { path: homes.claude, scope: 'global' as const }
-    const codexRoot = root ?? { path: homes.codex, scope: 'global' as const }
+    const claudeRoot = root ?? all.find((known) => known.path === homes.claude)
+    const codexRoot = root ?? all.find((known) => known.path === homes.codex)
+    if (!claudeRoot || !codexRoot) return { error: 'The agent folder could not be found.' }
     const name = request.name ?? ''
+    const badName = !AGENT_NAME_PATTERN.test(name)
     switch (request.target) {
       case 'agents-md':
       case 'agents-md-import':
-        return { root: codexRoot, rel: ['AGENTS.md'], text: '# Instructions\n\n' }
+        return { root: codexRoot, claudeRoot, rel: ['AGENTS.md'], text: '# Instructions\n\n' }
       case 'claude-md':
-        return { root: claudeRoot, rel: ['CLAUDE.md'], text: '# Instructions\n\n' }
+        return { root: claudeRoot, claudeRoot, rel: ['CLAUDE.md'], text: '# Instructions\n\n' }
       case 'claude-agent':
-        if (!AGENT_NAME_PATTERN.test(name))
-          return { error: 'Use lower case letters, digits and -.' }
+        if (badName) return { error: 'Use lower case letters, digits and -.' }
         return {
           root: claudeRoot,
+          claudeRoot,
           rel: [...(project ? ['.claude'] : []), 'agents', `${name}.md`],
           text: claudeAgentTemplate(name)
         }
       case 'codex-agent':
-        if (!AGENT_NAME_PATTERN.test(name))
-          return { error: 'Use lower case letters, digits and -.' }
+        if (badName) return { error: 'Use lower case letters, digits and -.' }
         return {
           root: codexRoot,
+          claudeRoot,
           rel: [...(project ? ['.codex'] : []), 'agents', `${name}.toml`],
           text: codexAgentTemplate(name)
         }
     }
   }
 
+  /** Whether `text` has the import `line` on a line of its own. */
+  const hasImport = (text: string, line: string): boolean =>
+    text.split(/\r?\n/).some((entry) => entry.trim() === line)
+
   /**
    * Makes one new file and never overwrites: a file that exists is refused. `agents-md-import`
-   * also adds an `@AGENTS.md` line to the end of an existing `CLAUDE.md` (a project's), or makes
-   * the `CLAUDE.md` that holds it.
+   * also adds an import line to the end of the `CLAUDE.md` beside it (or makes it). It is
+   * idempotent: when `AGENTS.md` is already there but the import is not, a retry adds the import
+   * and leaves `AGENTS.md` alone; when both are in place it is `exists`.
    */
   async function create(
     request: AgentFileCreate
-  ): Promise<AgentFileResult<{ id: string; version: string }>> {
-    const plan = planCreate(request)
+  ): Promise<AgentFileResult<{ id: string; version: string; path: string }>> {
+    const plan = await planCreate(request)
     if ('error' in plan) return failure('invalid', plan.error)
     const dir = await confinedDir(join(plan.root.path, ...plan.rel.slice(0, -1)), plan.root)
     if (!dir) return failure('unsafe', 'That folder is outside the agent files.')
+    const nominal = join(plan.root.path, ...plan.rel)
     const path = join(dir, plan.rel[plan.rel.length - 1] as string)
-    if (await fs.lstat(path)) return failure('exists', 'A file with that name already exists.')
-    // The import goes in before the new file, so a refusal there leaves nothing behind.
+    const present = await fs.lstat(path)
+    const importing = request.target === 'agents-md-import'
+    if (present && (!importing || present.isSymlink || !present.isFile)) {
+      return failure('exists', 'A file with that name already exists.')
+    }
     let importLine: { path: string; text: string; exists: boolean; version?: string } | undefined
-    if (request.target === 'agents-md-import') {
-      const homes = ports.homes()
-      const claudeRoot =
-        plan.root.scope === 'project' ? plan.root : { path: homes.claude, scope: 'global' as const }
-      const claudeDir = await confinedDir(claudeRoot.path, claudeRoot)
+    if (importing) {
+      // `@path` has no way to quote a space that I could verify Claude Code honours.
+      const line = plan.root.scope === 'project' ? '@AGENTS.md' : `@${nominal}`
+      if (/\s/.test(line)) {
+        return failure('invalid', `The path has a space, so add ${line} to CLAUDE.md by hand.`)
+      }
+      const claudeDir = await confinedDir(plan.claudeRoot.path, plan.claudeRoot)
       if (!claudeDir) return failure('unsafe', 'That folder is outside the agent files.')
       const claudePath = join(claudeDir, 'CLAUDE.md')
-      const line = plan.root.scope === 'project' ? '@AGENTS.md' : `@${path}`
-      const info = await fs.lstat(claudePath)
-      if (info) {
-        const real = await confinedFile(claudePath, claudeRoot)
+      if (await fs.lstat(claudePath)) {
+        const real = await confinedFile(claudePath, plan.claudeRoot)
         if (!real) return failure('unsafe', 'CLAUDE.md is not a plain file in that folder.')
         const own = await fs.readFile(real)
+        if (hasImport(own, line)) {
+          return failure('exists', 'AGENTS.md exists and CLAUDE.md already imports it.')
+        }
         if (Buffer.byteLength(own) + line.length + 2 > AGENT_FILE_MAX_BYTES) {
           return failure('too-large', 'CLAUDE.md is too large to add a line to.')
         }
         importLine = {
           path: real,
-          text: importsAgentsMd(own)
-            ? own
-            : `${own}${own === '' || own.endsWith('\n') ? '' : '\n'}\n${line}\n`,
+          text: `${own}${own === '' || own.endsWith('\n') ? '' : '\n'}\n${line}\n`,
           exists: true,
           version: versionOf(own)
         }
       } else {
-        importLine = { path: claudePath, text: `${line}\n`, exists: false }
+        importLine = { path: join(claudeDir, 'CLAUDE.md'), text: `${line}\n`, exists: false }
       }
     }
     try {
-      await fs.mkdir(dirname(path))
-      await fs.writeFile(path, plan.text, true)
+      if (!present) {
+        await fs.mkdir(dirname(path))
+        await fs.writeFile(path, plan.text, true)
+      }
       if (importLine) {
         if (importLine.exists) {
           // Appended, never replaced: re-checked so a change since the read is not lost.
           const now = await fs.readFile(importLine.path)
           if (versionOf(now) !== importLine.version) {
-            await fs.unlink(path).catch(() => undefined)
+            if (!present) await fs.unlink(path).catch(() => undefined)
             return failure('conflict', 'CLAUDE.md changed while the import was added.')
           }
-          if (importLine.text !== now) await replace(importLine.path, importLine.text)
+          await replace(importLine.path, importLine.text)
         } else {
           await fs.writeFile(importLine.path, importLine.text, true)
         }
@@ -570,11 +675,14 @@ export function createAgentFiles(ports: AgentFilesPorts) {
         ? failure('exists', 'A file with that name already exists.')
         : failure('failed', 'The file could not be created.')
     }
-    ports.log(`agentFiles: created ${path}`)
+    ports.log(
+      `agentFiles: created ${nominal}${importLine ? ` and imported it from ${importLine.path}` : ''}`
+    )
     return {
       ok: true,
-      id: idOf(join(plan.root.path, ...plan.rel)),
-      version: versionOf(plan.text)
+      id: idOf(nominal),
+      version: versionOf(plan.text),
+      path: nominal
     }
   }
 

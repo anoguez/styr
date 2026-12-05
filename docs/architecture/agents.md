@@ -290,19 +290,27 @@ the `AGENTS.md` beside it. The global `AGENTS.md` is Codex's alone: Claude reads
 `~/.claude`, so it needs an import line in `~/.claude/CLAUDE.md`.
 
 - **Nothing takes a path.** `list` finds the files itself: fixed names in the two agent homes and
-  in each repository some task of the board uses (or the workspace's default), plus the
-  `agents/` folders. Every other call names a file by the id `list` gave it (a hash of the
-  path), resolved by listing again, so an id the service did not make is `not-found`. A file is
-  listed only when its canonical path (`realpath`) lies inside its home or repository and is a
-  regular file; a symlink that stays inside is followed (the write goes to its target, the link
-  is kept), one that leaves is never listed and a file swapped for one later is refused.
+  in each project root, plus the `agents/` folders. Every other call names a file by the id `list`
+  gave it (a hash of the path), resolved by listing again, so an id the service did not make is
+  `not-found`.
+- **No symlinks, no `.git`.** A file is listed only when it is a regular file reached with no
+  symlink below its root (`lstat` on every part) and no `.git` part. The two agent homes may
+  themselves be symlinks (dotfile managers): each is resolved once with `realpath` and
+  nothing below it may be one. A link that stays inside the repository is refused as well, since
+  `AGENTS.md -> .git/hooks/pre-commit` would make a write edit code git runs. A file swapped for a
+  link after listing is refused by the next call; delete unlinks the listed path.
+- **Project roots.** A device can set a task's `repoPath` (`tasks:create`, `tasks:update`), so a
+  root counts only if it exists, has a `.git` of its own, and is not the user's home, a
+  filesystem root, an agent home or inside one. A create never makes a project folder or
+  `.claude/` outside such a repository. What is left: any git repository the host can write
+  to can be named by a device and then written by it (the same reach `files:search` has).
 - **Versions, not locks.** `read` answers a version (a hash of the content); `write(id, content,
 expectedVersion)` re-reads the file and refuses with `conflict` (and the current version) when
   it differs. The window between that check and the rename is not closed: this is a guard
   against a stale editor, not a lock. Files over `AGENT_FILE_MAX_BYTES` (256 KiB) are listed but
   neither opened nor written.
-- **Atomic, no git.** A write is a temp file in the file's folder, then a rename; a failure
-  removes the temp. Nothing watches the files: the pane lists again after a save, and an edit made
+- **Atomic, no git.** A write is a temp file in the file's folder, given the original's
+  permission bits, then a rename; a failure removes the temp. Nothing watches the files: the pane lists again after a save, and an edit made
   elsewhere shows at the next list or as a `conflict`.
 - **Warn, don't refuse.** `warnings` (missing `name`/`description`, unknown tool, no
   frontmatter, empty prompt; for Codex agents a missing `developer_instructions`) come back with
