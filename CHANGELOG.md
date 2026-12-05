@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.50.0](https://github.com/anoguez/styr/compare/v0.49.0...v0.50.0) (2026-12-05)
+
+
+### Features
+
+* files:search channel for [@file](https://github.com/file) mentions, open to paired devices ([#312](https://github.com/anoguez/styr/issues/312)) ([ae33114](https://github.com/anoguez/styr/commit/ae331143c8617de489c80f500f555f28a9aefd1c))
+* steady, generic live status in desktop Chat ([#310](https://github.com/anoguez/styr/issues/310)) ([8cee51a](https://github.com/anoguez/styr/commit/8cee51ae2409c8cb808c9dff8e7351a05eee722e))
+* the server checks for updates and upgrades itself on request (for the phone) ([#315](https://github.com/anoguez/styr/issues/315)) ([08f962d](https://github.com/anoguez/styr/commit/08f962d2417b90cd03ca972e69669673651e75d7))
+
 ## [0.49.0](https://github.com/anoguez/styr/compare/v0.48.0...v0.49.0) (2026-11-30)
 
 
