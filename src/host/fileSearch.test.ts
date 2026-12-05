@@ -1,5 +1,5 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   GIT_TEST_TIMEOUT_MS,
@@ -116,17 +116,18 @@ describe('files:search: the folder searched', () => {
       error: 'That repository is not part of this task'
     })
     expect(await search('TASK-9999')).toEqual({ error: 'Task not found' })
-    expect(listed).toEqual(['/other', '/default'])
+    // The listing is keyed by the resolved folder (`D:\\other` on Windows).
+    expect(listed).toEqual([resolve('/other'), resolve('/default')])
   })
 
   it('reuses a listing briefly, then lists again', async () => {
     const { search, listed, state } = harness([task('TASK-0001', { useWorktree: false })])
     await search('TASK-0001', 'a')
     await search('TASK-0001', 'ab')
-    expect(listed).toEqual(['/repo'])
+    expect(listed).toEqual([resolve('/repo')])
     state.now = FILE_LIST_TTL_MS
     await search('TASK-0001', 'abc')
-    expect(listed).toEqual(['/repo', '/repo'])
+    expect(listed).toEqual([resolve('/repo'), resolve('/repo')])
   })
 })
 
