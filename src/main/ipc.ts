@@ -46,6 +46,7 @@ import { createAgentsService, diskAgentStore, diskGit } from '@host/agentsServic
 import { createDispatchService, diskDispatchSettings, realClock } from '@host/dispatchService.js'
 import { createInboxService, diskInboxStore } from '@host/inboxService.js'
 import { createGitService, diskRepoGit, nextTurn } from '@host/gitService.js'
+import { createAgentFiles, diskAgentFilesPorts } from '@host/agentFiles.js'
 import { createFileSearch, diskFileSearchPorts } from '@host/fileSearch.js'
 import { landingRequests, mergedWorkCheck } from '@host/landing.js'
 import { createSettingsService, diskSettingsStore } from '@host/settingsService.js'
@@ -299,6 +300,13 @@ const fileSearch = createFileSearch({
   ...diskFileSearchPorts
 })
 
+/** `agentFiles:*`: the files that configure Claude Code and Codex. */
+const agentFiles = createAgentFiles({
+  loadSettings: () => loadSettings(),
+  index: { query: () => queryTasks() },
+  ...diskAgentFilesPorts
+})
+
 const worklogService = createWorklogService({
   query: () => queryTasks(),
   sources: diskWorklogSources,
@@ -463,6 +471,7 @@ export const channelTable = createChannelTable({
   tasksService,
   gitService,
   fileSearch,
+  agentFiles,
   agentsService,
   worklogService,
   reviewService,

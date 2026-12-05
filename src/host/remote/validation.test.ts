@@ -17,17 +17,17 @@ const source = (path: string) => readFileSync(fileURLToPath(new URL(path, import
 describe('the client’s schemas', () => {
   it('has an answer schema for every call the router sends a server', () => {
     const server = [
-      ...source('../../server/serverHost.ts').matchAll(/^\s+'([a-z]+:[A-Za-z]+)': channel\(/gm)
+      ...source('../../server/serverHost.ts').matchAll(/^\s+'([a-zA-Z]+:[A-Za-z]+)': channel\(/gm)
     ]
       .map((m) => m[1]!)
       // Forwarded as they are; the router answers the special ones with its own requests below,
       // and turns `terminal:backlog` into `terminal:attach`.
       .filter((c) => ['active', 'session'].includes(channelRoute(c)) && c !== 'terminal:backlog')
     const own = [
-      ...source('./router.ts').matchAll(/request\('([a-z]+:[A-Za-z]+)'/g),
-      ...source('./terminals.ts').matchAll(/request\('([a-z]+:[A-Za-z]+)'/g),
-      ...source('./workspaces.ts').matchAll(/request\('([a-z]+:[A-Za-z]+)'/g),
-      ...source('./settings.ts').matchAll(/request\('([a-z]+:[A-Za-z]+)'/g)
+      ...source('./router.ts').matchAll(/request\('([a-zA-Z]+:[A-Za-z]+)'/g),
+      ...source('./terminals.ts').matchAll(/request\('([a-zA-Z]+:[A-Za-z]+)'/g),
+      ...source('./workspaces.ts').matchAll(/request\('([a-zA-Z]+:[A-Za-z]+)'/g),
+      ...source('./settings.ts').matchAll(/request\('([a-zA-Z]+:[A-Za-z]+)'/g)
     ].map((m) => m[1]!)
     expect(own.length).toBeGreaterThan(5)
     const missing = [...server, ...own].filter((c) => !(c in RESPONSE_SCHEMAS))
@@ -40,7 +40,7 @@ describe('the client’s schemas', () => {
       router.indexOf('function onNotification'),
       router.indexOf('// ── Calls')
     )
-    const cases = [...handler.matchAll(/case '([a-z]+:[A-Za-z]+)':/g)].map((m) => m[1]!)
+    const cases = [...handler.matchAll(/case '([a-zA-Z]+:[A-Za-z]+)':/g)].map((m) => m[1]!)
     expect(cases).toContain('server:notify')
     const missing = [...cases, ...BOARD_BROADCASTS, ...SESSION_BROADCASTS].filter(
       (c) => !(c in NOTIFICATION_SCHEMAS)

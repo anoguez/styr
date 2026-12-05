@@ -30,6 +30,6 @@ describe('the channel catalog', () => {
   })
 
   it('names each channel as a domain:call pair', () => {
-    expect(where(() => true).filter((c) => !/^[a-z]+:[A-Za-z]+$/.test(c))).toEqual([])
+    expect(where(() => true).filter((c) => !/^[a-zA-Z]+:[A-Za-z]+$/.test(c))).toEqual([])
   })
 })

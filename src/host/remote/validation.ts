@@ -70,6 +70,37 @@ const line = z.string().max(REMOTE_LIMITS.line)
 const syncStates = z.record(short, remoteSourceSyncStateSchema)
 const count = z.number().int().min(0)
 
+const agentFileWarnings = z.array(z.object({ code: short, message: line })).max(50)
+const agentFileFailed = z.object({
+  ok: z.literal(false),
+  error: z.enum(['not-found', 'conflict', 'too-large', 'invalid', 'exists', 'unsafe', 'failed']),
+  message: line,
+  version: short.optional()
+})
+const agentFileEntry = z.object({
+  id: short,
+  provider: z.enum(['claude', 'codex', 'both']),
+  kind: z.enum(['agent', 'instructions']),
+  scope: z.enum(['global', 'project']),
+  name: line,
+  description: z.string().max(REMOTE_LIMITS.message).optional(),
+  path: remotePathSchema,
+  repoPath: remotePathSchema.optional(),
+  mtime: z.number(),
+  format: z.enum(['markdown', 'toml']),
+  note: z.enum(['imports-agents', 'duplicates-agents']).optional()
+})
+const agentFileWritten = z.union([
+  z.object({
+    ok: z.literal(true),
+    id: short,
+    version: short,
+    warnings: agentFileWarnings.optional(),
+    path: remotePathSchema.optional()
+  }),
+  agentFileFailed
+])
+
 /** The answer to each request the client sends a server. */
 export const RESPONSE_SCHEMAS: Readonly<Record<string, z.ZodType>> = {
   'server:info': remoteServerHelloSchema,
@@ -103,6 +134,23 @@ export const RESPONSE_SCHEMAS: Readonly<Record<string, z.ZodType>> = {
         .max(1000)
     }),
     z.object({ error: z.string().max(REMOTE_LIMITS.message) })
+  ]),
+  'agentFiles:list': z.array(agentFileEntry).max(REMOTE_LIMITS.entries),
+  'agentFiles:read': z.union([
+    z.object({
+      ok: z.literal(true),
+      id: short,
+      content: z.string().max(REMOTE_LIMITS.string),
+      version: short,
+      warnings: agentFileWarnings
+    }),
+    agentFileFailed
+  ]),
+  'agentFiles:write': agentFileWritten,
+  'agentFiles:create': agentFileWritten,
+  'agentFiles:delete': z.union([
+    z.object({ ok: z.literal(true), id: short, path: remotePathSchema.optional() }),
+    agentFileFailed
   ]),
   'git:branches': z.object({
     branches: z.array(line).max(REMOTE_LIMITS.entries),

@@ -29,9 +29,9 @@ const main = sourceFiles(join(ROOT, 'src/main'))
 const hostSource = readFileSync(join(ROOT, 'src/host/channelTable.ts'), 'utf8')
 const desktop = new Set([
   ...matches(main, /ipcMain\.(?:handle|on)\(\s*'([^']+)'/g),
-  ...matches(hostSource, /^\s+'([a-z]+:[A-Za-z]+)': channel\(/gm)
+  ...matches(hostSource, /^\s+'([a-zA-Z]+:[A-Za-z]+)': channel\(/gm)
 ])
-const server = new Set(matches(hostSource, /^\s+'([a-z]+:[A-Za-z]+)': channel\(/gm))
+const server = new Set(matches(hostSource, /^\s+'([a-zA-Z]+:[A-Za-z]+)': channel\(/gm))
 /** Channels the hub answers itself (`hub.ts`), because the PTY size follows focus. */
 const HUB = new Set(['terminal:resize'])
 
