@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { AGENT_STATE_LABELS, shownAgentState } from '@core/agentState.js'
+import { agentStateTitle, shownAgentState } from '@core/agentState.js'
 import { commandForEvent, shortcutHint } from '@core/shortcuts.js'
 import {
   DEFAULT_SHORTCUTS,
@@ -11,7 +11,7 @@ import {
 import { useAgents } from '../hooks/useAgents.js'
 import { useSettings } from '../hooks/useSettings.js'
 import { useTheme } from '../hooks/useTheme.js'
-import { AGENT_TONE } from '../lib/agentTone.js'
+import { agentTone } from '../lib/agentTone.js'
 import { detachedAction } from '../lib/detachedWindow.js'
 import { engineChoice } from '../lib/nativeTerminal/engineChoice.js'
 import { IS_MAC } from '../lib/platform.js'
@@ -127,9 +127,9 @@ export function DetachedTerminal({ sessionId }: { sessionId: string }): ReactNod
       >
         <span
           aria-hidden
-          title={agent && shown ? AGENT_STATE_LABELS[shown] : undefined}
+          title={agent && shown ? agentStateTitle(agent, shown) : undefined}
           className={`size-[7px] shrink-0 rounded-full bg-current ${
-            shown ? AGENT_TONE[shown] : exited ? 'text-faint' : 'text-edge-strong'
+            agent && shown ? agentTone(agent, shown) : exited ? 'text-faint' : 'text-edge-strong'
           } ${shown === 'working' ? 'wd-pulse' : ''}`}
         />
         <span className="min-w-0 truncate text-[12.5px] font-medium text-ink">

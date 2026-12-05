@@ -47,6 +47,19 @@ describe('watching', () => {
     expect(agentStateLabel({ ...working, state: 'waiting' })).toBe('Waiting on you')
   })
 
+  it('lets an idle In Review task outside Dispatch outrank Watching', () => {
+    const shown = shownAgentState('idle', inReview)
+    expect(shown).toBe('waiting')
+    expect(agentStateLabel(idle(1), shown)).toBe('Waiting on you')
+    expect(agentStateTitle(idle(1), shown)).toBe('Waiting on you')
+    expect(
+      shownAgents(new Map([['TASK-1', idle(1)]]), [{ id: 'TASK-1', ...inReview }]).get('TASK-1')
+    ).toMatchObject({
+      state: 'waiting',
+      background: { running: 1 }
+    })
+  })
+
   it('keeps Waiting on you when the board shows an idle review that way', () => {
     expect(agentStateLabel(idle(1), 'waiting')).toBe('Waiting on you')
   })

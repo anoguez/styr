@@ -39,6 +39,22 @@ describe('readAgentStatus background tasks', () => {
     })
   })
 
+  it('drops it on the next event, and on a terminal exit', () => {
+    write('Stop', { background_tasks: [{ status: 'running' }] })
+    expect(readAgentStatus(settings, 'TASK-0001')?.background).toEqual({ running: 1 })
+    write('UserPromptSubmit', { prompt: 'go' })
+    expect(readAgentStatus(settings, 'TASK-0001')?.background).toBeUndefined()
+    write('Stop', { background_tasks: [{ status: 'running' }] })
+    write('TerminalExit', null)
+    expect(readAgentStatus(settings, 'TASK-0001')).toMatchObject({ state: 'exited' })
+    expect(readAgentStatus(settings, 'TASK-0001')?.background).toBeUndefined()
+  })
+
+  it('has no field for a record that carries none, as a Codex stop does', () => {
+    write('Stop', { session_id: 'thread-1' })
+    expect(readAgentStatus(settings, 'TASK-0001')?.background).toBeUndefined()
+  })
+
   it('has no field for none running, a missing list or another state', () => {
     write('Stop', { background_tasks: [{ status: 'completed' }] })
     expect(readAgentStatus(settings, 'TASK-0001')?.background).toBeUndefined()

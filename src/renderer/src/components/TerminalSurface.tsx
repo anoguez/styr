@@ -749,6 +749,7 @@ export function TerminalSurface({
           fallbackCwd={session.cwd}
           isAgent={agent}
           agentState={shownState ?? agentStatus?.state}
+          background={agentStatus?.background}
           subagents={runningSubagents(agentStatus)}
           taskStatus={session.taskId ? taskStatus : undefined}
           blocksOn={blocksOn || blockList}

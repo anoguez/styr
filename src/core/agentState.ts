@@ -212,6 +212,11 @@ export function compareAgentStatus(a: AgentStatus, b: AgentStatus): number {
  * fires it with no turn in flight, so it is not work. PreToolUse flips back to working after you
  * answer a permission prompt, which Notification would otherwise leave stuck on waiting.
  */
+/**
+ * `background_tasks` is read from the status record's payload by `agentStore.readAgentStatus`, not
+ * through `AgentProvider`: the record carries no provider, and the field name is the neutral one
+ * (a CLI that sends none just has no field).
+ */
 export const EVENT_STATE: Record<string, AgentState> = {
   SessionStart: 'ready',
   UserPromptSubmit: 'working',
@@ -226,7 +231,8 @@ export const EVENT_STATE: Record<string, AgentState> = {
  * turn on an In Review task left outside Dispatch reads _Waiting on you_: nothing else will move that
  * work forward. A dispatched task stays _Idle_ — Dispatch picks the review up, so only a real prompt
  * (permission, a question) is waiting. Display only: Dispatch slots and the "ask once it stops"
- * guards read the hook's state, where this agent is idle.
+ * guards read the hook's state, where this agent is idle. A watching agent on such a task also reads
+ * _Waiting on you_: the review still needs you, so that outranks Watching (`agentStateLabel`).
  */
 export function shownAgentState(
   state: AgentState,
