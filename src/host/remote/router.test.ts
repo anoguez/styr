@@ -8,8 +8,7 @@ import type {
 } from '@core/types.js'
 import { DEFAULT_SHORTCUTS } from '@core/types.js'
 import { PROTOCOL_VERSION } from '../rpc/jsonRpc.js'
-import { globalsForServer } from './settings.js'
-import { HELLO, remoteSettings, remoteTask, settle } from './remoteFixture.js'
+import { HELLO, remoteTask, settle } from './remoteFixture.js'
 import { TERMINAL_RESET } from './terminals.js'
 import { AT, COUNTS, LOCAL_SETTINGS, setup } from './routerFixture.js'
 
@@ -454,33 +453,76 @@ describe('remote router: settings and local-only actions', () => {
     expect(t.devbox.state.settings.default).toEqual({ shell: '/bin/fish' })
   })
 
-  it.each(['externalSources', 'nativeTerminal', 'worklog', 'office', 'remoteWorkspaces'])(
-    'saves the %s experimental switch here only and never sends it to the server',
-    async (flag) => {
-      const t = setup({ active: 'remote-main' })
-      t.router.refresh()
-      await t.connectAll()
-      const global = {
+  describe('saving to an older, strict server', () => {
+    const OLD = Object.keys(DEFAULT_SHORTCUTS).filter((command) => command !== 'viewOffice')
+    const change = (workspace: object = {}, shortcuts: object = {}) => ({
+      workspaceId: 'remote-main',
+      workspace,
+      global: {
         storageDir: '/Users/me/Styr',
         activeWorkspaceId: 'remote-main',
         updates: { checkAutomatically: true },
-        shortcuts: {},
-        experimental: { remoteWorkspaces: true, [flag]: true }
+        shortcuts,
+        experimental: { remoteWorkspaces: true }
       }
-      await t.call('settings:save', { workspaceId: 'remote-main', workspace: {}, global })
-      expect(t.savedGlobal).toEqual([global])
-      const save = t.devbox.server.calls.find(([m]) => m === 'settings:save')![1][0] as {
-        global: { experimental: Record<string, boolean> }
-      }
-      expect(save.global.experimental[flag]).not.toBe(true)
+    })
+    const connected = async () => {
+      const t = setup({ active: 'remote-main' })
+      t.devbox.state.knownShortcuts = OLD
+      t.router.refresh()
+      await t.connectAll()
+      return t
     }
-  )
+    const sent = (t: Awaited<ReturnType<typeof connected>>) =>
+      t.devbox.server.calls.find(([m]) => m === 'settings:save')![1][0] as {
+        global: { shortcuts: Record<string, string[]>; experimental: Record<string, boolean> }
+      }
 
-  it('sends an older server no shortcut it does not know', () => {
-    const current = remoteSettings({ shortcuts: { ...DEFAULT_SHORTCUTS, quickOpen: ['mod+j'] } })
-    const sent = globalsForServer(current)
-    expect(Object.keys(sent.shortcuts)).toEqual(['quickOpen'])
-    expect(sent.shortcuts.quickOpen).toEqual(['mod+j'])
+    it('saves with this build’s default for a shortcut the server lacks', async () => {
+      const t = await connected()
+      await t.call('settings:save', change({ shell: '/bin/fish' }))
+      expect(t.devbox.state.settings.default).toEqual({ shell: '/bin/fish' })
+      expect(Object.keys(sent(t).global.shortcuts)).not.toContain('viewOffice')
+    })
+
+    it('still sends a binding the server has and the user changed', async () => {
+      const t = await connected()
+      t.devbox.state.globals = { shortcuts: { ...DEFAULT_SHORTCUTS, quickOpen: ['mod+j'] } }
+      await t.call('settings:save', change())
+      expect(sent(t).global.shortcuts).toEqual({ quickOpen: ['mod+j'] })
+    })
+
+    it('says the server is older when the refusal is about a shortcut', async () => {
+      const t = await connected()
+      // A binding this build sends that the server's strict schema does not list.
+      t.devbox.state.globals = { shortcuts: { ...DEFAULT_SHORTCUTS, quickOpen: ['mod+j'] } }
+      t.devbox.state.knownShortcuts = []
+      await expect(t.call('settings:save', change())).rejects.toThrow(
+        /app settings were saved; the workspace settings were not.*does not know a shortcut/
+      )
+    })
+
+    it('claims no cause when a workspace value is what the server refused', async () => {
+      const t = await connected()
+      const failed = t.call('settings:save', change({ shell: 'bad' }))
+      await expect(failed).rejects.toThrow(/the workspace settings were not: devbox refused them/)
+      await expect(failed).rejects.toThrow(/workspace\.shell: Invalid input/)
+      await expect(failed).rejects.not.toThrow(/older|update/i)
+    })
+
+    it.each(['externalSources', 'nativeTerminal', 'worklog', 'office', 'remoteWorkspaces'])(
+      'sends the server its own experimental object, not the %s switch',
+      async (flag) => {
+        const t = await connected()
+        const own = { externalSources: false, nativeTerminal: false, worklog: false, office: false }
+        t.devbox.state.globals = { experimental: { ...own, remoteWorkspaces: false } as never }
+        const global = change().global
+        global.experimental = { remoteWorkspaces: true, [flag]: true } as never
+        await t.call('settings:save', { ...change(), global })
+        expect(t.savedGlobal).toEqual([global])
+        expect(sent(t).global.experimental).toEqual({ ...own, remoteWorkspaces: false })
+      }
+    )
   })
 
   it('gives each server this machine’s External sources switch on connect and on a change', async () => {

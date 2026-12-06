@@ -778,5 +778,8 @@ computer uploads the local bundle.
 A Save sends the server its own app-level settings back (`globalsForServer`, `host/remote/settings.ts`).
 Answers are parsed with this build's schema, which fills defaults the server may not know — an older
 server's strict `shortcuts` rejects a command added since (`viewOffice`) with `Invalid params`. So
-shortcut entries still at this build's default are left out. If a server still answers
-`INVALID_PARAMS`, the Save says the server is older and to update it.
+shortcut entries still at this build's default are left out. The trimming covers shortcuts only: a
+future enum-typed or `.strict()` setting needs the same treatment. If a server still answers
+`INVALID_PARAMS`, the Save says the server is older only when the issue is in `shortcuts`; any other
+refusal gets a neutral message with the first issue. Either way it says the app settings were saved
+and the workspace ones were not.
