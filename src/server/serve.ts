@@ -23,6 +23,7 @@ import { createNetworkAccess, forwardToHub } from './networkAccess.js'
 import { CTL } from './ctl.js'
 import { listen } from './socket.js'
 import { createServerUpgrade } from './upgrade.js'
+import { serverMcpEntry } from './mcpEntry.js'
 import { nodeUpgradePorts } from './upgradePorts.js'
 
 export interface ServeOptions {
@@ -92,7 +93,7 @@ export async function serve(options: ServeOptions): Promise<void> {
     terminalData: (id, output) => hub.terminalData(id, output),
     terminalExited: (id) => hub.terminalExited(id),
     spawn: nodePtySpawn,
-    mcpEntry: () => join(options.root, 'out', 'server', 'mcp', 'index.mjs'),
+    mcpEntry: () => serverMcpEntry(options.root),
     processMetrics: serverMetrics()
   })
   // `--listen` adds the pairing controls, answered on the Unix socket only (the gate refuses them).

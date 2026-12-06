@@ -106,3 +106,43 @@ describe('pointsAt', () => {
     expect(pointsAt('/a/B/index.mjs', '/a/b/index.mjs', 'darwin')).toBe(false)
   })
 })
+
+describe('a server install registers the stable current path', () => {
+  const STABLE = '/home/agent/.styr/server/current/out/server/mcp/index.mjs'
+  const OLD = '/home/agent/.styr/server/0.44.0/out/server/mcp/index.mjs'
+  const linux = (provider: 'claude' | 'codex') => ({
+    ...target(provider),
+    shell: resolveShell('/bin/bash', 'linux'),
+    platform: 'linux' as const
+  })
+  const check = (out: ShellRun, exists = true) =>
+    checkMcpSetup(
+      linux('claude'),
+      STABLE,
+      async () => out,
+      () => exists
+    )
+
+  it('is registered however many upgrades follow, because the path does not change', async () => {
+    expect((await check(claudeOut(STABLE))).state).toBe('registered')
+  })
+
+  it('reports a registered versioned path as stale, remedied by the stable path', async () => {
+    const report = await check(claudeOut(OLD))
+    expect(report.state).toBe('stale')
+    expect(report.registeredEntry).toBe(OLD)
+    expect(report.removeCommand).toBe('claude mcp remove styr -s user')
+    expect(report.installCommand).toBe(`claude mcp add styr --scope user -- node '${STABLE}'`)
+  })
+
+  it('does not accept an unrelated path, and reports a missing entry file as stale', async () => {
+    expect((await check(claudeOut('/elsewhere/current/out/server/mcp/index.mjs'))).state).toBe(
+      'stale'
+    )
+    expect((await check(claudeOut(STABLE), false)).state).toBe('stale')
+  })
+
+  it('is missing when nothing is registered', async () => {
+    expect((await check(CLAUDE_MISSING)).state).toBe('missing')
+  })
+})

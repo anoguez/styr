@@ -152,7 +152,11 @@ server is running.
 The server stores its workspaces under its own `storageDir` (default `~/Styr`), with the same
 layout and settings files as the desktop app. Agents, hooks and the MCP server are configured on
 the server's machine exactly as on a desktop. Every agent gets `STYR_WORKSPACE_ID`, and the MCP
-server entry is `out/server/mcp/index.mjs`, bundled beside the server. Auto-run, the breaker and
+server entry is `out/server/mcp/index.mjs`, bundled beside the server. A standard install
+(`<base>/<version>/` with `<base>/current` a symlink to it) registers the `<base>/current/...` path,
+so the registration outlives upgrades; a registration made before this change names a versioned
+folder and shows as stale once, until the user re-registers it from Settings → Integrations. A dev
+run or custom `--root` keeps the versioned path. Auto-run, the breaker and
 the pause reasons live in the server process, so they outlive every client, and the Auto-run flag is
 saved in the workspace's settings. A deleted
 workspace folder goes to `~/.styr/trash/`, because headless Linux has no trash. An uncaught error
