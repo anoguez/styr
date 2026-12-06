@@ -13,6 +13,24 @@ import {
 import type { Task, TerminalSessionInfo } from '@core/types.js'
 import { findTaskSession } from '../lib/terminalSessions.js'
 
+const COLUMN_OF: Record<Task['status'], 0 | 1 | 2 | 3> = {
+  backlog: 0,
+  in_progress: 1,
+  in_review: 2,
+  done: 3
+}
+
+/** Tasks per column, as the wall board shows them. */
+export function boardCounts(tasks: readonly Task[]): OfficeData['board'] {
+  const counts: [number, number, number, number] = [0, 0, 0, 0]
+  for (const task of tasks) {
+    if (task.archivedAt) continue
+    const column = COLUMN_OF[task.status]
+    counts[column] = (counts[column] ?? 0) + 1
+  }
+  return counts
+}
+
 export interface OfficeData {
   cast: OfficeCast
   studio: Studio
@@ -20,6 +38,8 @@ export interface OfficeData {
   now: Date
   /** The last agent events seen since the app started, newest first. */
   events: OfficeEvent[]
+  /** Tasks per column (Backlog, In Progress, In Review, Done), archived ones left out: the wall board's notes. */
+  board: readonly [number, number, number, number]
 }
 
 /**
@@ -75,7 +95,12 @@ export function useOffice({
       diffStats,
       now
     })
-    return { cast, studio: studioFor(enabled ? tasks : [], now), now }
+    return {
+      cast,
+      studio: studioFor(enabled ? tasks : [], now),
+      now,
+      board: boardCounts(enabled ? tasks : [])
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `clock` is read, not a trigger
   }, [enabled, tasks, agents, sessions, workspaceId, queued, diffStats, active, visible])
 

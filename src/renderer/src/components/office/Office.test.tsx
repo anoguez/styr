@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, createElement, type ReactElement } from 'react'
+import { act, createElement, createRef, type ReactElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OFFICE_DESKS, type OfficeAgent, type OfficeCast, type OfficeState } from '@core/office.js'
@@ -68,7 +68,8 @@ function data(cast: OfficeCast, events: OfficeEvent[] = []): OfficeData {
     cast,
     studio: studioFor([], new Date(2026, 5, 10, 12)),
     now: new Date(2026, 5, 10, 12),
-    events
+    events,
+    board: [1, 2, 0, 3]
   }
 }
 
@@ -203,42 +204,46 @@ describe('Office', () => {
 })
 
 describe('OfficeStage', () => {
-  it('seats six agents as desk buttons with an accessible name, and counts the rest', () => {
-    const agents = Array.from({ length: 8 }, (_, i) => agent(`T${i}`, 'working'))
-    const onSelect = vi.fn()
+  const stage = (cast: OfficeCast, selectedId: string | undefined, onSelect = vi.fn()): void =>
     render(
       createElement(OfficeStage, {
-        cast: castOf(...agents),
-        selectedId: 'T1',
+        cast,
+        selectedId,
         onSelect,
         level: { level: 4, into: 120, perLevel: 500, fraction: 0.24 },
-        timeOfDay: 'night'
+        now: new Date(2026, 5, 10, 21, 5),
+        timeOfDay: 'night',
+        canvasRef: createRef<HTMLCanvasElement>()
       })
     )
-    const desks = [...byLabel('Desks')!.querySelectorAll('button')]
+
+  it('seats six agents as desk buttons with an accessible name, and names the counts on the canvas', () => {
+    const agents = Array.from({ length: 8 }, (_, i) =>
+      agent(`T${i}`, i === 0 ? 'waiting' : 'working')
+    )
+    const onSelect = vi.fn()
+    stage(castOf(...agents), 'T1', onSelect)
+    const desks = [...host.querySelectorAll('button')]
     expect(desks).toHaveLength(6)
-    expect(desks[0]!.getAttribute('aria-label')).toBe('T0, Working: Title of T0')
+    expect(desks[0]!.getAttribute('aria-label')).toBe('T0, Waiting on you: Title of T0')
     expect(desks[1]!.getAttribute('aria-pressed')).toBe('true')
-    expect(host.textContent).toContain('+2 more')
+    expect(host.querySelector('canvas')!.getAttribute('aria-label')).toBe(
+      'Pixel office: eight agents, one waiting on you, seven working, two without a desk'
+    )
     expect(host.textContent).toContain('LV 4')
-    expect(host.textContent).toContain('Placeholder')
+    expect(host.textContent).toContain('NIGHT · 21:05')
     click(desks[3])
     expect(onSelect).toHaveBeenCalledWith('T3')
   })
 
-  it('leaves empty desks as plain boxes, with no "+N more"', () => {
-    render(
-      createElement(OfficeStage, {
-        cast: castOf(agent('A', 'break')),
-        selectedId: 'A',
-        onSelect: vi.fn(),
-        level: { level: 1, into: 0, perLevel: 500, fraction: 0 },
-        timeOfDay: 'day'
-      })
-    )
-    expect(byLabel('Desks')!.querySelectorAll('button')).toHaveLength(1)
-    expect(byLabel('Desks')!.textContent).toContain('Empty')
-    expect(host.textContent).not.toContain('more')
+  it('puts an agent on a break at the coffee machine, and says when the office is empty', () => {
+    stage(castOf(agent('A', 'break')), 'A')
+    const button = host.querySelector('button')!
+    expect(button.style.left).toBe(`${4 * 2}px`)
+    expect(button.getAttribute('aria-pressed')).toBe('true')
+    stage(castOf(), undefined)
+    expect(host.querySelectorAll('button')).toHaveLength(0)
+    expect(host.textContent).toContain('Nobody is in the office yet')
   })
 })
 

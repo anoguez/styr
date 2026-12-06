@@ -1,8 +1,10 @@
-import { useState, type ReactNode } from 'react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { OFFICE_DESKS, timeOfDay, type OfficeAgent } from '@core/office.js'
 import { levelFor } from '@core/officeStudio.js'
 import type { OfficeData } from '../../hooks/useOffice.js'
 import type { OfficeActionId } from '../../lib/officeView.js'
+import type { SceneModel } from '../../lib/office/scene.js'
+import { useOfficeScene } from './useOfficeScene.js'
 import { OfficePanel } from './OfficePanel.js'
 import { OfficeRoster } from './OfficeRoster.js'
 import { OfficeStage } from './OfficeStage.js'
@@ -21,8 +23,8 @@ function bannerDismissed(): boolean {
 }
 
 /**
- * The Office view (experimental): the board's agents as a team at work. The scene is a placeholder
- * until the pixel art lands; the panel, roster, Studio and ticker are real and read `OfficeData`.
+ * The Office view (experimental): the board's agents as a team at work. The pixel scene is drawn by
+ * `useOfficeScene`; the panel, roster, Studio and ticker are real and read `OfficeData`.
  */
 export function Office({
   office,
@@ -34,11 +36,26 @@ export function Office({
   diffTaskIds: ReadonlySet<string>
   onAction: (action: OfficeActionId, agent: OfficeAgent) => void
 }): ReactNode {
-  const { cast, studio, now, events } = office
+  const { cast, studio, now, events, board } = office
   const [picked, setPicked] = useState<string>()
   const [banner, setBanner] = useState(() => !bannerDismissed())
   // Nothing picked, or the pick left the office: the most urgent agent.
   const selected = cast.agents.find((agent) => agent.taskId === picked) ?? cast.agents[0]
+
+  const night = timeOfDay(now) === 'night'
+  const sceneRef = useRef<HTMLCanvasElement>(null)
+  const portraitRef = useRef<HTMLCanvasElement>(null)
+  const model = useMemo<SceneModel>(
+    () => ({
+      seated: cast.seated,
+      overflow: cast.overflow,
+      selectedId: selected?.taskId,
+      night,
+      board
+    }),
+    [cast, selected?.taskId, night, board]
+  )
+  useOfficeScene({ sceneRef, portraitRef, model, portrait: selected })
 
   const dismiss = (): void => {
     setBanner(false)
@@ -85,7 +102,9 @@ export function Office({
           selectedId={selected?.taskId}
           onSelect={setPicked}
           level={levelFor(studio.xp)}
-          timeOfDay={timeOfDay(now)}
+          now={now}
+          timeOfDay={night ? 'night' : 'day'}
+          canvasRef={sceneRef}
         />
         <OfficeTicker events={events} />
       </div>
@@ -104,6 +123,7 @@ export function Office({
             agent={selected}
             hasDiff={diffTaskIds.has(selected.taskId)}
             onAction={onAction}
+            portraitRef={portraitRef}
           />
         ) : null}
         <OfficeRoster agents={cast.agents} selectedId={selected?.taskId} onSelect={setPicked} />

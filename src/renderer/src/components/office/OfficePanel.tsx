@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { ReactNode, RefObject } from 'react'
 import { OFFICE_STATE_LABELS, type OfficeAgent } from '@core/office.js'
 import {
   OFFICE_ACTION_LABELS,
@@ -12,11 +12,14 @@ import { Button } from '../ui.js'
 export function OfficePanel({
   agent,
   hasDiff,
-  onAction
+  onAction,
+  portraitRef
 }: {
   agent: OfficeAgent
   hasDiff: boolean
   onAction: (action: OfficeActionId, agent: OfficeAgent) => void
+  /** The 24×24 canvas the scene's loop draws this agent's portrait into. */
+  portraitRef?: RefObject<HTMLCanvasElement | null>
 }): ReactNode {
   const tone = OFFICE_TONE[agent.state]
   const { primary, secondary } = officeActions(agent, hasDiff)
@@ -26,15 +29,25 @@ export function OfficePanel({
       aria-label="Selected agent"
       className="flex flex-col gap-3 rounded-xl border border-edge-strong bg-surface p-3.5"
     >
-      <div className="flex flex-col gap-1">
-        <span className={`flex items-center gap-1.5 text-[12.5px] font-medium ${tone}`}>
-          <span aria-hidden className="size-[7px] rounded-full bg-current" />
-          {OFFICE_STATE_LABELS[agent.state]}
-        </span>
-        <span className="font-mono text-[11px] text-dim">
-          {agent.taskId} · {agent.who}
-          {agent.where ? ` · ${agent.where}` : ''}
-        </span>
+      <div className="flex items-center gap-3">
+        <canvas
+          ref={portraitRef}
+          width={24}
+          height={24}
+          aria-hidden
+          className="size-12 shrink-0 rounded-[10px] border border-edge bg-chrome"
+          style={{ imageRendering: 'pixelated' }}
+        />
+        <div className="flex min-w-0 flex-col gap-1">
+          <span className={`flex items-center gap-1.5 text-[12.5px] font-medium ${tone}`}>
+            <span aria-hidden className="size-[7px] rounded-full bg-current" />
+            {OFFICE_STATE_LABELS[agent.state]}
+          </span>
+          <span className="font-mono text-[11px] text-dim">
+            {agent.taskId} · {agent.who}
+            {agent.where ? ` · ${agent.where}` : ''}
+          </span>
+        </div>
       </div>
       <span className="text-[13.5px] font-semibold leading-snug text-ink text-pretty">
         {agent.title}
