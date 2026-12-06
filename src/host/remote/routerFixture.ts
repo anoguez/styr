@@ -6,6 +6,7 @@ import type {
   WorkspaceInfo,
   WorkspaceOverview
 } from '@core/types.js'
+import { RPC_ERRORS, RpcError } from '../rpc/jsonRpc.js'
 import { RemoteConnection } from './connection.js'
 import {
   HELLO,
@@ -31,7 +32,11 @@ export function hostServer(names: Record<string, string>, sessionPrefix = 's') {
     sessions: [] as TerminalSessionInfo[],
     backlog: {} as Record<string, TerminalOutput>,
     settings: {} as Record<string, Partial<Settings>>,
-    experimental: undefined as { externalSources: boolean } | undefined
+    experimental: undefined as { externalSources: boolean } | undefined,
+    /** Set: an older, strict server that knows only these shortcut commands. */
+    knownShortcuts: undefined as string[] | undefined,
+    /** Set: this server's own app-level settings (`settings:get`'s global part). */
+    globals: {} as Partial<Settings>
   }
   const overview = (): WorkspaceOverview => ({
     activeId: state.active,
@@ -89,10 +94,28 @@ export function hostServer(names: Record<string, string>, sessionPrefix = 's') {
       remoteSettings({
         activeWorkspaceId: state.active,
         openFilesWith: 'Visual Studio Code',
+        ...state.globals,
         ...state.settings[String(id ?? state.active)]
       }),
     'settings:save': ([change]) => {
-      const { workspaceId, workspace } = change as { workspaceId: string; workspace: object }
+      const { workspaceId, workspace, global } = change as {
+        workspaceId: string
+        workspace: Record<string, unknown>
+        global: { shortcuts?: Record<string, unknown> }
+      }
+      const unknown = Object.keys(global.shortcuts ?? {}).find(
+        (command) => state.knownShortcuts && !state.knownShortcuts.includes(command)
+      )
+      if (unknown) {
+        throw new RpcError(RPC_ERRORS.INVALID_PARAMS, 'Invalid params', [
+          { path: ['global', 'shortcuts'], message: `Unrecognized key: "${unknown}"` }
+        ])
+      }
+      if (workspace.shell === 'bad') {
+        throw new RpcError(RPC_ERRORS.INVALID_PARAMS, 'Invalid params', [
+          { path: ['workspace', 'shell'], message: 'Invalid input' }
+        ])
+      }
       state.settings[workspaceId] = { ...state.settings[workspaceId], ...workspace }
       return {}
     }

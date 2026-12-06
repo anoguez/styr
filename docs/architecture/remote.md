@@ -772,3 +772,14 @@ computer uploads the local bundle.
   embedded hashes, ssh in batch mode, and the scp → `ssh … cat` fallback.
 - `host/remote/session.test.ts`, and the protocol cases in `connection.test.ts` and
   `router.test.ts`; `server/orphans.test.ts`.
+
+## Saving to an older server
+
+A Save sends the server its own app-level settings back (`globalsForServer`, `host/remote/settings.ts`).
+Answers are parsed with this build's schema, which fills defaults the server may not know — an older
+server's strict `shortcuts` rejects a command added since (`viewOffice`) with `Invalid params`. So
+shortcut entries still at this build's default are left out. The trimming covers shortcuts only: a
+future enum-typed or `.strict()` setting needs the same treatment. If a server still answers
+`INVALID_PARAMS`, the Save says the server is older only when the issue is in `shortcuts`; any other
+refusal gets a neutral message with the first issue. Either way it says the app settings were saved
+and the workspace ones were not.
