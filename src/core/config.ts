@@ -150,6 +150,7 @@ export function shippedSettings(): Settings {
       externalSources: false,
       nativeTerminal: false,
       worklog: false,
+      office: false,
       remoteWorkspaces: false
     },
     taskDefaults: { orchestrate: true, useWorktree: false },

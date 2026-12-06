@@ -43,6 +43,10 @@ a board you can see, and in plain files you can read.
 - **Worklog** (experimental, switch it on in Settings → Experimental). A third view (`⌃3`) reads
   each task's agent transcripts into the tokens used and sessions run per task per day, by week,
   day or month, and copies the table straight into a spreadsheet or a CSV.
+- **Office** (experimental, switch it on in Settings → Experimental). A view (`⌃4`) that shows the
+  board's agents as a team at work: who is working, waiting on you or on a break, a panel for each,
+  a roster, a Studio card with levels and a day streak, and a ticker of what they just did. The pixel
+  scene itself is still a placeholder.
 - **Chats you can resume.** Each task remembers its conversations, whichever agent ran them, and
   resumes each through its own CLI. Close the app, come back tomorrow, and pick up where the agent
   left off.

@@ -8,9 +8,10 @@ import {
   menuAccelerator,
   isReserved,
   setPrimaryModifier,
+  SHORTCUT_SCOPES,
   type ShortcutKeyEvent
 } from './shortcuts.js'
-import { DEFAULT_SHORTCUTS } from './types.js'
+import { DEFAULT_SHORTCUTS, type ShortcutCommand } from './types.js'
 
 function key(
   name: string,
@@ -108,16 +109,31 @@ describe('where Control is the primary modifier (Windows)', () => {
   })
 })
 
+describe('viewOffice', () => {
+  it('is bound to Control+4, which no other window command uses', () => {
+    expect(DEFAULT_SHORTCUTS.viewOffice).toEqual(['ctrl+4'])
+    const users = Object.entries(DEFAULT_SHORTCUTS).filter(
+      ([command, keys]) =>
+        SHORTCUT_SCOPES[command as ShortcutCommand] === 'window' && keys.includes('ctrl+4')
+    )
+    expect(users.map(([command]) => command)).toEqual(['viewOffice'])
+  })
+})
+
 describe('commandEnabled', () => {
   const off = {
     externalSources: false,
     nativeTerminal: false,
     worklog: false,
+    office: false,
     remoteWorkspaces: false
   }
   it('turns a feature’s commands off with its experimental flag', () => {
     expect(commandEnabled('viewWorklog', off)).toBe(false)
     expect(commandEnabled('viewWorklog', { ...off, worklog: true })).toBe(true)
+    expect(commandEnabled('viewOffice', off)).toBe(false)
+    expect(commandEnabled('viewOffice', { ...off, office: true })).toBe(true)
+    expect(commandEnabled('viewOffice', { ...off, worklog: true })).toBe(false)
     expect(commandEnabled('viewInbox', off)).toBe(true)
   })
 })

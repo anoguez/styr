@@ -1,4 +1,4 @@
-import type { ShortcutCommand, Task, TrayCommand } from '@core/types.js'
+import type { ExperimentalSettings, ShortcutCommand, Task, TrayCommand } from '@core/types.js'
 import type { AgentRow } from './agentRows.js'
 import type { SectionId } from '../components/settings/sections.js'
 import type { PaletteMode } from './paletteMode.js'
@@ -8,7 +8,20 @@ import { isTerminalCommand, type TerminalCommand } from './terminalCommands.js'
 /** The What's new dialog: this version's notes (or those since `since`), or an update's notes. */
 export type WhatsNewRequest = { mode: 'installed'; since?: string } | { mode: 'incoming' }
 
-export type View = 'board' | 'inbox' | 'worklog'
+export type View = 'board' | 'inbox' | 'worklog' | 'office'
+
+/**
+ * The view to show: the Worklog and the Office are experimental, so with one switched off a
+ * remembered view of it shows the board.
+ */
+export function effectiveView(
+  view: View,
+  experimental: Pick<ExperimentalSettings, 'worklog' | 'office'> | undefined
+): View {
+  if (view === 'worklog' && !experimental?.worklog) return 'board'
+  if (view === 'office' && !experimental?.office) return 'board'
+  return view
+}
 
 /** The New task / edit dialog: a new task may start from a preset picked in the palette. */
 export type TaskDialogState =
@@ -200,6 +213,8 @@ export function runShortcutCommand(command: ShortcutCommand, port: CommandPort):
       return dispatch({ type: 'setView', view: 'inbox' })
     case 'viewWorklog':
       return dispatch({ type: 'setView', view: 'worklog' })
+    case 'viewOffice':
+      return dispatch({ type: 'setView', view: 'office' })
     case 'settings':
       return dispatch({ type: 'openSettings' })
     case 'toggleTerminal':
