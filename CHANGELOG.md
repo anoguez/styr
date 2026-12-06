@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.52.0](https://github.com/anoguez/styr/compare/v0.51.0...v0.52.0) (2026-12-06)
+
+
+### Features
+
+* **dx:** check dependencies and Electron's binary before dev, build and test ([#324](https://github.com/anoguez/styr/issues/324)) ([6a6f347](https://github.com/anoguez/styr/commit/6a6f34751423bf59fbee48abe8114d0dbc874fee))
+* **office:** desks follow active work only, wall kanban shows the real board ([#325](https://github.com/anoguez/styr/issues/325)) ([e299fc9](https://github.com/anoguez/styr/commit/e299fc993683fe4cbd369ae900aae8d506c48e78))
+* **office:** experimental Office view, part 1 (switch, tab, model, panel, studio) ([#322](https://github.com/anoguez/styr/issues/322)) ([1951bea](https://github.com/anoguez/styr/commit/1951bea594beade391a86dd0428346985d294dbb))
+* **office:** the pixel office scene (canvas, sprites, animation) ([#323](https://github.com/anoguez/styr/issues/323)) ([2d0f617](https://github.com/anoguez/styr/commit/2d0f6175ce9a16d333d1ccc6ab287ae565753140))
+
+
+### Bug Fixes
+
+* **server:** register the MCP server through the stable current path ([#320](https://github.com/anoguez/styr/issues/320)) ([0e8342e](https://github.com/anoguez/styr/commit/0e8342e58800650c20669577a7ec789b0e181b6b))
+
 ## [0.51.0](https://github.com/anoguez/styr/compare/v0.50.0...v0.51.0) (2026-12-05)
 
 
