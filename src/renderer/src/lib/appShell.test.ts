@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { SHORTCUT_COMMANDS, type ShortcutCommand, type Task } from '@core/types.js'
 import {
   appShellReducer as reduce,
+  effectiveView,
   initialAppShell,
   runShortcutCommand,
   runTrayCommand,
@@ -144,6 +145,7 @@ describe('runShortcutCommand', () => {
     expect(after('commandPalette').palette).toBe('command')
     expect(after('viewInbox').view).toBe('inbox')
     expect(after('viewWorklog').view).toBe('worklog')
+    expect(after('viewOffice').view).toBe('office')
     expect(after('settings').settings).toEqual({ section: undefined })
     expect(after('toggleAgents').agentsOpen).toBe(false)
     expect(after('orchestrate').confirmDispatch).toBe(true)
@@ -206,5 +208,21 @@ describe('runTrayCommand', () => {
     runTrayCommand('stopAutoRun', run, (action) => actions.push(action))
     expect(run).not.toHaveBeenCalled()
     expect(actions.reduce(reduce, initial).confirmAutoStop).toBe(true)
+  })
+})
+
+describe('effectiveView', () => {
+  const off = { worklog: false, office: false }
+  it('shows the board for a remembered experimental view whose switch is off', () => {
+    expect(effectiveView('office', off)).toBe('board')
+    expect(effectiveView('office', { ...off, worklog: true })).toBe('board')
+    expect(effectiveView('worklog', off)).toBe('board')
+    expect(effectiveView('office', undefined)).toBe('board')
+  })
+  it('shows the view when its switch is on, and never touches the others', () => {
+    expect(effectiveView('office', { ...off, office: true })).toBe('office')
+    expect(effectiveView('worklog', { ...off, worklog: true })).toBe('worklog')
+    expect(effectiveView('inbox', off)).toBe('inbox')
+    expect(effectiveView('board', off)).toBe('board')
   })
 })

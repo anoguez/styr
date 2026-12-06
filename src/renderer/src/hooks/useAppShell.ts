@@ -6,7 +6,7 @@ const VIEW_KEY = 'styr:view'
 function savedView(): View {
   try {
     const saved = localStorage.getItem(VIEW_KEY)
-    return saved === 'inbox' || saved === 'worklog' ? saved : 'board'
+    return saved === 'inbox' || saved === 'worklog' || saved === 'office' ? saved : 'board'
   } catch {
     return 'board'
   }

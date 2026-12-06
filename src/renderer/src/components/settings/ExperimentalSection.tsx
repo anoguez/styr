@@ -33,6 +33,12 @@ export function ExperimentalSection({ draft, patch }: SectionProps): ReactNode {
           onChange={(worklog) => patch({ experimental: { ...draft.experimental, worklog } })}
         />
         <SwitchRow
+          label="Office"
+          hint="The board's agents shown as a team at work, with a panel for each, a team roster, levels and a ticker of what they just did. Adds an Office tab to the header."
+          checked={draft.experimental.office}
+          onChange={(office) => patch({ experimental: { ...draft.experimental, office } })}
+        />
+        <SwitchRow
           label="Remote workspaces"
           hint="Boards that live on another machine running styr serve, reached over ssh, so agents and Auto-run keep going while this computer is closed. Adds a Remote page. Off, remote workspaces stay listed but never connect."
           checked={draft.experimental.remoteWorkspaces}

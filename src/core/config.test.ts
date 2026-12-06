@@ -71,6 +71,17 @@ describe('setting keys', () => {
   })
 })
 
+describe('experimental.office', () => {
+  it('is off by default, an app-level switch, and kept when switched on', () => {
+    const schema = settingsSchema.shape.experimental
+    expect(schema.parse(undefined).office).toBe(false)
+    expect(schema.parse({}).office).toBe(false)
+    expect(schema.parse({ office: true }).office).toBe(true)
+    expect(GLOBAL_SETTING_KEYS).toContain('experimental')
+    expect(WORKSPACE_SETTING_KEYS).not.toContain('experimental')
+  })
+})
+
 describe('autoDispatchLimits', () => {
   const schema = settingsSchema.shape.autoDispatchLimits
   const limits = { launchesPerHour: 20, failures: 3, reviews: 3 }

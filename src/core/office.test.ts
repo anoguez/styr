@@ -1,0 +1,249 @@
+import { describe, expect, it } from 'vitest'
+import type { AgentState, AgentStatus } from './agentState.js'
+import {
+  OFFICE_DESKS,
+  buildOffice,
+  deskLabel,
+  localDay,
+  officeStateOf,
+  spanLabel,
+  timeOfDay,
+  type OfficeInput
+} from './office.js'
+import type { Task } from './types.js'
+
+// Local-time clocks, so the tests hold in any time zone.
+const NOW = new Date(2026, 5, 10, 12, 0, 0)
+const at = (minutesAgo: number): string =>
+  new Date(NOW.getTime() - minutesAgo * 60_000).toISOString()
+
+function task(id: string, extra: Partial<Task> = {}): Task {
+  return {
+    id,
+    title: `Title of ${id}`,
+    status: 'in_progress',
+    readiness: 'ready',
+    blockedBy: [],
+    questions: [],
+    extraRepos: [],
+    sessions: [],
+    tags: [],
+    orchestrate: false,
+    updatedAt: at(500),
+    agentSession: { provider: 'claude', id: `chat-${id}` },
+    ...extra
+  } as unknown as Task
+}
+function status(taskId: string, state: AgentState, extra: Partial<AgentStatus> = {}): AgentStatus {
+  return { taskId, state, at: at(2), ...extra }
+}
+function input(
+  tasks: Task[],
+  extra: Partial<OfficeInput> = {},
+  statuses: AgentStatus[] = []
+): OfficeInput {
+  return {
+    tasks,
+    agents: new Map(statuses.map((s) => [s.taskId, s])),
+    liveTaskIds: new Set(statuses.map((s) => s.taskId)),
+    queued: new Map(),
+    diffStats: new Map(),
+    now: NOW,
+    ...extra
+  }
+}
+
+describe('officeStateOf', () => {
+  const live = true
+  it('maps each agent state', () => {
+    const t = task('A')
+    expect(officeStateOf(t, status('A', 'working'), live, false)).toBe('working')
+    expect(officeStateOf(t, status('A', 'waiting'), live, false)).toBe('waiting')
+    expect(officeStateOf(t, undefined, false, false)).toBe('break')
+    expect(officeStateOf(t, status('A', 'exited'), false, false)).toBe('break')
+    expect(officeStateOf(t, status('A', 'ready'), live, false)).toBe('break')
+    expect(officeStateOf(t, status('A', 'idle'), live, false)).toBe('break')
+  })
+
+  it('shows a finished turn on an In Review or Done task as done', () => {
+    expect(
+      officeStateOf(task('A', { status: 'in_review' }), status('A', 'idle'), true, false)
+    ).toBe('done')
+    expect(officeStateOf(task('A', { status: 'done' }), status('A', 'idle'), true, false)).toBe(
+      'done'
+    )
+    expect(officeStateOf(task('A', { status: 'done' }), undefined, false, false)).toBe('done')
+  })
+
+  it('shows an ended turn with a background monitor as watching, calm at its desk', () => {
+    const watching = status('A', 'idle', { background: { running: 1 } })
+    expect(officeStateOf(task('A'), watching, true, false)).toBe('watching')
+    // a review still needs the owner, which outranks the monitor
+    expect(officeStateOf(task('A', { status: 'in_review' }), watching, true, false)).toBe('done')
+    // a working agent with a monitor is working
+    expect(
+      officeStateOf(task('A'), status('A', 'working', { background: { running: 2 } }), true, false)
+    ).toBe('working')
+  })
+
+  it('shows a queued task that is not running as arriving, with or without a chat', () => {
+    expect(officeStateOf(task('A', { agentSession: undefined }), undefined, false, true)).toBe(
+      'arriving'
+    )
+    expect(officeStateOf(task('A'), undefined, false, true)).toBe('arriving')
+    expect(officeStateOf(task('A'), status('A', 'working'), true, true)).toBe('working')
+  })
+
+  it('leaves out a task with no session, no tab and no queue slot', () => {
+    expect(
+      officeStateOf(task('A', { agentSession: undefined }), undefined, false, false)
+    ).toBeUndefined()
+    // a stale status record alone does not make an agent
+    expect(
+      officeStateOf(task('A', { agentSession: undefined }), status('A', 'idle'), false, false)
+    ).toBeUndefined()
+  })
+})
+
+describe('buildOffice', () => {
+  it('is empty with no agents at all', () => {
+    expect(buildOffice(input([task('A', { agentSession: undefined })]))).toEqual({
+      agents: [],
+      seated: [],
+      overflow: 0
+    })
+    expect(buildOffice(input([]))).toEqual({ agents: [], seated: [], overflow: 0 })
+  })
+
+  it('sorts by what needs the owner first', () => {
+    const tasks = ['A', 'B', 'C', 'D', 'E', 'F'].map((id) => task(id))
+    tasks[3] = task('D', { status: 'in_review' })
+    tasks[5] = task('F', { agentSession: undefined })
+    const cast = buildOffice(
+      input(tasks, { queued: new Map([['F', 1]]) }, [
+        status('A', 'idle'),
+        status('B', 'working'),
+        status('C', 'idle', { background: { running: 1 } }),
+        status('D', 'idle'),
+        status('E', 'waiting')
+      ])
+    )
+    expect(cast.agents.map((a) => `${a.taskId}:${a.state}`)).toEqual([
+      'E:waiting',
+      'B:working',
+      'C:watching',
+      'D:done',
+      'A:break',
+      'F:arriving'
+    ])
+  })
+
+  it('seats six and counts the rest as more', () => {
+    const tasks = Array.from({ length: 9 }, (_, i) => task(`T${i}`))
+    const cast = buildOffice(
+      input(
+        tasks,
+        {},
+        tasks.map((t) => status(t.id, 'working'))
+      )
+    )
+    expect(cast.agents).toHaveLength(9)
+    expect(cast.seated).toHaveLength(OFFICE_DESKS)
+    expect(cast.overflow).toBe(3)
+    expect(buildOffice(input(tasks.slice(0, 6))).overflow).toBe(0)
+  })
+
+  it('skips archived tasks, and Done tasks from before today', () => {
+    const cast = buildOffice(
+      input([
+        task('A', { archivedAt: at(1) }),
+        task('B', { status: 'done', doneAt: new Date(2026, 5, 9, 23, 0).toISOString() }),
+        task('C', { status: 'done', doneAt: new Date(2026, 5, 10, 1, 0).toISOString() })
+      ])
+    )
+    expect(cast.agents.map((a) => a.taskId)).toEqual(['C'])
+    expect(cast.agents[0]?.state).toBe('done')
+  })
+
+  it('says who, where and what it is doing, from real data', () => {
+    const cast = buildOffice(
+      input(
+        [
+          task('A', {
+            worktreePath: 'C:\\work\\styr\\styr-A',
+            agentSession: { provider: 'codex', id: 'x' }
+          }),
+          task('B', { worktreePath: '/work/styr/styr-B' }),
+          task('C')
+        ],
+        { diffStats: new Map([['B', { added: 61, removed: 9, files: 3 }]]) },
+        [
+          status('A', 'working', { lastMessage: 'Running tests' }),
+          status('B', 'waiting', {
+            lastMessage: 'Asked you a question: Which API?',
+            branch: 'styr/B'
+          }),
+          status('C', 'working')
+        ]
+      )
+    )
+    const by = Object.fromEntries(cast.agents.map((a) => [a.taskId, a]))
+    expect(by.A).toMatchObject({ who: 'Codex', where: 'styr-A', doing: 'Running tests' })
+    expect(by.B).toMatchObject({
+      who: 'Claude',
+      where: 'styr/B',
+      doing: 'Asked you a question: Which API?'
+    })
+    expect(by.B?.stats).toEqual([
+      { label: 'Diff', value: '+61 −9' },
+      { label: 'Files', value: '3' },
+      { label: 'Waiting', value: '2m' }
+    ])
+    // no diff and no worktree: those stats and the place are left out, the doing line is the label
+    expect(by.C?.where).toBeUndefined()
+    expect(by.C?.doing).toBe('Working on the task.')
+    expect(by.C?.stats).toEqual([{ label: 'Last event', value: '2m' }])
+  })
+
+  it('describes a watching agent by its monitors and an arriving one by its queue slot', () => {
+    const cast = buildOffice(
+      input([task('A'), task('B', { agentSession: undefined })], { queued: new Map([['B', 2]]) }, [
+        status('A', 'idle', { background: { running: 2 } })
+      ])
+    )
+    expect(cast.agents[0]?.doing).toBe('Watching 2 monitors in the background.')
+    expect(cast.agents[1]).toMatchObject({
+      state: 'arriving',
+      queuePosition: 2,
+      where: 'Up next · queued #2',
+      stats: [{ label: 'Queue', value: '#2' }]
+    })
+  })
+})
+
+describe('helpers', () => {
+  it('labels a desk for a screen reader', () => {
+    expect(deskLabel({ taskId: 'TASK-0012', state: 'waiting', title: 'Add a tool' })).toBe(
+      'TASK-0012, Waiting on you: Add a tool'
+    )
+  })
+  it('formats spans', () => {
+    expect(spanLabel(at(0), NOW)).toBe('<1m')
+    expect(spanLabel(at(5), NOW)).toBe('5m')
+    expect(spanLabel(at(180), NOW)).toBe('3h')
+    expect(spanLabel(at(3000), NOW)).toBe('2d')
+    expect(spanLabel(undefined, NOW)).toBe('')
+    expect(spanLabel('nope', NOW)).toBe('')
+    expect(spanLabel(new Date(NOW.getTime() + 1000).toISOString(), NOW)).toBe('')
+  })
+  it('reads day and night from the local clock', () => {
+    expect(timeOfDay(new Date(2026, 5, 10, 9, 41))).toBe('day')
+    expect(timeOfDay(new Date(2026, 5, 10, 18, 59))).toBe('day')
+    expect(timeOfDay(new Date(2026, 5, 10, 19, 0))).toBe('night')
+    expect(timeOfDay(new Date(2026, 5, 10, 5, 59))).toBe('night')
+    expect(timeOfDay(new Date(2026, 5, 10, 6, 0))).toBe('day')
+  })
+  it('names the local day', () => {
+    expect(localDay(new Date(2026, 0, 5, 23, 59))).toBe('2026-01-05')
+  })
+})

@@ -28,6 +28,7 @@ const base = {
     externalSources: false,
     nativeTerminal: false,
     worklog: false,
+    office: false,
     remoteWorkspaces: false
   }
 } as unknown as Settings

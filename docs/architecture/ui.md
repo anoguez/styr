@@ -490,7 +490,7 @@ them and send them to the shell.
 
 ## Inbox
 
-The header's Board/Inbox/Worklog switch (`⌃1`/`⌃2`/`⌃3`, the `viewBoard`/`viewInbox`/`viewWorklog` commands) swaps the board for
+The header's Board/Inbox/Worklog/Office switch (`⌃1`/`⌃2`/`⌃3`/`⌃4`, the `viewBoard`/`viewInbox`/`viewWorklog`/`viewOffice` commands) swaps the board for
 `Inbox.tsx`: the same tasks regrouped as Needs you / Running / Up next / Done. The grouping is
 `buildInbox` in `core/inbox.ts` — pure, derived from tasks, agent states and the Orchestrate queue,
 and it writes nothing, so the two views cannot disagree. A working agent outranks `needs_spec` and a review, but not a waiting agent. An agent's
@@ -586,6 +586,43 @@ Terminal activity outside an agent session is not a source: nothing records it t
 
 Project colours come from theme tokens in a fixed order over the sorted project names, so a project
 keeps its colour across periods. Tasks without a `project` group under "No project".
+
+## Office
+
+Experimental, behind `experimental.office` (an app-level switch, never synced to workspaces or
+phones): off, the tab, the palette entry and `⌃4` are gone, and a remembered Office view shows the
+board (`effectiveView` in `lib/appShell.ts`, also for the Worklog). A LAB banner explains it and is
+dismissed once for the app (`styr:officeBannerDismissed` in `localStorage`).
+
+The view shows the board's agents as a team. It is derived, like the Inbox grouping: it writes
+nothing and shows no number that is not in the task files or the agent statuses.
+
+- `core/office.ts` (pure): `buildOffice` makes one agent per task with a live tab or a saved chat,
+  or queued by Dispatch (`arriving`). States, most urgent first: `waiting` (the hook's `waiting`: a
+  question or a permission), `working`, `watching` (idle with a background monitor), `done` (idle on
+  an In Review or Done task; a Done task stays in the office for the day it finished), `break` (not
+  running, or idle outside In Review, since idle is never "finished") and `arriving`. In Review
+  outranks Watching, as in `shownAgentState`. Six desks (`OFFICE_DESKS`); the rest show in the
+  roster and as "+N more". The "doing" line is the agent's `lastMessage` or the state's label; a
+  stat (diff, files, a time since the last event) is left out when there is no source for it.
+- `core/officeStudio.ts` (pure): XP is 50 per task that reached Done (archived ones too) plus 20
+  when a Dispatch review of it passed (a `dispatch: 'review'` session, none `sentBack`; a review a
+  person asked for leaves no mark, so it never counts). `levelFor` is the only place with
+  `level = floor(xp / 500) + 1` and the bar `xp % 500 / 500`. Shipped today and the day streak read
+  `doneAt` in local time (the streak counts back from today, or yesterday while today has none);
+  the badges are First PR (a task, or an extra repo, with a `prUrl`) and Night owl (Done between
+  00:00 and 05:00). There is no stored counter.
+- `core/officeTicker.ts` (pure): `officeEvents` compares one cast with the last and the
+  renderer keeps the newest 20 in memory (`hooks/useOffice.ts`, run from `App` so it listens
+  whichever view is open). The first cast it sees yields no events, and there is no timer.
+  Day or Night is read from the local clock (`timeOfDay`) whenever the cast is derived.
+- The view is `components/office/`: `OfficeStage` (a marked placeholder with the six desks as
+  buttons; the pixel scene is drawn into this box later), `OfficePanel`, `OfficeRoster`,
+  `OfficeStudio`, `OfficeTicker`. The panel's buttons are `officeActions` (`lib/officeView.ts`) and
+  `runOfficeAction` in `App`: only actions the board has (Open terminal, Stop = close the tab,
+  Review diff, Move to Done, Resume chat, Open task, Start now). Where the design shows one the
+  host cannot do (Allow once, Remove from queue) the panel offers Open task instead. The footer is
+  the app's own status bar.
 
 ## Changes review
 

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { buildInbox } from '@core/inbox.js'
+import type { OfficeAgent } from '@core/office.js'
 import { resolveTemplateFor } from '@core/prompt.js'
 import {
   DEFAULT_DONE_CAP,
@@ -25,6 +26,7 @@ import { AppHeader, BrandMark } from './components/header/AppHeader.js'
 import { DispatchButton } from './components/header/DispatchButton.js'
 import { ViewTabs } from './components/header/ViewTabs.js'
 import { Inbox, type InboxScope } from './components/Inbox.js'
+import { Office } from './components/office/Office.js'
 import { Worklog } from './components/worklog/Worklog.js'
 import { OrchestrateDialog, StopAutoRunDialog } from './components/OrchestrateDialog.js'
 import { PanelDropOverlay, PanelGrid, PanelMenu, usePanelMove } from './components/PanelGrid.js'
@@ -47,6 +49,7 @@ import { useCommands } from './hooks/useCommands.js'
 import { useAgentLauncher } from './hooks/useAgentLauncher.js'
 import { useAgents } from './hooks/useAgents.js'
 import { useInbox } from './hooks/useInbox.js'
+import { useOffice } from './hooks/useOffice.js'
 import { useAppShell } from './hooks/useAppShell.js'
 import { useBoardView } from './hooks/useBoardView.js'
 import { useDiffStats } from './hooks/useDiffStats.js'
@@ -64,7 +67,9 @@ import { SetupWizard } from './components/setup/SetupWizard.js'
 import { useRemote } from './hooks/useRemote.js'
 import { useWorkspaces } from './hooks/useWorkspaces.js'
 import { agentRowsFor, boardSummary, selectedAgentTaskId } from './lib/agentRows.js'
-import type { Toggle } from './lib/appShell.js'
+import { effectiveView, type Toggle } from './lib/appShell.js'
+import type { OfficeActionId } from './lib/officeView.js'
+import { findTaskSession } from './lib/terminalSessions.js'
 import { TaskLookupContext } from './lib/blockerContext.js'
 import { DispatchingContext } from './lib/dispatchRun.js'
 import { ipcMessage } from './lib/ipcMessage.js'
@@ -121,9 +126,10 @@ export default function App(): ReactNode {
 
   const [shell, dispatch] = useAppShell(activeWorkspaceId)
   const { agentsOpen, taskDialog, changes: changesTask, removingAgent } = shell
-  // The Worklog is experimental: with it off, a remembered Worklog view shows the board.
+  // The Worklog and the Office are experimental: with one off, a remembered view of it shows the board.
   const worklogOn = settings?.experimental.worklog ?? false
-  const view = shell.view === 'worklog' && !worklogOn ? 'board' : shell.view
+  const officeOn = settings?.experimental.office ?? false
+  const view = effectiveView(shell.view, settings?.experimental)
   const taskOpen = taskDialog.mode !== 'closed'
   // Anything that covers the board: What's new never opens over it.
   const modalOpen =
@@ -183,6 +189,18 @@ export default function App(): ReactNode {
   const [inboxScope, setInboxScope] = useState<InboxScope>('workspace')
   const inbox = useInbox(activeWorkspaceId, view === 'inbox' && inboxScope === 'all')
   const needsYou = inbox.snapshot ? inbox.snapshot.unread : needsCount
+  // The Office derives its cast from the same tasks, agents, tabs and queue as the board; it runs
+  // here so the ticker keeps listening while another view is open.
+  const office = useOffice({
+    enabled: officeOn,
+    tasks: allTasks,
+    agents,
+    sessions,
+    workspaceId: activeWorkspaceId,
+    queued: dispatchRun.queuedPositions,
+    diffStats
+  })
+  const diffTaskIds = useMemo(() => new Set(diffStats.keys()), [diffStats])
 
   const switchWorkspace = useCallback(
     async (id: string) => {
@@ -249,6 +267,29 @@ export default function App(): ReactNode {
   const showChanges = (task: Task): void => dispatch({ type: 'showChanges', task })
   const toggleArchived = (task: Task): void =>
     void window.api.tasks.archive(task.id, !task.archivedAt)
+  /** The Office panel's buttons: each is an action the board and the Inbox already have. */
+  const runOfficeAction = (action: OfficeActionId, agent: OfficeAgent): void => {
+    const task = lookup.get(agent.taskId)
+    if (!task) return
+    switch (action) {
+      case 'terminal':
+      case 'resume':
+        return activateTask(task.id)
+      case 'stop': {
+        const session = findTaskSession(sessions, task.id, activeWorkspaceId)
+        if (session) void closeSession(session.id)
+        return
+      }
+      case 'review':
+        return showChanges(task)
+      case 'done':
+        return void window.api.tasks.update(task.id, { status: 'done' })
+      case 'task':
+        return editTask(task)
+      case 'start':
+        return void launchAgent(task.id)
+    }
+  }
 
   return (
     <TaskLookupContext.Provider value={lookup}>
@@ -286,6 +327,7 @@ export default function App(): ReactNode {
                     view={view}
                     needsYou={needsYou}
                     worklog={worklogOn}
+                    office={officeOn}
                     bindings={bindings}
                     onChange={(next) => dispatch({ type: 'setView', view: next })}
                   />
@@ -326,6 +368,8 @@ export default function App(): ReactNode {
                     <p className="p-6 text-dim">Loading board…</p>
                   ) : view === 'worklog' ? (
                     <Worklog tasks={allTasks} />
+                  ) : view === 'office' ? (
+                    <Office office={office} diffTaskIds={diffTaskIds} onAction={runOfficeAction} />
                   ) : view === 'inbox' ? (
                     <Inbox
                       tasks={tasks}

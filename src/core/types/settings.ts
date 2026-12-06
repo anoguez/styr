@@ -17,6 +17,7 @@ export const SHORTCUT_COMMANDS = [
   'viewBoard',
   'viewInbox',
   'viewWorklog',
+  'viewOffice',
   'settings',
   'toggleTerminal',
   'toggleAgents',
@@ -73,6 +74,7 @@ export const DEFAULT_SHORTCUTS: ShortcutBindings = {
   viewBoard: ['ctrl+1'],
   viewInbox: ['ctrl+2'],
   viewWorklog: ['ctrl+3'],
+  viewOffice: ['ctrl+4'],
   settings: ['mod+,'],
   toggleTerminal: ['ctrl+`', 'mod+`'],
   toggleAgents: [],
@@ -271,6 +273,8 @@ export interface ExperimentalSettings {
   nativeTerminal: boolean
   /** The Worklog view and its header tab. */
   worklog: boolean
+  /** The Office view and its header tab: the board's agents shown as a team at work. */
+  office: boolean
   /**
    * Workspaces that live on another machine and are reached over `ssh` (`docs/architecture/
    * remote.md`). Off, remote workspaces stay listed but never connect.

@@ -15,7 +15,8 @@ export interface ShortcutKeyEvent {
 
 /** Commands that belong to an experimental feature: they do nothing, and are not listed, while it is off. */
 const SHORTCUT_FLAGS: Partial<Record<ShortcutCommand, keyof ExperimentalSettings>> = {
-  viewWorklog: 'worklog'
+  viewWorklog: 'worklog',
+  viewOffice: 'office'
 }
 
 export function commandEnabled(
@@ -43,6 +44,7 @@ export const SHORTCUT_LABELS: Record<ShortcutCommand, string> = {
   viewBoard: 'Show the board',
   viewInbox: 'Show the inbox',
   viewWorklog: 'Show the worklog',
+  viewOffice: 'Show the office',
   settings: 'Open Settings',
   toggleTerminal: 'Toggle the terminal panel',
   toggleAgents: 'Toggle the agents sidebar',
@@ -90,6 +92,7 @@ export const SHORTCUT_SCOPES: Record<ShortcutCommand, ShortcutScope> = {
   viewBoard: 'window',
   viewInbox: 'window',
   viewWorklog: 'window',
+  viewOffice: 'window',
   settings: 'window',
   toggleTerminal: 'window',
   toggleAgents: 'window',

@@ -160,6 +160,7 @@ describe('the experimental setting', () => {
       externalSources: true,
       nativeTerminal: false,
       worklog: false,
+      office: false,
       remoteWorkspaces: false
     })
   })

@@ -25,6 +25,7 @@ function source(overrides: Partial<PaletteSource> = {}): PaletteSource {
       externalSources: false,
       nativeTerminal: false,
       worklog: false,
+      office: false,
       remoteWorkspaces: false
     },
     bindings: DEFAULT_SHORTCUTS,
@@ -68,6 +69,7 @@ describe('buildCommandEntries', () => {
           externalSources: false,
           nativeTerminal: false,
           worklog: true,
+          office: true,
           remoteWorkspaces: false
         }
       }),
@@ -81,6 +83,7 @@ describe('buildCommandEntries', () => {
 
   it('leaves out the commands of an experimental feature that is off', () => {
     expect(byId(buildCommandEntries(source(), actions()), 'cmd:viewWorklog')).toBeUndefined()
+    expect(byId(buildCommandEntries(source(), actions()), 'cmd:viewOffice')).toBeUndefined()
   })
 
   it('runs a command entry through the command handler', () => {
@@ -185,6 +188,7 @@ describe('buildCommandEntries', () => {
           externalSources: true,
           nativeTerminal: false,
           worklog: false,
+          office: false,
           remoteWorkspaces: false
         }
       }),
@@ -216,6 +220,7 @@ describe('buildCommandEntries', () => {
             externalSources: false,
             nativeTerminal: false,
             worklog: false,
+            office: false,
             remoteWorkspaces: true
           }
         }),

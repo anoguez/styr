@@ -327,12 +327,14 @@ export const settingsSchema = z.object({
       externalSources: z.boolean().default(false),
       nativeTerminal: z.boolean().default(false),
       worklog: z.boolean().default(false),
+      office: z.boolean().default(false),
       remoteWorkspaces: z.boolean().default(false)
     })
     .default({
       externalSources: false,
       nativeTerminal: false,
       worklog: false,
+      office: false,
       remoteWorkspaces: false
     }),
   taskDefaults: z

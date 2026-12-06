@@ -1,0 +1,281 @@
+import { backgroundCountLabel, isWatching, type AgentStatus } from './agentState.js'
+import type { DiffStat } from './diff.js'
+import type { Task } from './types.js'
+
+/**
+ * The Office view's cast (`docs/architecture/ui.md`, Office): the workspace's tasks and agent
+ * statuses turned into people at desks. Pure and derived, like the Inbox grouping: it reads what
+ * the board already has, writes nothing, and shows no number that is not in that data.
+ */
+
+/** The desks in the scene. An agent past the sixth shows in the roster and as "+N more". */
+export const OFFICE_DESKS = 6
+
+export const OFFICE_STATES = [
+  'waiting',
+  'working',
+  'watching',
+  'done',
+  'break',
+  'arriving'
+] as const
+export type OfficeState = (typeof OFFICE_STATES)[number]
+
+/** What needs the owner first: waiting, then working, watching, done, break, arriving. */
+export const OFFICE_STATE_ORDER: Record<OfficeState, number> = {
+  waiting: 0,
+  working: 1,
+  watching: 2,
+  done: 3,
+  break: 4,
+  arriving: 5
+}
+
+export const OFFICE_STATE_LABELS: Record<OfficeState, string> = {
+  waiting: 'Waiting on you',
+  working: 'Working',
+  watching: 'Watching',
+  done: 'Finished',
+  break: 'On a break',
+  arriving: 'Clocking in'
+}
+
+/** The roster's one-word version. */
+export const OFFICE_STATE_SHORT: Record<OfficeState, string> = {
+  waiting: 'Needs you',
+  working: 'Working',
+  watching: 'Watching',
+  done: 'Done',
+  break: 'Break',
+  arriving: 'Up next'
+}
+
+export interface OfficeStat {
+  label: string
+  value: string
+}
+
+export interface OfficeAgent {
+  taskId: string
+  title: string
+  state: OfficeState
+  provider: 'claude' | 'codex'
+  /** "Claude" or "Codex". */
+  who: string
+  /** Branch or worktree folder; absent when the app knows neither. */
+  where?: string
+  /** What it is doing now: its last message when the host has one, otherwise the state's label. */
+  doing: string
+  /** Position in Dispatch's queue, for an arriving agent. */
+  queuePosition?: number
+  /** The agent has an open terminal tab in this workspace. */
+  live: boolean
+  taskStatus: Task['status']
+  /** Diff size, files and a time; a stat without a source is left out. */
+  stats: OfficeStat[]
+  /** ISO time of the agent's last event, for the ticker and the stats. */
+  at?: string
+}
+
+export interface OfficeCast {
+  /** Everyone, most urgent first. */
+  agents: OfficeAgent[]
+  /** The ones at a desk: the first `OFFICE_DESKS`. */
+  seated: OfficeAgent[]
+  /** How many more than the desks hold. */
+  overflow: number
+}
+
+export interface OfficeInput {
+  tasks: readonly Task[]
+  /** The hook's own statuses by task id (`useAgents`), not the board's relabelled ones. */
+  agents: ReadonlyMap<string, AgentStatus>
+  /** Ids of tasks with an open terminal tab in this workspace. */
+  liveTaskIds: ReadonlySet<string>
+  /** Dispatch's queue: task id to position. */
+  queued: ReadonlyMap<string, number>
+  diffStats: ReadonlyMap<string, Pick<DiffStat, 'added' | 'removed' | 'files'>>
+  now: Date
+}
+
+const PROVIDER_NAMES = { claude: 'Claude', codex: 'Codex' } as const
+
+/** The local calendar day of an instant, as `YYYY-MM-DD`. */
+export function localDay(date: Date): string {
+  const two = (n: number): string => String(n).padStart(2, '0')
+  return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`
+}
+
+/** When a task reached Done: `doneAt`, or `updatedAt` for a file edited by hand. */
+export function doneTime(task: Pick<Task, 'doneAt' | 'updatedAt' | 'status'>): Date | undefined {
+  if (task.status !== 'done') return undefined
+  const time = new Date(task.doneAt ?? task.updatedAt)
+  return Number.isNaN(time.getTime()) ? undefined : time
+}
+
+/** `<1m`, `5m`, `3h`, `2d`: a span the stats show. Empty for a time in the future or unparseable. */
+export function spanLabel(from: string | undefined, now: Date): string {
+  if (!from) return ''
+  const ms = now.getTime() - Date.parse(from)
+  if (!Number.isFinite(ms) || ms < 0) return ''
+  const minutes = Math.floor(ms / 60_000)
+  if (minutes < 1) return '<1m'
+  if (minutes < 60) return `${minutes}m`
+  if (minutes < 1440) return `${Math.floor(minutes / 60)}h`
+  return `${Math.floor(minutes / 1440)}d`
+}
+
+/** The last folder of a path, whichever separator it uses. */
+function folderName(path: string): string {
+  const parts = path.split(/[\\/]+/).filter(Boolean)
+  return parts[parts.length - 1] ?? path
+}
+
+/** The state an agent shows. `undefined`: the task has no agent in the office. */
+export function officeStateOf(
+  task: Pick<Task, 'status' | 'agentSession'>,
+  status: AgentStatus | undefined,
+  live: boolean,
+  queued: boolean
+): OfficeState | undefined {
+  const running = status !== undefined && status.state !== 'exited'
+  const present = live || running
+  if (!present && queued && task.status !== 'done') return 'arriving'
+  if (!task.agentSession && !live) return undefined
+  if (task.status === 'done') return 'done'
+  if (!present || !status) return 'break'
+  if (status.state === 'waiting') return 'waiting'
+  if (status.state === 'working') return 'working'
+  // The turn ended (idle) or the session just opened (ready). A review waits on the owner whether
+  // or not a monitor runs, so In Review outranks Watching, as `shownAgentState` ranks them.
+  if (task.status === 'in_review') return 'done'
+  if (isWatching(status)) return 'watching'
+  // Idle is never "finished" (agentState.ts): outside In Review it is an agent at rest.
+  return 'break'
+}
+
+function doingFor(
+  state: OfficeState,
+  task: Task,
+  status: AgentStatus | undefined,
+  position: number | undefined
+): string {
+  const message = status?.lastMessage?.trim()
+  switch (state) {
+    case 'waiting':
+      return message || 'Needs you: open the task to answer.'
+    case 'working':
+      return message || 'Working on the task.'
+    case 'watching':
+      return status?.background
+        ? `Watching ${backgroundCountLabel(status.background.running)} in the background.`
+        : 'Watching a background task.'
+    case 'done':
+      return task.status === 'done'
+        ? 'Finished: the task is Done.'
+        : 'Finished its turn: the task is In Review.'
+    case 'break':
+      return 'On a break. The chat can be resumed.'
+    case 'arriving':
+      return position === undefined
+        ? 'Queued by Dispatch.'
+        : `Queued by Dispatch, #${position} in line.`
+  }
+}
+
+function statsFor(
+  state: OfficeState,
+  task: Task,
+  status: AgentStatus | undefined,
+  diff: Pick<DiffStat, 'added' | 'removed' | 'files'> | undefined,
+  position: number | undefined,
+  now: Date
+): OfficeStat[] {
+  const stats: OfficeStat[] = []
+  if (state === 'arriving') {
+    if (position !== undefined) stats.push({ label: 'Queue', value: `#${position}` })
+    return stats
+  }
+  if (diff) {
+    stats.push({ label: 'Diff', value: `+${diff.added} −${diff.removed}` })
+    stats.push({ label: 'Files', value: String(diff.files) })
+  }
+  const since = task.status === 'done' ? (task.doneAt ?? task.updatedAt) : status?.at
+  const span = spanLabel(since, now)
+  if (span) {
+    const label: Record<OfficeState, string> = {
+      waiting: 'Waiting',
+      working: 'Last event',
+      watching: 'Quiet for',
+      done: task.status === 'done' ? 'Done' : 'Idle',
+      break: 'Away',
+      arriving: 'Queue'
+    }
+    stats.push({ label: label[state], value: span })
+  }
+  return stats
+}
+
+/** Done tasks stay in the office for the day they finished; after that they are history. */
+function stillAround(task: Task, now: Date): boolean {
+  if (task.status !== 'done') return true
+  const at = doneTime(task)
+  return at !== undefined && localDay(at) === localDay(now)
+}
+
+/** The cast: one agent per task with a live or resumable agent session, or queued by Dispatch. */
+export function buildOffice(input: OfficeInput): OfficeCast {
+  const { agents, liveTaskIds, queued, diffStats, now } = input
+  const cast: OfficeAgent[] = []
+  for (const task of input.tasks) {
+    if (task.archivedAt || !stillAround(task, now)) continue
+    const status = agents.get(task.id)
+    const live = liveTaskIds.has(task.id)
+    const position = queued.get(task.id)
+    const state = officeStateOf(task, status, live, position !== undefined)
+    if (!state) continue
+    const provider = task.agentSession?.provider ?? task.provider ?? 'claude'
+    const where =
+      state === 'arriving'
+        ? position === undefined
+          ? 'Up next'
+          : `Up next · queued #${position}`
+        : (status?.branch ?? (task.worktreePath ? folderName(task.worktreePath) : undefined))
+    cast.push({
+      taskId: task.id,
+      title: task.title,
+      state,
+      provider,
+      who: PROVIDER_NAMES[provider],
+      ...(where ? { where } : {}),
+      doing: doingFor(state, task, status, position),
+      ...(position !== undefined ? { queuePosition: position } : {}),
+      live,
+      taskStatus: task.status,
+      stats: statsFor(state, task, status, diffStats.get(task.id), position, now),
+      ...(status?.at ? { at: status.at } : {})
+    })
+  }
+  cast.sort(
+    (a, b) =>
+      OFFICE_STATE_ORDER[a.state] - OFFICE_STATE_ORDER[b.state] ||
+      (b.at ?? '').localeCompare(a.at ?? '') ||
+      a.taskId.localeCompare(b.taskId)
+  )
+  return {
+    agents: cast,
+    seated: cast.slice(0, OFFICE_DESKS),
+    overflow: Math.max(0, cast.length - OFFICE_DESKS)
+  }
+}
+
+/** The accessible name of a desk: "TASK-0012, Waiting on you: <title>". */
+export function deskLabel(agent: Pick<OfficeAgent, 'taskId' | 'state' | 'title'>): string {
+  return `${agent.taskId}, ${OFFICE_STATE_LABELS[agent.state]}: ${agent.title}`
+}
+
+/** Night from 19:00 to 05:59 local time, otherwise day. Read when the view opens and on changes. */
+export function timeOfDay(now: Date): 'day' | 'night' {
+  const hour = now.getHours()
+  return hour >= 19 || hour < 6 ? 'night' : 'day'
+}

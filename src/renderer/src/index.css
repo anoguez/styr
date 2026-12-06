@@ -183,3 +183,28 @@ body {
     background-position: 50% 0;
   }
 }
+
+/* The Office view (components/office). The scene colours belong to the pixel art of part 2; the
+   placeholder uses the app's tokens, darkened. */
+.of-pixel-box {
+  border: 2px solid color-mix(in oklab, var(--color-chrome) 40%, black);
+  box-shadow:
+    0 0 0 2px var(--color-edge-strong),
+    4px 4px 0 2px color-mix(in oklab, var(--color-chrome) 15%, black);
+  background: color-mix(in oklab, var(--color-chrome) 55%, black);
+}
+.of-xp {
+  height: 12px;
+  box-sizing: border-box;
+  border: 2px solid var(--color-edge-strong);
+  background: color-mix(in oklab, var(--color-chrome) 40%, black);
+}
+.of-xp > span {
+  display: block;
+  height: 100%;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--color-accent-soft) 0 6px,
+    var(--color-accent-ink) 6px 8px
+  );
+}
