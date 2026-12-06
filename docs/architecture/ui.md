@@ -620,13 +620,38 @@ nothing and shows no number that is not in the task files or the agent statuses.
   after the tasks), so launch yields no events, and there is no timer. "Now" (today, the streak,
   Day or Night via `timeOfDay`) is read whenever the cast is derived, when the view opens and when
   the window becomes visible.
-- The view is `components/office/`: `OfficeStage` (a marked placeholder with the six desks as
-  buttons; the pixel scene is drawn into this box later), `OfficePanel`, `OfficeRoster`,
-  `OfficeStudio`, `OfficeTicker`. The panel's buttons are `officeActions` (`lib/officeView.ts`) and
-  `runOfficeAction` in `App`: only actions the board has (Open terminal, Stop = close the tab,
-  Review diff, Move to Done, Resume chat, Open task, Start now). Where the design shows one the
-  host cannot do (Allow once, Remove from queue) the panel offers Open task instead. The footer is
-  the app's own status bar.
+- The view is `components/office/`: `OfficeStage` (the canvas, the HUD and one real button per seated
+  agent over its desk or, on a break, the coffee machine), `OfficePanel` (with the 24×24 portrait),
+  `OfficeRoster`, `OfficeStudio`, `OfficeTicker`. The panel's buttons are `officeActions`
+  (`lib/officeView.ts`) and `runOfficeAction` in `App`: only actions the board has (Open terminal,
+  Stop = close the tab, Review diff, Move to Done, Resume chat, Open task, Start now). Where the
+  design shows one the host cannot do (Allow once, Remove from queue) the panel offers Open task
+  instead. The footer is the app's own status bar.
+- **The pixel scene** (`lib/office/`, pure, no React) is a port of the owner's design
+  (`styr-office.dc.html`): a 320×180 scene of `fillRect`s, scaled by CSS with
+  `image-rendering: pixelated` to a half-step whole scale (`sceneScale`, never below 2, from a
+  `ResizeObserver` on the stage). `scene.ts` has `OfficeScene` (one per canvas; the wall, floor,
+  board, door, plant and machine are painted once into an offscreen layer keyed by Day/Night, the
+  board counts and the "+N" overflow, then copied each frame), the sprites (`drawWorker`,
+  `drawStanding`, `drawDesk`, `drawBubble`, `drawMarker`) and `drawPortrait`; `layout.ts` the desk
+  and coffee-machine positions the buttons share, the walk from the door and each person's look
+  (shirt from the provider, skin and hair from the task id); `digits.ts` a 3×5 pixel font for the
+  sign; `view.ts` the scale and the canvas's `aria-label` from the real counts (`sceneLabel`).
+  `watching` is not in the design: calm hands, a still body, an eye bubble that glances, a soft
+  accent rim all round the monitor. Six desks (`seated[i]` is desk `i`); a break stands at the coffee
+  machine (two fit) and leaves a jacket on the chair; an arriving agent walks door to desk, and its
+  selection marker follows it. More than six agents: a "+N" plate on the wall, and the rest are
+  reached through the roster. The wall board draws the real count of tasks per column
+  (`boardCounts`, at most three notes a column); the card that slides across it is decoration.
+- **Animation** is `useOfficeScene`: one `requestAnimationFrame` loop (`createFrameLoop`) that draws
+  only when the 6 fps sprite clock moves on, running only while the Office view is mounted and
+  `document.visibilityState` is visible, and cancelled on hide and unmount. Under
+  `prefers-reduced-motion` it draws one still frame and again when the model or selection changes.
+  A new model is always drawn at once. This loop is the one timer-like thing the Office has; the
+  data is still event-driven. Tests use `lib/office/testkit.ts` (a context that records `fillRect`s),
+  never real canvas pixels.
+- **Fonts.** The scene needs none (its text is pixels). The HUD and the desk tags use the system
+  monospace; Silkscreen and VT323 from the design are not bundled, so the app fetches no fonts.
 
 ## Changes review
 
