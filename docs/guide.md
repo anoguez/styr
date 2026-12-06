@@ -350,7 +350,7 @@ handoff summary, the `## Handoff` section of the task; on a multi-repo task it a
 opens in Styr, even for a task in a workspace other than the one on screen, without switching to it;
 it needs Styr (or `styr serve`) running, and a blocked task starts only with `startAnyway: true`. An agent that needs a decision asks you in its terminal, not the Inbox. Each also works by editing the task file. `create_task` and `update_task` both take `contextFiles`, so Claude can attach
 files it finds to a task. `list_tasks` filters on `readiness`, and `update_task` sets it — that is how a
-specking session promotes a task from `needs_spec` to `ready` when it is done. Notes are attributed to `claude` unless `STYR_MCP_AUTHOR` says otherwise.
+specking session promotes a task from `needs_spec` to `ready` when it is done. `get_worklog` is read-only: it returns tokens and sessions per task per day (the Worklog view's numbers) with totals, for at most 92 days. Notes are attributed to `claude` unless `STYR_MCP_AUTHOR` says otherwise.
 
 The server reads the same settings the app does, so it targets the active
 workspace — except for agents Styr launched, which pass `STYR_WORKSPACE_ID` so their notes and

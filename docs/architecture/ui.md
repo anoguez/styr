@@ -582,6 +582,14 @@ like the Inbox:
   the copied TSV and the exported CSV, with exact token counts.
 - `useWorklog` refetches whenever the board's tasks change, so today's numbers grow as agents work.
 
+- **MCP `get_worklog`** (`src/mcp/index.ts`, logic in `core/worklogReport.ts`) returns the same
+  numbers as plain data: per task per day tokens and distinct sessions, a total per task and an
+  overall total, from `collectWorklog` over `diskWorklogSources` (so tokens count as above). Read-only
+  and on demand; `from`/`to` are local days (`to` inclusive, default the last 7 days), at most 92,
+  optional `project` ("No project" included) and `taskId`. It does **not** follow
+  `experimental.worklog`: that flag hides a view, and the tool only reads files. It works from the
+  MCP's plain-node process (nothing it imports touches electron, better-sqlite3 or node-pty).
+
 Terminal activity outside an agent session is not a source: nothing records it to disk.
 
 Project colours come from theme tokens in a fixed order over the sorted project names, so a project

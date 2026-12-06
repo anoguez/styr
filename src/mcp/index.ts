@@ -11,6 +11,8 @@ import { requestReview, taskHandoff } from '@core/reviewRequest.js'
 import { MAX_SPLIT_CHILDREN, splitTask } from '@core/taskSplit.js'
 import { mergeExtraPrUrls } from '@core/taskPullRequests.js'
 import { addNote, createTask, deleteTask, getTask, listTasks, updateTask } from '@core/taskStore.js'
+import { worklogReport } from '@core/worklogReport.js'
+import { diskWorklogSources } from '@core/worklogSources.js'
 import { TASK_ID_RE } from '@core/taskSchema.js'
 import { TASK_PRIORITIES, TASK_READINESS, TASK_STATUSES, type Task } from '@core/types.js'
 
@@ -90,6 +92,32 @@ server.registerTool(
         .filter(({ open }) => blocked === undefined || open.length > 0 === blocked)
         .map(({ task, open }) => summarise(task, open))
     )
+  }
+)
+
+server.registerTool(
+  'get_worklog',
+  {
+    title: 'Get worklog',
+    description:
+      'Read-only. Agent usage per task per day, as the Worklog view shows it: tokens (input + ' +
+      'output + cache writes; cache reads are left out) and the number of sessions, with a total ' +
+      'per task and overall. from/to are local days (YYYY-MM-DD, to inclusive); default is the ' +
+      'last 7 days; at most 92 days. Optionally limit to one project ("No project" for tasks ' +
+      'without one; an unknown project yields zeros) or one task (an unknown id is an error). Read from transcripts on demand, so it can take a moment.',
+    inputSchema: {
+      from: z.string().optional(),
+      to: z.string().optional(),
+      project: z.string().optional(),
+      taskId: z.string().regex(TASK_ID_RE, 'Use a task id like TASK-0012').optional()
+    }
+  },
+  async (query) => {
+    try {
+      return json(worklogReport(listTasks(), query, diskWorklogSources))
+    } catch (error) {
+      return json({ error: error instanceof Error ? error.message : String(error) })
+    }
   }
 )
 
