@@ -159,9 +159,11 @@ export function officeStateOf(
   if (task.status === 'done') return 'done'
   if (!present || !status) return 'break'
   if (shownAgentState(status.state, task) === 'waiting') return 'waiting'
-  // A review Dispatch runs is done for now; a finished turn with a monitor is watching.
-  if (task.status === 'in_review') return 'done'
+  // A monitor keeps the agent watching, as the board labels it (`agentStateLabel`), on any task
+  // whose review is not waiting on you (that case returned above).
   if (isWatching(status)) return 'watching'
+  // A turn that ended on a review Dispatch runs: finished for now, the task is In Review.
+  if (task.status === 'in_review') return 'done'
   // Idle is never "finished" (agentState.ts): outside In Review it is an agent at rest.
   return 'break'
 }

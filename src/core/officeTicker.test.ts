@@ -57,7 +57,7 @@ describe('officeEvents', () => {
       cast(agent('A', 'waiting', { taskStatus: 'in_review', reviewWait: true })),
       1
     )
-    expect(events[0]?.text).toBe('is waiting on your review in In Review')
+    expect(events[0]?.text).toBe('is waiting for your review')
   })
 
   it('reports shipping to review, finishing, watching, breaks and clocking in', () => {

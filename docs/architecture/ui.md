@@ -600,9 +600,9 @@ nothing and shows no number that is not in the task files or the agent statuses.
 - `core/office.ts` (pure): `buildOffice` makes one agent per task with a live tab or a saved chat,
   or queued by Dispatch (`arriving`). States, most urgent first: `waiting` (the hook's `waiting`, or
   an idle or watching agent on an In Review task Dispatch does not run, exactly as the board and the
-  Inbox show it via `shownAgentState`), `working`, `watching` (idle with a background monitor),
-  `done` (idle on a dispatched In Review task, or a Done task; it stays in the office for the day
-  it finished), `break` (not running, or idle outside In Review, since idle is never "finished")
+  Inbox show it via `shownAgentState`), `working`, `watching` (idle with a background monitor, on any task whose review is not waiting on
+  you, as `agentStateLabel` shows it), `done` (finished its turn on an In Review task Dispatch
+  runs, or a Done task; it stays in the office for the day it finished), `break` (not running, or idle outside In Review, since idle is never "finished")
   and `arriving`. A running agent that is waiting or working outranks Done. Six desks
   (`OFFICE_DESKS`); the rest show in the roster and as "+N more". The "doing" line is the agent's
   `lastMessage` or the state's label; a stat (diff, files, a time since the last event) is left

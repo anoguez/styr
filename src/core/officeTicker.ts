@@ -26,9 +26,7 @@ export function snapshotOf(cast: OfficeCast): Map<string, OfficeState> {
 function describe(agent: OfficeAgent, before: OfficeState | undefined): string | undefined {
   switch (agent.state) {
     case 'waiting':
-      return agent.reviewWait
-        ? 'is waiting on your review in In Review'
-        : `raised a hand: ${agent.doing}`
+      return agent.reviewWait ? 'is waiting for your review' : `raised a hand: ${agent.doing}`
     case 'done':
       return agent.taskStatus === 'in_review' ? 'shipped to In Review' : 'finished the task'
     case 'watching':

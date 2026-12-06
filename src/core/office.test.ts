@@ -95,14 +95,31 @@ describe('officeStateOf', () => {
   it('shows an ended turn with a background monitor as watching, calm at its desk', () => {
     const watching = status('A', 'idle', { background: { running: 1 } })
     expect(officeStateOf(task('A'), watching, true, false)).toBe('watching')
-    // a dispatched review is Dispatch's to pick up
-    expect(
-      officeStateOf(task('A', { status: 'in_review', orchestrate: true }), watching, true, false)
-    ).toBe('done')
     // a working agent with a monitor is working
     expect(
       officeStateOf(task('A'), status('A', 'working', { background: { running: 2 } }), true, false)
     ).toBe('working')
+  })
+
+  it('answers each cell of watching × task status × dispatch, as agentStateLabel does', () => {
+    const watching = status('A', 'idle', { background: { running: 1 } })
+    const cell = (extra: Partial<Task>): string | undefined =>
+      officeStateOf(task('A', extra), watching, true, false)
+    expect(cell({ status: 'in_progress' })).toBe('watching')
+    expect(cell({ status: 'in_progress', orchestrate: true })).toBe('watching')
+    expect(cell({ status: 'backlog' })).toBe('watching')
+    expect(cell({ status: 'in_review', orchestrate: false })).toBe('waiting')
+    expect(cell({ status: 'in_review', orchestrate: true })).toBe('watching')
+    expect(cell({ status: 'in_review', readiness: 'needs_spec' })).toBe('watching')
+    expect(cell({ status: 'done' })).toBe('done')
+    // with no monitor the same cells are idle: waiting, done, or at rest
+    const idle = status('A', 'idle')
+    const rest = (extra: Partial<Task>): string | undefined =>
+      officeStateOf(task('A', extra), idle, true, false)
+    expect(rest({ status: 'in_progress' })).toBe('break')
+    expect(rest({ status: 'in_review', orchestrate: true })).toBe('done')
+    expect(rest({ status: 'in_review', readiness: 'needs_spec' })).toBe('done')
+    expect(rest({ status: 'done' })).toBe('done')
   })
 
   it('shows a queued task that is not running as arriving, with or without a chat', () => {
