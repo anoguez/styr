@@ -4,7 +4,7 @@ import { levelFor } from '@core/officeStudio.js'
 import { OFFICE_TONE } from '../../lib/officeView.js'
 import { coffeeArea, coffeeX, deskArea, type Area } from '../../lib/office/layout.js'
 import { SCENE_H, SCENE_W } from '../../lib/office/scene.js'
-import { sceneLabel, sceneScale } from '../../lib/office/view.js'
+import { boardLabel, sceneLabel, sceneScale } from '../../lib/office/view.js'
 
 /** The invisible button over an agent: its desk, or the coffee machine while it is on a break. */
 function hitArea(cast: OfficeCast, index: number): Area {
@@ -28,6 +28,7 @@ const clock = (now: Date): string =>
  */
 export function OfficeStage({
   cast,
+  board,
   selectedId,
   onSelect,
   level,
@@ -36,8 +37,10 @@ export function OfficeStage({
   canvasRef
 }: {
   cast: OfficeCast
+  /** Tasks per board column, for the canvas's label. */
+  board: readonly number[]
   selectedId: string | undefined
-  onSelect: (taskId: string) => void
+  onSelect: (agentId: string) => void
   level: ReturnType<typeof levelFor>
   now: Date
   timeOfDay: 'day' | 'night'
@@ -72,7 +75,7 @@ export function OfficeStage({
           width={SCENE_W}
           height={SCENE_H}
           role="img"
-          aria-label={sceneLabel(cast)}
+          aria-label={`${sceneLabel(cast)}. Wall board: ${boardLabel(board)}`}
           className="block size-full"
           style={{ imageRendering: 'pixelated' }}
         />
@@ -100,14 +103,14 @@ export function OfficeStage({
 
         {cast.seated.map((agent: OfficeAgent, index) => {
           const area = hitArea(cast, index)
-          const on = agent.taskId === selectedId
+          const on = agent.agentId === selectedId
           return (
             <button
-              key={agent.taskId}
+              key={agent.agentId}
               type="button"
               aria-pressed={on}
               aria-label={deskLabel(agent)}
-              onClick={() => onSelect(agent.taskId)}
+              onClick={() => onSelect(agent.agentId)}
               className={`absolute box-border flex cursor-pointer items-end justify-center border-2 bg-transparent p-0 focus-visible:border-ink focus-visible:outline-none ${
                 on
                   ? 'border-dashed border-[var(--color-col-review)]'
@@ -126,7 +129,7 @@ export function OfficeStage({
                 }}
               >
                 <span className={`size-[0.55em] bg-current ${OFFICE_TONE[agent.state]}`} />
-                {agent.taskId}
+                {agent.taskId ?? agent.who}
               </span>
             </button>
           )

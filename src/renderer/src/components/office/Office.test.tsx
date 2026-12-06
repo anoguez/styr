@@ -45,6 +45,8 @@ const buttonWith = (text: string): HTMLButtonElement | undefined =>
 
 function agent(taskId: string, state: OfficeState, extra: Partial<OfficeAgent> = {}): OfficeAgent {
   return {
+    agentId: `chat-${taskId}`,
+    homeTaskId: taskId,
     taskId,
     title: `Title of ${taskId}`,
     state,
@@ -126,7 +128,7 @@ describe('Office', () => {
       render(
         createElement(Office, {
           office: data(castOf(a)),
-          diffTaskIds: new Set<string>(diff ? [a.taskId] : []),
+          diffTaskIds: new Set<string>(diff ? [a.homeTaskId] : []),
           onAction: vi.fn()
         })
       )
@@ -208,6 +210,7 @@ describe('OfficeStage', () => {
     render(
       createElement(OfficeStage, {
         cast,
+        board: [0, 0, 0, 0],
         selectedId,
         onSelect,
         level: { level: 4, into: 120, perLevel: 500, fraction: 0.24 },
@@ -222,22 +225,22 @@ describe('OfficeStage', () => {
       agent(`T${i}`, i === 0 ? 'waiting' : 'working')
     )
     const onSelect = vi.fn()
-    stage(castOf(...agents), 'T1', onSelect)
+    stage(castOf(...agents), 'chat-T1', onSelect)
     const desks = [...host.querySelectorAll('button')]
     expect(desks).toHaveLength(6)
     expect(desks[0]!.getAttribute('aria-label')).toBe('T0, Waiting on you: Title of T0')
     expect(desks[1]!.getAttribute('aria-pressed')).toBe('true')
     expect(host.querySelector('canvas')!.getAttribute('aria-label')).toBe(
-      'Pixel office: eight agents, one waiting on you, seven working, two without a desk'
+      'Pixel office: eight agents, one waiting on you, seven working, two without a desk. Wall board: Backlog 0, In Progress 0, In Review 0, Done 0'
     )
     expect(host.textContent).toContain('LV 4')
     expect(host.textContent).toContain('NIGHT · 21:05')
     click(desks[3])
-    expect(onSelect).toHaveBeenCalledWith('T3')
+    expect(onSelect).toHaveBeenCalledWith('chat-T3')
   })
 
   it('puts an agent on a break at the coffee machine, and says when the office is empty', () => {
-    stage(castOf(agent('A', 'break')), 'A')
+    stage(castOf(agent('A', 'break')), 'chat-A')
     const button = host.querySelector('button')!
     expect(button.style.left).toBe(`${4 * 2}px`)
     expect(button.getAttribute('aria-pressed')).toBe('true')
@@ -248,11 +251,24 @@ describe('OfficeStage', () => {
 })
 
 describe('OfficeRoster', () => {
+  it('shows an idle agent with no task and no task id', () => {
+    render(
+      createElement(OfficeRoster, {
+        agents: [agent('T1', 'idle', { taskId: undefined, title: 'Claude' })],
+        selectedId: undefined,
+        onSelect: vi.fn()
+      })
+    )
+    expect(host.textContent).toContain('No task · Claude')
+    expect(host.textContent).toContain('Idle')
+    expect(host.textContent).not.toContain('T1')
+  })
+
   it('lists everyone, past the six desks too', () => {
     const agents = Array.from({ length: 8 }, (_, i) =>
       agent(`T${i}`, i === 0 ? 'waiting' : 'working')
     )
-    render(createElement(OfficeRoster, { agents, selectedId: 'T0', onSelect: vi.fn() }))
+    render(createElement(OfficeRoster, { agents, selectedId: 'chat-T0', onSelect: vi.fn() }))
     expect(host.querySelectorAll('button')).toHaveLength(8)
     expect(host.textContent).toContain('Needs you')
   })

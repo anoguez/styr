@@ -1,6 +1,7 @@
 import type { OfficeState } from '@core/office.js'
+import { TASK_STATUSES, type TaskStatus } from '@core/types.js'
 import { coffeeX, deskOrigin, lookFor, walkerAt, type Look } from './layout.js'
-import { drawOverflowSign } from './digits.js'
+import { drawGlyphs, drawOverflowSign, overflowText } from './digits.js'
 
 /**
  * The pixel office: a 320×180 scene drawn with `fillRect` and scaled up by CSS. Pure drawing, no
@@ -32,7 +33,7 @@ export interface Layer {
 export type Px = (c: string, x: number, y: number, w?: number, h?: number) => void
 
 export interface SceneAgent {
-  taskId: string
+  agentId: string
   state: OfficeState
   provider: 'claude' | 'codex'
 }
@@ -44,7 +45,7 @@ export interface SceneModel {
   overflow: number
   selectedId: string | undefined
   night: boolean
-  /** Task counts per column: Backlog, In Progress, In Review, Done. Drawn clamped to the board. */
+  /** Real task counts per column (archived left out): Backlog, In Progress, In Review, Done. */
   board: readonly [number, number, number, number]
 }
 
@@ -54,7 +55,8 @@ export type Pose = OfficeState | 'idle'
 const INK = '#0a141c'
 const WATCH = '#98789e' // accent-soft, the tone Watching has elsewhere
 const WATCH_DIM = '#6c4f73'
-const MAX_NOTES = 3
+/** Notes that fit a wall column; a column with more shows three and a "+N" in the fourth slot. */
+const NOTE_SLOTS = 4
 
 export function makePx(g: Ctx2D): Px {
   return (c, x, y, w = 1, h = 1) => {
@@ -101,19 +103,31 @@ export function drawStatic(
   px(night ? '#0b1638' : '#7fb8f0', 14, 10, 62, 32)
   px('#0f1c27', 12, 44, 66, 2)
 
-  // kanban board: four columns, as many notes as the column has (at most three fit)
+  // kanban board: the board's four columns in its order, a note per task, "+N" when they overflow
   px('#0f1c27', 104, 6, 114, 44)
   px('#2d5577', 104, 6, 114, 2)
   px('#2d5577', 104, 48, 114, 2)
   for (let i = 0; i < 4; i++) {
-    const c = COLUMN_COLORS[i]!
+    const c = COLUMN_COLORS[TASK_STATUSES[i]!]
     const x = 108 + i * 27
     px(c, x, 10, 24, 2)
-    const n = noteCount(board[i]!)
-    for (let k = 0; k < n; k++) {
-      px(c, x + 3, 15 + k * 10, 18, 7)
-      px('rgba(10,20,28,0.35)', x + 5, 17 + k * 10, 12, 1)
-      px('rgba(10,20,28,0.35)', x + 5, 19 + k * 10, 8, 1)
+    const { notes, more } = boardNotes(board[i]!)
+    for (let k = 0; k < notes; k++) {
+      px(c, x + 3, 14 + k * 8, 18, 6)
+      px('rgba(10,20,28,0.35)', x + 5, 16 + k * 8, 12, 1)
+      px('rgba(10,20,28,0.35)', x + 5, 18 + k * 8, 8, 1)
+    }
+    if (more > 0) {
+      // the fourth slot: a dark plate with the real number left over, in the column's colour
+      const text = overflowText(more)
+      px('#0a141c', x + 2, 14 + (NOTE_SLOTS - 1) * 8, 20, 7)
+      drawGlyphs(
+        px,
+        text,
+        x + 3 + Math.floor((18 - text.length * 4 + 1) / 2),
+        15 + (NOTE_SLOTS - 1) * 8,
+        c
+      )
     }
   }
 
@@ -137,15 +151,26 @@ export function drawStatic(
   if (overflow > 0) drawOverflowSign(px, 270, 14, overflow)
 }
 
-const COLUMN_COLORS = ['#f1f1e6', '#5f8df7', '#f9f871', '#00c6c0'] as const
-
-/** Notes drawn for a column of `count` tasks: none for an empty one, at most what the board fits. */
-export function noteCount(count: number): number {
-  return Math.max(0, Math.min(MAX_NOTES, Math.floor(count)))
+/** A wall column's colour, keyed by the status it shows (the board's own order is `TASK_STATUSES`). */
+const COLUMN_COLORS: Record<TaskStatus, string> = {
+  backlog: '#f1f1e6',
+  in_progress: '#5f8df7',
+  in_review: '#f9f871',
+  done: '#00c6c0'
 }
 
-/** The moving parts of the wall: sky, the note that slides on the board, the coffee steam. */
-function drawWallMotion(px: Px, night: boolean, board: SceneModel['board'], f: number): void {
+/**
+ * What a wall column draws for `count` tasks: a note each while they fit, otherwise one fewer than
+ * the slots and `more` = how many notes the "+N" stands for. Nothing is dropped silently.
+ */
+export function boardNotes(count: number): { notes: number; more: number } {
+  const n = Math.max(0, Math.floor(count))
+  if (n <= NOTE_SLOTS) return { notes: n, more: 0 }
+  return { notes: NOTE_SLOTS - 1, more: n - (NOTE_SLOTS - 1) }
+}
+
+/** The moving parts of the wall: sky and the coffee steam. The board is still: it is real data. */
+function drawWallMotion(px: Px, night: boolean, f: number): void {
   const t = f / SCENE_FPS
   if (night) {
     px('#f4f1c9', 62, 14, 6, 6)
@@ -162,14 +187,6 @@ function drawWallMotion(px: Px, night: boolean, board: SceneModel['board'], f: n
   }
   px('#2d5577', 44, 10, 2, 32)
   px('#2d5577', 14, 25, 62, 2)
-
-  // A card slides from In Progress toward In Review now and then. It is decoration (the board
-  // data is the notes above); it only runs while the column has something in it.
-  const slide = (t % 9) / 9
-  if (slide < 0.25 && board[1] > 0) {
-    const slot = Math.min(noteCount(board[1]), MAX_NOTES - 1)
-    px('#5f8df7', 138 + slide * 4 * 27, 15 + slot * 10, 18, 7)
-  }
 
   if (f % 6 < 4) px('rgba(234,237,240,0.5)', 12, 56 - (f % 3), 1, 2)
 }
@@ -396,14 +413,14 @@ export class OfficeScene {
     const { px } = this
     const f = Math.max(0, Math.floor(frame))
     this.paintStatic(model)
-    drawWallMotion(px, model.night, model.board, f)
+    drawWallMotion(px, model.night, f)
 
     const seated = model.seated
     // Who sits where: desks by index; a person on a break or on their way in leaves theirs empty.
     let selected: SceneAgent | undefined
     let coffee = 0
     for (let i = 0; i < seated.length; i++)
-      if (seated[i]!.taskId === model.selectedId) selected = seated[i]
+      if (seated[i]!.agentId === model.selectedId) selected = seated[i]
     for (let row = 0; row < 2; row++) {
       for (let col = 0; col < 3; col++) {
         const i = row * 3 + col
@@ -412,10 +429,13 @@ export class OfficeScene {
         const cx = dx + 16
         drawChair(px, cx, top)
         const sits = a && a.state !== 'break' && a.state !== 'arriving' ? a : undefined
-        if (sits) drawWorker(px, cx, top, lookFor(sits.taskId, sits.provider), sits.state, f)
+        // An idle agent sits calmly (the `idle` pose): no screen glow, no bubble, no task.
+        if (sits) {
+          drawWorker(px, cx, top, lookFor(sits.agentId, sits.provider), sits.state, f)
+        }
         const state: DeskState = sits ? sits.state : a && a.state === 'break' ? 'away' : 'free'
         drawDesk(px, dx, top, state, f)
-        if (sits) drawBubble(px, cx, top - 30, sits.state, f)
+        if (sits && sits.state !== 'idle') drawBubble(px, cx, top - 30, sits.state, f)
       }
     }
 
@@ -425,7 +445,7 @@ export class OfficeScene {
       if (a.state !== 'break') continue
       const x = coffeeX(coffee++)
       if (x === undefined) continue
-      drawStanding(px, x, 90, lookFor(a.taskId, a.provider), f, false, true)
+      drawStanding(px, x, 90, lookFor(a.agentId, a.provider), f, false, true)
       drawBubble(px, x, 52, 'break', f)
     }
 
@@ -434,7 +454,7 @@ export class OfficeScene {
       const a = seated[i]!
       if (a.state !== 'arriving') continue
       const w = walkerAt(i, f / SCENE_FPS)
-      drawStanding(px, w.x, w.y, lookFor(a.taskId, a.provider), f, w.walking, false)
+      drawStanding(px, w.x, w.y, lookFor(a.agentId, a.provider), f, w.walking, false)
     }
 
     if (selected) {
@@ -501,5 +521,5 @@ export function drawPortrait(g: Ctx2D, agent: SceneAgent, frame: number): void {
   px(INK, 0, 0, 24, 24)
   px('#162c42', 0, 18, 24, 6)
   const pose: Pose = agent.state === 'break' || agent.state === 'arriving' ? 'idle' : agent.state
-  drawWorker(px, 12, 22, lookFor(agent.taskId, agent.provider), pose, f)
+  drawWorker(px, 12, 22, lookFor(agent.agentId, agent.provider), pose, f)
 }

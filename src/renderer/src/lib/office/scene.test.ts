@@ -5,7 +5,7 @@ import { deskOrigin, lookFor, walkerAt } from './layout.js'
 import {
   drawPortrait,
   markerAt,
-  noteCount,
+  boardNotes,
   OfficeScene,
   type SceneAgent,
   type SceneModel
@@ -13,7 +13,7 @@ import {
 import { RecordingCtx, recordingLayer } from './testkit.js'
 
 const agent = (taskId: string, state: OfficeState): SceneAgent => ({
-  taskId,
+  agentId: taskId,
   state,
   provider: 'claude'
 })
@@ -69,16 +69,53 @@ describe('the scene', () => {
     }
   })
 
-  it('draws the board notes from the real counts, clamped to three', () => {
-    expect(noteCount(0)).toBe(0)
-    expect(noteCount(2)).toBe(2)
-    expect(noteCount(40)).toBe(3)
-    const g = render(model([], { board: [0, 40, 1, 0] }))
+  it('draws the real board: a note per task in its column, coloured per column', () => {
+    expect(boardNotes(0)).toEqual({ notes: 0, more: 0 })
+    expect(boardNotes(4)).toEqual({ notes: 4, more: 0 })
+    expect(boardNotes(9)).toEqual({ notes: 3, more: 6 })
+    const g = render(model([], { board: [0, 4, 1, 3] }))
     const notes = (x: number): number =>
-      g.rects.filter((r) => r.x === x && r.w === 18 && r.h === 7).length
+      g.rects.filter((r) => r.x === x && r.w === 18 && r.h === 6).length
     expect(notes(111)).toBe(0) // Backlog: empty
-    expect(notes(138)).toBeGreaterThanOrEqual(3) // In Progress: three (clamped)
+    expect(notes(138)).toBe(4) // In Progress: four fit, no overflow mark
     expect(notes(165)).toBe(1) // In Review
+    expect(notes(192)).toBe(3) // Done
+    // each column's header and notes take that column's colour, in the board's order
+    expect(g.covers('#f1f1e6', 108, 10)).toBe(true)
+    expect(g.covers('#5f8df7', 135, 10)).toBe(true)
+    expect(g.covers('#f9f871', 162, 10)).toBe(true)
+    expect(g.covers('#00c6c0', 189, 10)).toBe(true)
+    expect(g.covers('#f9f871', 170, 18)).toBe(true)
+  })
+
+  it('marks a column with more notes than fit with a "+N" instead of clamping', () => {
+    const g = render(model([], { board: [0, 40, 0, 0] }))
+    const notes = g.rects.filter((r) => r.x === 138 && r.w === 18 && r.h === 6)
+    expect(notes).toHaveLength(3) // one slot is the mark
+    // the mark sits in the fourth slot, in the column's colour: "+37" is 3 glyphs of 3×5
+    const mark = g.rects.filter((r) => r.c === '#5f8df7' && r.w === 1 && r.h === 1 && r.y >= 39)
+    expect(mark.length).toBeGreaterThan(8)
+    expect(g.covers('#0a141c', 140, 39)).toBe(true)
+  })
+
+  it('has no moving card on the board: the board rects are the same in every frame', () => {
+    const board = (f: number): string =>
+      JSON.stringify(
+        render(model([], { board: [1, 2, 1, 1] }), f).rects.filter(
+          (r) => r.x >= 104 && r.x < 218 && r.y >= 6 && r.y < 50
+        )
+      )
+    for (let f = 1; f < 120; f += 7) expect(board(f)).toBe(board(0))
+  })
+
+  it('an idle agent sits at their desk: calm hands, no bubble, no glowing screen', () => {
+    const g = render(model([agent('A', 'idle')]), 0)
+    const [dx, top] = deskOrigin(0)
+    expect(g.of('#8cc98f')).toHaveLength(5) // its desk is not free…
+    expect(g.covers('#9a6a45', dx, top)).toBe(true)
+    expect(g.rects.some((r) => r.c === '#0a141c' && r.w === 15 && r.h === 11)).toBe(false) // no bubble
+    expect(g.of('#5b3f6b').some((r) => r.x === dx + 9 && r.w === 14)).toBe(false) // no jacket
+    expect(g.covers('#5f8df7', dx + 30, top - 15)).toBe(false) // no rim
   })
 
   it('working types: the hands alternate between frames', () => {

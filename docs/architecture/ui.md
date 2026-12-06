@@ -597,15 +597,25 @@ dismissed once for the app (`styr:officeBannerDismissed` in `localStorage`).
 The view shows the board's agents as a team. It is derived, like the Inbox grouping: it writes
 nothing and shows no number that is not in the task files or the agent statuses.
 
-- `core/office.ts` (pure): `buildOffice` makes one agent per task with a live tab or a saved chat,
-  or queued by Dispatch (`arriving`). States, most urgent first: `waiting` (the hook's `waiting`, or
+- `core/office.ts` (pure): `buildOffice` makes the cast from the agents the app knows. **A task
+  reaches a desk only while the board shows it active: In Progress or In Review** (`isActiveTask`,
+  not archived). Backlog, Up next, Done and archived tasks never do, and nobody is listed for them.
+  The agent at that desk shows the task's real state. States, most urgent first: `waiting` (the hook's `waiting`, or
   an idle or watching agent on an In Review task Dispatch does not run, exactly as the board and the
   Inbox show it via `shownAgentState`), `working`, `watching` (idle with a background monitor, on any task whose review is not waiting on
   you, as `agentStateLabel` shows it), `done` (finished its turn on an In Review task Dispatch
-  runs, or a Done task; it stays in the office for the day it finished), `break` (not running, or idle outside In Review, since idle is never "finished")
-  and `arriving`. A running agent that is waiting or working outranks Done. Six desks
-  (`OFFICE_DESKS`); the rest show in the roster and as "+N more". The "doing" line is the agent's
-  `lastMessage` or the state's label; a stat (diff, files, a time since the last event) is left
+  runs), `break` (not running, or idle outside In Review, since idle is never "finished"),
+  `arriving` (queued by Dispatch, on an active task) and `idle`. A running agent that is waiting or
+  working outranks Done. `idle` is an agent with a live tab or a running session but no active
+  task: they sit calmly at their own desk, no task plate, no bubble, no task in the roster row
+  (`taskId` is absent, the title is the provider's name). A real question or running turn is never hidden by that: an agent with no active task whose hook status is `waiting` or `working` keeps that state and pose (raised hand, typing), still with no task plate, and the panel offers only the terminal.
+  **Agent to desk.** An agent is a chat (`agentSession.id`, or the task id before it has one:
+  `agentIdOf`), not a task; selection, look and desk follow it. The present agents are put in a
+  stable order (their session's `startedAt`, then id) and `seated[i]` is desk `i`, so an agent keeps
+  their desk while their task changes or their state flips; the desk only moves when an agent
+  joins or leaves. Past six desks (`OFFICE_DESKS`) the agents at work are seated first (same stable
+  order), idle ones fill what is left, and the rest show in the roster and as "+N more". The
+  "doing" line is the agent's `lastMessage` or the state's label; a stat (diff, files, a time since the last event) is left
   out when there is no source for it.
 - `core/officeStudio.ts` (pure): XP is 50 per task that reached Done (archived ones too) plus 20
   when a Dispatch review of it passed (a `dispatch: 'review'` session, none `sentBack`; a review a
@@ -641,8 +651,11 @@ nothing and shows no number that is not in the task files or the agent statuses.
   accent rim all round the monitor. Six desks (`seated[i]` is desk `i`); a break stands at the coffee
   machine (two fit) and leaves a jacket on the chair; an arriving agent walks door to desk, and its
   selection marker follows it. More than six agents: a "+N" plate on the wall, and the rest are
-  reached through the roster. The wall board draws the real count of tasks per column
-  (`boardCounts`, at most three notes a column); the card that slides across it is decoration.
+  reached through the roster. The wall board is the real board, still: the four columns in the board's order and names
+  (Backlog, In Progress, In Review, Done; `boardCounts`, archived left out), a note per task in its
+  column's colour. Four notes fit; a longer column draws three and a "+N" (the real number left
+  over) in the fourth slot (`boardNotes`), never a silent clamp. Nothing on it is animated, and the
+  canvas's label spells the counts out (`boardLabel`).
 - **Animation** is `useOfficeScene`: one `requestAnimationFrame` loop (`createFrameLoop`) that draws
   only when the 6 fps sprite clock moves on, running only while the Office view is mounted and
   `document.visibilityState` is visible, and cancelled on hide and unmount. Under

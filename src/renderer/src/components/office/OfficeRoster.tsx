@@ -10,20 +10,20 @@ export function OfficeRoster({
 }: {
   agents: readonly OfficeAgent[]
   selectedId: string | undefined
-  onSelect: (taskId: string) => void
+  onSelect: (agentId: string) => void
 }): ReactNode {
   return (
     <section aria-label="Team" className="flex flex-col gap-0.5">
       <h3 className="m-0 mb-1.5 text-[11.5px] font-semibold text-dim">Team</h3>
       {agents.length === 0 ? <p className="m-0 text-[12px] text-faint">No agents yet.</p> : null}
       {agents.map((agent) => {
-        const selected = agent.taskId === selectedId
+        const selected = agent.agentId === selectedId
         return (
           <button
-            key={agent.taskId}
+            key={agent.agentId}
             type="button"
             aria-pressed={selected}
-            onClick={() => onSelect(agent.taskId)}
+            onClick={() => onSelect(agent.agentId)}
             className={`flex min-h-10 items-center gap-2.5 rounded-lg border px-2.5 py-[5px] text-left text-ink transition-colors hover:bg-raised ${
               selected ? 'border-edge-strong bg-raised' : 'border-transparent'
             }`}
@@ -35,7 +35,7 @@ export function OfficeRoster({
             <span className="flex min-w-0 flex-1 flex-col gap-px">
               <span className="truncate text-[12.5px] font-medium">{agent.title}</span>
               <span className="font-mono text-[10.5px] text-dim">
-                {agent.taskId} · {agent.who}
+                {agent.taskId ?? 'No task'} · {agent.who}
               </span>
             </span>
             <span className={`shrink-0 text-[11.5px] ${OFFICE_TONE[agent.state]}`}>

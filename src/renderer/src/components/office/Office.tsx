@@ -40,7 +40,7 @@ export function Office({
   const [picked, setPicked] = useState<string>()
   const [banner, setBanner] = useState(() => !bannerDismissed())
   // Nothing picked, or the pick left the office: the most urgent agent.
-  const selected = cast.agents.find((agent) => agent.taskId === picked) ?? cast.agents[0]
+  const selected = cast.agents.find((agent) => agent.agentId === picked) ?? cast.agents[0]
 
   const night = timeOfDay(now) === 'night'
   const sceneRef = useRef<HTMLCanvasElement>(null)
@@ -49,11 +49,11 @@ export function Office({
     () => ({
       seated: cast.seated,
       overflow: cast.overflow,
-      selectedId: selected?.taskId,
+      selectedId: selected?.agentId,
       night,
       board
     }),
-    [cast, selected?.taskId, night, board]
+    [cast, selected?.agentId, night, board]
   )
   useOfficeScene({ sceneRef, portraitRef, model, portrait: selected })
 
@@ -99,7 +99,8 @@ export function Office({
         ) : null}
         <OfficeStage
           cast={cast}
-          selectedId={selected?.taskId}
+          board={board}
+          selectedId={selected?.agentId}
           onSelect={setPicked}
           level={levelFor(studio.xp)}
           now={now}
@@ -121,12 +122,12 @@ export function Office({
         {selected ? (
           <OfficePanel
             agent={selected}
-            hasDiff={diffTaskIds.has(selected.taskId)}
+            hasDiff={diffTaskIds.has(selected.homeTaskId)}
             onAction={onAction}
             portraitRef={portraitRef}
           />
         ) : null}
-        <OfficeRoster agents={cast.agents} selectedId={selected?.taskId} onSelect={setPicked} />
+        <OfficeRoster agents={cast.agents} selectedId={selected?.agentId} onSelect={setPicked} />
         <OfficeStudio studio={studio} />
       </aside>
     </div>

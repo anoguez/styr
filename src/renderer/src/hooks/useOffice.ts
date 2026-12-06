@@ -10,22 +10,15 @@ import {
   type OfficeEvent,
   type OfficeSnapshot
 } from '@core/officeTicker.js'
-import type { Task, TerminalSessionInfo } from '@core/types.js'
+import { TASK_STATUSES, type Task, type TerminalSessionInfo } from '@core/types.js'
 import { findTaskSession } from '../lib/terminalSessions.js'
-
-const COLUMN_OF: Record<Task['status'], 0 | 1 | 2 | 3> = {
-  backlog: 0,
-  in_progress: 1,
-  in_review: 2,
-  done: 3
-}
 
 /** Tasks per column, as the wall board shows them. */
 export function boardCounts(tasks: readonly Task[]): OfficeData['board'] {
   const counts: [number, number, number, number] = [0, 0, 0, 0]
   for (const task of tasks) {
     if (task.archivedAt) continue
-    const column = COLUMN_OF[task.status]
+    const column = TASK_STATUSES.indexOf(task.status)
     counts[column] = (counts[column] ?? 0) + 1
   }
   return counts

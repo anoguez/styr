@@ -7,7 +7,8 @@ export const OFFICE_TONE: Record<OfficeState, string> = {
   watching: 'text-accent-soft',
   done: 'text-[var(--color-col-done-text)]',
   break: 'text-[var(--color-pri-high)]',
-  arriving: 'text-accent-ink'
+  arriving: 'text-accent-ink',
+  idle: 'text-dim'
 }
 
 /** Every button the panel can show. Each one is something the board already does. */
@@ -29,9 +30,11 @@ export const OFFICE_ACTION_LABELS: Record<OfficeActionId, string> = {
  * the permission is answered) and a queued one can be started or opened.
  */
 export function officeActions(
-  agent: Pick<OfficeAgent, 'state' | 'live' | 'taskStatus'>,
+  agent: Pick<OfficeAgent, 'state' | 'live' | 'taskStatus' | 'taskId'>,
   hasDiff: boolean
 ): { primary: OfficeActionId; secondary: OfficeActionId } {
+  // No task at the desk: only the terminal (and Stop) make sense; "Open task" is for a task shown.
+  if (!agent.taskId) return { primary: 'terminal', secondary: agent.live ? 'stop' : 'task' }
   switch (agent.state) {
     case 'waiting':
       return { primary: 'task', secondary: hasDiff ? 'review' : 'terminal' }
@@ -48,5 +51,7 @@ export function officeActions(
       }
     case 'arriving':
       return { primary: 'task', secondary: 'start' }
+    case 'idle':
+      return { primary: 'terminal', secondary: agent.live ? 'stop' : 'task' }
   }
 }
