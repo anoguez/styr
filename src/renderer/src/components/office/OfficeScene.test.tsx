@@ -22,6 +22,8 @@ let reduced: boolean
 
 function agent(taskId: string, state: OfficeState): OfficeAgent {
   return {
+    agentId: `chat-${taskId}`,
+    homeTaskId: taskId,
     taskId,
     title: `Title of ${taskId}`,
     state,

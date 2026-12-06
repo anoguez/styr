@@ -7,7 +7,8 @@ export const OFFICE_TONE: Record<OfficeState, string> = {
   watching: 'text-accent-soft',
   done: 'text-[var(--color-col-done-text)]',
   break: 'text-[var(--color-pri-high)]',
-  arriving: 'text-accent-ink'
+  arriving: 'text-accent-ink',
+  idle: 'text-dim'
 }
 
 /** Every button the panel can show. Each one is something the board already does. */
@@ -48,5 +49,7 @@ export function officeActions(
       }
     case 'arriving':
       return { primary: 'task', secondary: 'start' }
+    case 'idle':
+      return { primary: 'terminal', secondary: agent.live ? 'stop' : 'task' }
   }
 }

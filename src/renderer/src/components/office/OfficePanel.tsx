@@ -44,7 +44,7 @@ export function OfficePanel({
             {OFFICE_STATE_LABELS[agent.state]}
           </span>
           <span className="font-mono text-[11px] text-dim">
-            {agent.taskId} · {agent.who}
+            {agent.taskId ?? 'No task'} · {agent.who}
             {agent.where ? ` · ${agent.where}` : ''}
           </span>
         </div>

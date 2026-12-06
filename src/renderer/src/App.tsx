@@ -270,7 +270,7 @@ export default function App(): ReactNode {
     void window.api.tasks.archive(task.id, !task.archivedAt)
   /** The Office panel's buttons: each is an action the board and the Inbox already have. */
   const runOfficeAction = (action: OfficeActionId, agent: OfficeAgent): void => {
-    const task = lookup.get(agent.taskId)
+    const task = lookup.get(agent.homeTaskId)
     if (!task) return
     switch (action) {
       case 'terminal':

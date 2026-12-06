@@ -9,6 +9,7 @@ import type { OfficeAgent, OfficeCast, OfficeState } from './office.js'
 export const TICKER_MAX = 20
 
 export interface OfficeEvent {
+  /** The task, or the agent's provider when it has none (an idle agent). */
   taskId: string
   /** What happened, in a clause that follows the id: "raised a hand: needs permission …". */
   text: string
@@ -20,7 +21,7 @@ export interface OfficeEvent {
 export type OfficeSnapshot = ReadonlyMap<string, OfficeState>
 
 export function snapshotOf(cast: OfficeCast): Map<string, OfficeState> {
-  return new Map(cast.agents.map((agent) => [agent.taskId, agent.state]))
+  return new Map(cast.agents.map((agent) => [agent.agentId, agent.state]))
 }
 
 function describe(agent: OfficeAgent, before: OfficeState | undefined): string | undefined {
@@ -40,6 +41,8 @@ function describe(agent: OfficeAgent, before: OfficeState | undefined): string |
         : undefined
     case 'arriving':
       return 'was queued by Dispatch'
+    case 'idle':
+      return before === undefined ? undefined : 'has no active task and is at their desk'
     case 'working':
       return before === undefined || before === 'arriving' ? 'clocked in' : 'got back to work'
   }
@@ -57,10 +60,10 @@ export function officeEvents(
   if (!before) return []
   const events: OfficeEvent[] = []
   for (const agent of cast.agents) {
-    const was = before.get(agent.taskId)
+    const was = before.get(agent.agentId)
     if (was === agent.state) continue
     const text = describe(agent, was)
-    if (text) events.push({ taskId: agent.taskId, text, at })
+    if (text) events.push({ taskId: agent.taskId ?? agent.who, text, at })
   }
   return events
 }

@@ -11,6 +11,8 @@ import {
 
 function agent(taskId: string, state: OfficeState, extra: Partial<OfficeAgent> = {}): OfficeAgent {
   return {
+    agentId: taskId,
+    homeTaskId: taskId,
     taskId,
     title: taskId,
     state,
@@ -88,6 +90,14 @@ describe('officeEvents', () => {
       'F was queued by Dispatch',
       'G clocked in'
     ])
+  })
+
+  it('reports an agent whose task ended as idle at their desk, never one it never saw', () => {
+    const idle = agent('A', 'idle', { taskId: undefined })
+    expect(officeEvents(snapshotOf(cast(agent('A', 'working'))), cast(idle), 1)).toEqual([
+      { taskId: 'Claude', text: 'has no active task and is at their desk', at: 1 }
+    ])
+    expect(officeEvents(snapshotOf(cast()), cast(idle), 1)).toEqual([])
   })
 
   it('does not announce a break for an agent it never saw working', () => {

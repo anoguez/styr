@@ -189,16 +189,97 @@ describe('buildOffice', () => {
     expect(buildOffice(input(tasks.slice(0, 6))).overflow).toBe(0)
   })
 
-  it('skips archived tasks, and Done tasks from before today', () => {
+  it('puts only In Progress and In Review tasks at a desk, as the board shows them active', () => {
+    const tasks = [
+      task('A', { status: 'backlog' }),
+      task('B', { status: 'backlog', readiness: 'ready' }),
+      task('C', { status: 'done', doneAt: new Date(2026, 5, 10, 1, 0).toISOString() }),
+      task('D', { status: 'in_progress' }),
+      task('E', { status: 'in_review' }),
+      task('F', { status: 'in_progress', archivedAt: at(1) })
+    ]
     const cast = buildOffice(
-      input([
-        task('A', { archivedAt: at(1) }),
-        task('B', { status: 'done', doneAt: new Date(2026, 5, 9, 23, 0).toISOString() }),
-        task('C', { status: 'done', doneAt: new Date(2026, 5, 10, 1, 0).toISOString() })
-      ])
+      input(
+        tasks,
+        { queued: new Map([['B', 1]]) },
+        tasks.map((t) => status(t.id, 'working'))
+      )
     )
-    expect(cast.agents.map((a) => a.taskId)).toEqual(['C'])
-    expect(cast.agents[0]?.state).toBe('done')
+    const withTask = cast.agents.filter((a) => a.state !== 'idle')
+    expect(withTask.map((a) => a.taskId).sort()).toEqual(['D', 'E'])
+    // the others are running agents with no active task: idle, no task, no plate
+    const idle = cast.agents.filter((a) => a.state === 'idle')
+    expect(idle).toHaveLength(3)
+    for (const a of idle) {
+      expect(a.taskId).toBeUndefined()
+      expect(a.taskStatus).toBeUndefined()
+      expect(a.title).toBe('Claude')
+      expect(a.stats).toEqual([])
+    }
+    // an archived task is nobody; a queued Backlog task does not arrive
+    expect(cast.agents.some((a) => a.homeTaskId === 'F')).toBe(false)
+    expect(cast.agents.some((a) => a.state === 'arriving')).toBe(false)
+  })
+
+  it('leaves out an agent that is neither at work nor present', () => {
+    const cast = buildOffice(
+      input([task('A', { status: 'backlog' }), task('B', { status: 'done', doneAt: at(5) })])
+    )
+    expect(cast.agents).toEqual([])
+  })
+
+  it('keeps an agent at the same desk while their task changes', () => {
+    const cast = (status_: Task['status'], working: boolean) => {
+      const a = task('A', {
+        status: status_,
+        sessions: [{ id: 'chat-A', startedAt: at(90) } as never]
+      })
+      const b = task('B', { sessions: [{ id: 'chat-B', startedAt: at(30) } as never] })
+      return buildOffice(
+        input([b, a], {}, [status('A', working ? 'working' : 'idle'), status('B', 'waiting')])
+      )
+    }
+    const desk = (c: ReturnType<typeof cast>, id: string): number =>
+      c.seated.findIndex((s) => s.agentId === id)
+    for (const c of [
+      cast('in_progress', true),
+      cast('in_review', false),
+      cast('backlog', false),
+      cast('done', false)
+    ]) {
+      expect(desk(c, 'chat-A')).toBe(0) // started first, so desk 0 whatever its task or urgency
+      expect(desk(c, 'chat-B')).toBe(1)
+    }
+    // A on a Done task is idle; B, waiting, is first by urgency yet still at desk 1
+    const done = cast('done', false)
+    expect(done.agents.map((a) => a.state)).toEqual(['waiting', 'idle'])
+  })
+
+  it('gives the desks to the agents at work first when there are more than six', () => {
+    const tasks = Array.from({ length: 8 }, (_, i) =>
+      task(`T${i}`, {
+        status: i < 3 ? 'backlog' : 'in_progress',
+        sessions: [{ id: `chat-T${i}`, startedAt: at(100 - i) } as never]
+      })
+    )
+    const cast = buildOffice(
+      input(
+        tasks,
+        {},
+        tasks.map((t) => status(t.id, 'working'))
+      )
+    )
+    expect(cast.agents).toHaveLength(8)
+    expect(cast.overflow).toBe(2)
+    expect(cast.seated).toHaveLength(OFFICE_DESKS)
+    // the five at work are seated, in stable order, then one idle agent
+    expect(cast.seated.map((a) => a.agentId)).toEqual(
+      ['chat-T0', 'chat-T3', 'chat-T4', 'chat-T5', 'chat-T6', 'chat-T7'].sort((a, b) => {
+        const n = (s: string): number => Number(s.slice(-1))
+        return n(a) - n(b)
+      })
+    )
+    expect(cast.seated.filter((a) => a.state === 'idle')).toHaveLength(1)
   })
 
   it('says who, where and what it is doing, from real data', () => {
@@ -281,6 +362,7 @@ describe('helpers', () => {
     expect(deskLabel({ taskId: 'TASK-0012', state: 'waiting', title: 'Add a tool' })).toBe(
       'TASK-0012, Waiting on you: Add a tool'
     )
+    expect(deskLabel({ state: 'idle', title: 'Claude' })).toBe('Claude, At their desk')
   })
   it('formats spans', () => {
     expect(spanLabel(at(0), NOW)).toBe('<1m')

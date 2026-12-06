@@ -22,7 +22,8 @@ export const OFFICE_STATES = [
   'watching',
   'done',
   'break',
-  'arriving'
+  'arriving',
+  'idle'
 ] as const
 export type OfficeState = (typeof OFFICE_STATES)[number]
 
@@ -33,7 +34,8 @@ export const OFFICE_STATE_ORDER: Record<OfficeState, number> = {
   watching: 2,
   done: 3,
   break: 4,
-  arriving: 5
+  arriving: 5,
+  idle: 6
 }
 
 export const OFFICE_STATE_LABELS: Record<OfficeState, string> = {
@@ -42,7 +44,8 @@ export const OFFICE_STATE_LABELS: Record<OfficeState, string> = {
   watching: 'Watching',
   done: 'Finished',
   break: 'On a break',
-  arriving: 'Clocking in'
+  arriving: 'Clocking in',
+  idle: 'At their desk'
 }
 
 /** The roster's one-word version. */
@@ -52,7 +55,8 @@ export const OFFICE_STATE_SHORT: Record<OfficeState, string> = {
   watching: 'Watching',
   done: 'Done',
   break: 'Break',
-  arriving: 'Up next'
+  arriving: 'Up next',
+  idle: 'Idle'
 }
 
 export interface OfficeStat {
@@ -61,7 +65,16 @@ export interface OfficeStat {
 }
 
 export interface OfficeAgent {
-  taskId: string
+  /**
+   * Who this is, stable across their tasks: the task's chat (`agentSession.id`), or the task id
+   * when it has none. The selection, the desk and the look follow it, never the task.
+   */
+  agentId: string
+  /** The task whose chat this agent is: what the panel's buttons act on, even when idle. */
+  homeTaskId: string
+  /** The In Progress / In Review task at the desk; absent for an agent with no active work. */
+  taskId?: string
+  /** The task's title, or the provider's name for an idle agent. */
   title: string
   state: OfficeState
   provider: 'claude' | 'codex'
@@ -75,7 +88,7 @@ export interface OfficeAgent {
   queuePosition?: number
   /** The agent has an open terminal tab in this workspace. */
   live: boolean
-  taskStatus: Task['status']
+  taskStatus?: Task['status']
   /** Waiting because a review needs you (an idle agent on In Review), not because it asked. */
   reviewWait?: true
   /** Diff size, files and a time; a stat without a source is left out. */
@@ -87,7 +100,7 @@ export interface OfficeAgent {
 export interface OfficeCast {
   /** Everyone, most urgent first. */
   agents: OfficeAgent[]
-  /** The ones at a desk: the first `OFFICE_DESKS`. */
+  /** The ones at a desk, in desk order: `seated[i]` is desk `i` (see `buildOffice`). */
   seated: OfficeAgent[]
   /** How many more than the desks hold. */
   overflow: number
@@ -197,6 +210,8 @@ function doingFor(
       return position === undefined
         ? 'Queued by Dispatch.'
         : `Queued by Dispatch, #${position} in line.`
+    case 'idle':
+      return 'At their desk, no task in progress.'
   }
 }
 
@@ -226,39 +241,88 @@ function statsFor(
       watching: 'Quiet for',
       done: task.status === 'done' ? 'Done' : 'Idle',
       break: 'Away',
-      arriving: 'Queue'
+      arriving: 'Queue',
+      idle: 'Idle'
     }
     stats.push({ label: label[state], value: span })
   }
   return stats
 }
 
-/** Done tasks stay in the office for the day they finished; after that they are history. */
-function stillAround(task: Task, now: Date): boolean {
-  if (task.status !== 'done') return true
-  const at = doneTime(task)
-  return at !== undefined && localDay(at) === localDay(now)
+/** The board's active columns: only In Progress and In Review tasks have a person at a desk. */
+export function isActiveTask(task: Pick<Task, 'status' | 'archivedAt'>): boolean {
+  return !task.archivedAt && (task.status === 'in_progress' || task.status === 'in_review')
 }
 
-/** The cast: one agent per task with a live or resumable agent session, or queued by Dispatch. */
+/** The agent a task belongs to: its chat, or the task itself when it has none yet. */
+export function agentIdOf(task: Pick<Task, 'id' | 'agentSession'>): string {
+  return task.agentSession?.id ?? `task:${task.id}`
+}
+
+function byUrgency(a: OfficeAgent, b: OfficeAgent): number {
+  return (
+    OFFICE_STATE_ORDER[a.state] - OFFICE_STATE_ORDER[b.state] ||
+    (b.at ?? '').localeCompare(a.at ?? '') ||
+    a.agentId.localeCompare(b.agentId)
+  )
+}
+
+/**
+ * The cast: one agent per agent the app knows (a task's chat) that is at work or present.
+ * A task only reaches the office while it is In Progress or In Review, as the board shows it; its
+ * agent sits at their desk in the task's real state. An agent with no such task, but a live tab or
+ * a running session, is `idle` at their own desk with no task. Backlog, Up next, Done and
+ * archived tasks never get a desk.
+ *
+ * Desks follow the agent, not the task: the present agents are put in a stable order (first
+ * session start, then id) and `seated[i]` is desk `i`, so an agent keeps their desk while their task
+ * changes. Past six, the agents at work take the desks first (still in that stable order), the idle
+ * ones fill what is left, and the rest are the "+N".
+ */
 export function buildOffice(input: OfficeInput): OfficeCast {
   const { agents, liveTaskIds, queued, diffStats, now } = input
-  const cast: OfficeAgent[] = []
+  const perAgent = new Map<string, { agent: OfficeAgent; started: string }>()
   for (const task of input.tasks) {
-    if (task.archivedAt || !stillAround(task, now)) continue
+    if (task.archivedAt) continue
     const status = agents.get(task.id)
     const live = liveTaskIds.has(task.id)
-    const position = queued.get(task.id)
-    const state = officeStateOf(task, status, live, position !== undefined)
-    if (!state) continue
     const provider = task.agentSession?.provider ?? task.provider ?? 'claude'
+    const id = agentIdOf(task)
+    const started = task.sessions.find((s) => s.id === task.agentSession?.id)?.startedAt ?? ''
+    const present = live || (status !== undefined && status.state !== 'exited')
+    const position = queued.get(task.id)
+    const state = isActiveTask(task)
+      ? officeStateOf(task, status, live, position !== undefined)
+      : undefined
+    const known = perAgent.get(id)
+    if (!state) {
+      // No active work: an agent that is here stays idle at their desk; one that is not, is nobody.
+      if (!present || known) continue
+      perAgent.set(id, {
+        started,
+        agent: {
+          agentId: id,
+          homeTaskId: task.id,
+          title: PROVIDER_NAMES[provider],
+          state: 'idle',
+          provider,
+          who: PROVIDER_NAMES[provider],
+          doing: 'At their desk, no task in progress.',
+          live,
+          stats: []
+        }
+      })
+      continue
+    }
     const where =
       state === 'arriving'
         ? position === undefined
           ? 'Up next'
           : `Up next · queued #${position}`
         : (status?.branch ?? (task.worktreePath ? folderName(task.worktreePath) : undefined))
-    cast.push({
+    const agent: OfficeAgent = {
+      agentId: id,
+      homeTaskId: task.id,
       taskId: task.id,
       title: task.title,
       state,
@@ -274,24 +338,29 @@ export function buildOffice(input: OfficeInput): OfficeCast {
         : {}),
       stats: statsFor(state, task, status, diffStats.get(task.id), position, now),
       ...(status?.at ? { at: status.at } : {})
-    })
+    }
+    // An agent on two active tasks sits with the more urgent one.
+    if (!known || known.agent.state === 'idle' || byUrgency(agent, known.agent) < 0) {
+      perAgent.set(id, { agent, started: started || known?.started || '' })
+    }
   }
-  cast.sort(
-    (a, b) =>
-      OFFICE_STATE_ORDER[a.state] - OFFICE_STATE_ORDER[b.state] ||
-      (b.at ?? '').localeCompare(a.at ?? '') ||
-      a.taskId.localeCompare(b.taskId)
+  const everyone = [...perAgent.values()]
+  const cast = everyone.map((e) => e.agent).sort(byUrgency)
+  const stable = everyone.sort(
+    (a, b) => a.started.localeCompare(b.started) || a.agent.agentId.localeCompare(b.agent.agentId)
   )
-  return {
-    agents: cast,
-    seated: cast.slice(0, OFFICE_DESKS),
-    overflow: Math.max(0, cast.length - OFFICE_DESKS)
-  }
+  const atWork = stable.filter((e) => e.agent.state !== 'idle')
+  const idle = stable.filter((e) => e.agent.state === 'idle')
+  const chosen = new Set([...atWork, ...idle].slice(0, OFFICE_DESKS).map((e) => e.agent.agentId))
+  const seated = stable.filter((e) => chosen.has(e.agent.agentId)).map((e) => e.agent)
+  return { agents: cast, seated, overflow: Math.max(0, cast.length - OFFICE_DESKS) }
 }
 
 /** The accessible name of a desk: "TASK-0012, Waiting on you: <title>". */
 export function deskLabel(agent: Pick<OfficeAgent, 'taskId' | 'state' | 'title'>): string {
-  return `${agent.taskId}, ${OFFICE_STATE_LABELS[agent.state]}: ${agent.title}`
+  return agent.taskId
+    ? `${agent.taskId}, ${OFFICE_STATE_LABELS[agent.state]}: ${agent.title}`
+    : `${agent.title}, ${OFFICE_STATE_LABELS[agent.state]}`
 }
 
 /** Night from 19:00 to 05:59 local time, otherwise day. Read when the view opens and on changes. */
