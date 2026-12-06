@@ -5,6 +5,8 @@ import {
   type GlobalSettings,
   type Settings
 } from '@core/types.js'
+import { DEFAULT_SHORTCUTS } from '@core/types.js'
+import { RPC_ERRORS, RpcError } from '../rpc/jsonRpc.js'
 import { RemoteUnavailable, disabledMessage, type Snapshots } from './forwarding.js'
 import type { RemoteRegistry } from './registry.js'
 
@@ -27,6 +29,24 @@ const SETTINGS_CHANGE = z.object({
   workspace: z.record(z.string(), z.unknown()),
   global: z.record(z.string(), z.unknown())
 })
+
+/**
+ * The server's own app-level settings, as they go back to it unchanged. Answers are parsed with
+ * this build's schema, which fills in what it knows and an older server does not (a shortcut
+ * command added since); its strict `shortcuts` would reject those, so entries still at this
+ * build's default are left out, and the server fills in its own.
+ */
+export function globalsForServer(current: Settings): GlobalSettings {
+  const global = globalSettingsFor(current)
+  const shortcuts = Object.fromEntries(
+    Object.entries(global.shortcuts).filter(
+      ([command, keys]) =>
+        JSON.stringify(keys) !==
+        JSON.stringify((DEFAULT_SHORTCUTS as Record<string, unknown>)[command])
+    )
+  )
+  return { ...global, shortcuts } as GlobalSettings
+}
 
 export function createRemoteSettings(
   registry: RemoteRegistry,
@@ -81,13 +101,23 @@ export function createRemoteSettings(
       )
     }
     const current = (await conn.request('settings:get', [target.link.workspaceId])) as Settings
-    await conn.request('settings:save', [
-      {
-        workspaceId: target.link.workspaceId,
-        workspace: parsed.workspace,
-        global: globalSettingsFor(current)
+    try {
+      await conn.request('settings:save', [
+        {
+          workspaceId: target.link.workspaceId,
+          workspace: parsed.workspace,
+          global: globalsForServer(current)
+        }
+      ])
+    } catch (error) {
+      if (error instanceof RpcError && error.code === RPC_ERRORS.INVALID_PARAMS) {
+        const version = conn.server?.version
+        throw new RemoteUnavailable(
+          `${target.link.host} (${version ? `Styr ${version}` : 'an older Styr'}) does not accept these settings. The app settings were saved; update the server from Settings → Remote hosts.`
+        )
       }
-    ])
+      throw error
+    }
     return get(undefined)
   }
 

@@ -6,8 +6,10 @@ import type {
   TerminalSessionInfo,
   WorkspaceOverview
 } from '@core/types.js'
+import { DEFAULT_SHORTCUTS } from '@core/types.js'
 import { PROTOCOL_VERSION } from '../rpc/jsonRpc.js'
-import { HELLO, remoteTask, settle } from './remoteFixture.js'
+import { globalsForServer } from './settings.js'
+import { HELLO, remoteSettings, remoteTask, settle } from './remoteFixture.js'
 import { TERMINAL_RESET } from './terminals.js'
 import { AT, COUNTS, LOCAL_SETTINGS, setup } from './routerFixture.js'
 
@@ -450,6 +452,35 @@ describe('remote router: settings and local-only actions', () => {
     expect(save.workspaceId).toBe('default')
     expect(save.global.storageDir).toBe('/home/me/Styr')
     expect(t.devbox.state.settings.default).toEqual({ shell: '/bin/fish' })
+  })
+
+  it.each(['externalSources', 'nativeTerminal', 'worklog', 'office', 'remoteWorkspaces'])(
+    'saves the %s experimental switch here only and never sends it to the server',
+    async (flag) => {
+      const t = setup({ active: 'remote-main' })
+      t.router.refresh()
+      await t.connectAll()
+      const global = {
+        storageDir: '/Users/me/Styr',
+        activeWorkspaceId: 'remote-main',
+        updates: { checkAutomatically: true },
+        shortcuts: {},
+        experimental: { remoteWorkspaces: true, [flag]: true }
+      }
+      await t.call('settings:save', { workspaceId: 'remote-main', workspace: {}, global })
+      expect(t.savedGlobal).toEqual([global])
+      const save = t.devbox.server.calls.find(([m]) => m === 'settings:save')![1][0] as {
+        global: { experimental: Record<string, boolean> }
+      }
+      expect(save.global.experimental[flag]).not.toBe(true)
+    }
+  )
+
+  it('sends an older server no shortcut it does not know', () => {
+    const current = remoteSettings({ shortcuts: { ...DEFAULT_SHORTCUTS, quickOpen: ['mod+j'] } })
+    const sent = globalsForServer(current)
+    expect(Object.keys(sent.shortcuts)).toEqual(['quickOpen'])
+    expect(sent.shortcuts.quickOpen).toEqual(['mod+j'])
   })
 
   it('gives each server this machine’s External sources switch on connect and on a change', async () => {
