@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.53.0](https://github.com/anoguez/styr/compare/v0.52.0...v0.53.0) (2026-12-06)
+
+
+### Features
+
+* **mcp:** read-only get_worklog tool ([#329](https://github.com/anoguez/styr/issues/329)) ([4446ac3](https://github.com/anoguez/styr/commit/4446ac3ff91827395d1951c389728d90f68c922a))
+* **office:** redo the scene in the 16-bit design, remove XP and levels ([#326](https://github.com/anoguez/styr/issues/326)) ([b7d2764](https://github.com/anoguez/styr/commit/b7d2764492bfd3cc6d08d56ff38f36e991d3f8aa))
+
+
+### Bug Fixes
+
+* **remote:** saving settings to an older server no longer fails with Invalid params ([#328](https://github.com/anoguez/styr/issues/328)) ([0e756f1](https://github.com/anoguez/styr/commit/0e756f166e5435eee53caa10f4673fb7cad22ce5))
+
 ## [0.52.0](https://github.com/anoguez/styr/compare/v0.51.0...v0.52.0) (2026-12-06)
 
 
