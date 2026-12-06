@@ -1,4 +1,9 @@
-import { backgroundCountLabel, isWatching, type AgentStatus } from './agentState.js'
+import {
+  backgroundCountLabel,
+  isWatching,
+  shownAgentState,
+  type AgentStatus
+} from './agentState.js'
 import type { DiffStat } from './diff.js'
 import type { Task } from './types.js'
 
@@ -71,6 +76,8 @@ export interface OfficeAgent {
   /** The agent has an open terminal tab in this workspace. */
   live: boolean
   taskStatus: Task['status']
+  /** Waiting because a review needs you (an idle agent on In Review), not because it asked. */
+  reviewWait?: true
   /** Diff size, files and a time; a stat without a source is left out. */
   stats: OfficeStat[]
   /** ISO time of the agent's last event, for the ticker and the stats. */
@@ -131,9 +138,13 @@ function folderName(path: string): string {
   return parts[parts.length - 1] ?? path
 }
 
-/** The state an agent shows. `undefined`: the task has no agent in the office. */
+/**
+ * The state an agent shows. `undefined`: the task has no agent in the office. It agrees with the
+ * board and the Inbox: an idle agent on an In Review task Dispatch does not run reads _Waiting on
+ * you_ (`shownAgentState`), since only you will move that review on.
+ */
 export function officeStateOf(
-  task: Pick<Task, 'status' | 'agentSession'>,
+  task: Pick<Task, 'status' | 'agentSession' | 'orchestrate'> & Partial<Pick<Task, 'readiness'>>,
   status: AgentStatus | undefined,
   live: boolean,
   queued: boolean
@@ -142,12 +153,13 @@ export function officeStateOf(
   const present = live || running
   if (!present && queued && task.status !== 'done') return 'arriving'
   if (!task.agentSession && !live) return undefined
+  // A running agent that asks or works outranks Done: a question must not hide behind it.
+  if (present && status?.state === 'waiting') return 'waiting'
+  if (present && status?.state === 'working') return 'working'
   if (task.status === 'done') return 'done'
   if (!present || !status) return 'break'
-  if (status.state === 'waiting') return 'waiting'
-  if (status.state === 'working') return 'working'
-  // The turn ended (idle) or the session just opened (ready). A review waits on the owner whether
-  // or not a monitor runs, so In Review outranks Watching, as `shownAgentState` ranks them.
+  if (shownAgentState(status.state, task) === 'waiting') return 'waiting'
+  // A review Dispatch runs is done for now; a finished turn with a monitor is watching.
   if (task.status === 'in_review') return 'done'
   if (isWatching(status)) return 'watching'
   // Idle is never "finished" (agentState.ts): outside In Review it is an agent at rest.
@@ -163,6 +175,9 @@ function doingFor(
   const message = status?.lastMessage?.trim()
   switch (state) {
     case 'waiting':
+      if (task.status === 'in_review' && status?.state !== 'waiting') {
+        return 'Finished its turn: the task is In Review and waits on your review.'
+      }
       return message || 'Needs you: open the task to answer.'
     case 'working':
       return message || 'Working on the task.'
@@ -252,6 +267,9 @@ export function buildOffice(input: OfficeInput): OfficeCast {
       ...(position !== undefined ? { queuePosition: position } : {}),
       live,
       taskStatus: task.status,
+      ...(state === 'waiting' && task.status === 'in_review' && status?.state !== 'waiting'
+        ? { reviewWait: true as const }
+        : {}),
       stats: statsFor(state, task, status, diffStats.get(task.id), position, now),
       ...(status?.at ? { at: status.at } : {})
     })

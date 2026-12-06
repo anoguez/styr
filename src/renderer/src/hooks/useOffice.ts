@@ -34,7 +34,9 @@ export function useOffice({
   sessions,
   workspaceId,
   queued,
-  diffStats
+  diffStats,
+  active = true,
+  clock = () => new Date()
 }: {
   enabled: boolean
   tasks: readonly Task[]
@@ -43,9 +45,23 @@ export function useOffice({
   workspaceId: string
   queued: ReadonlyMap<string, number>
   diffStats: ReadonlyMap<string, DiffStat>
+  /** The Office view is showing: opening it re-reads the clock. */
+  active?: boolean
+  /** The local clock; a test passes its own. */
+  clock?: () => Date
 }): OfficeData {
+  // "Today" and Day/Night must not go stale in a window left open past midnight: the clock is
+  // read again when the view opens and when the window becomes visible (no timer).
+  const [visible, setVisible] = useState(0)
+  useEffect(() => {
+    const bump = (): void => {
+      if (!document.hidden) setVisible((count) => count + 1)
+    }
+    document.addEventListener('visibilitychange', bump)
+    return () => document.removeEventListener('visibilitychange', bump)
+  }, [])
   const derived = useMemo(() => {
-    const now = new Date()
+    const now = clock()
     const liveTaskIds = new Set(
       enabled
         ? tasks.filter((task) => findTaskSession(sessions, task.id, workspaceId)).map((t) => t.id)
@@ -60,11 +76,18 @@ export function useOffice({
       now
     })
     return { cast, studio: studioFor(enabled ? tasks : [], now), now }
-  }, [enabled, tasks, agents, sessions, workspaceId, queued, diffStats])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `clock` is read, not a trigger
+  }, [enabled, tasks, agents, sessions, workspaceId, queued, diffStats, active, visible])
 
   const [events, setEvents] = useState<OfficeEvent[]>([])
   const before = useRef<OfficeSnapshot | null>(null)
   const seenWorkspace = useRef(workspaceId)
+  // The agents arrive after the tasks, as a second map. Until that has happened the cast is not
+  // the real one, so the first populate seeds the baseline without reporting anyone.
+  const firstAgents = useRef(agents)
+  const populated = useRef(false)
+  const seeded = useRef(false)
+  if (agents !== firstAgents.current) populated.current = true
   useEffect(() => {
     // Another workspace is a different cast: start over rather than report everyone arriving.
     if (seenWorkspace.current !== workspaceId) {
@@ -77,7 +100,11 @@ export function useOffice({
       before.current = null
       return
     }
-    const found = officeEvents(before.current, derived.cast, derived.now.getTime())
+    // The render that sees the populated agents only seeds the baseline.
+    const found = seeded.current
+      ? officeEvents(before.current, derived.cast, derived.now.getTime())
+      : []
+    seeded.current = populated.current
     before.current = snapshotOf(derived.cast)
     if (found.length > 0) setEvents((list) => pushEvents(list, found))
   }, [enabled, workspaceId, derived, tasks.length])

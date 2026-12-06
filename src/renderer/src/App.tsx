@@ -198,7 +198,8 @@ export default function App(): ReactNode {
     sessions,
     workspaceId: activeWorkspaceId,
     queued: dispatchRun.queuedPositions,
-    diffStats
+    diffStats,
+    active: view === 'office'
   })
   const diffTaskIds = useMemo(() => new Set(diffStats.keys()), [diffStats])
 

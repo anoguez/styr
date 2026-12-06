@@ -51,6 +51,15 @@ describe('officeEvents', () => {
     ])
   })
 
+  it('words an In Review wait as waiting on the review', () => {
+    const events = officeEvents(
+      snapshotOf(cast(agent('A', 'working'))),
+      cast(agent('A', 'waiting', { taskStatus: 'in_review', reviewWait: true })),
+      1
+    )
+    expect(events[0]?.text).toBe('is waiting on your review in In Review')
+  })
+
   it('reports shipping to review, finishing, watching, breaks and clocking in', () => {
     const before = snapshotOf(
       cast(

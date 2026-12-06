@@ -598,13 +598,15 @@ The view shows the board's agents as a team. It is derived, like the Inbox group
 nothing and shows no number that is not in the task files or the agent statuses.
 
 - `core/office.ts` (pure): `buildOffice` makes one agent per task with a live tab or a saved chat,
-  or queued by Dispatch (`arriving`). States, most urgent first: `waiting` (the hook's `waiting`: a
-  question or a permission), `working`, `watching` (idle with a background monitor), `done` (idle on
-  an In Review or Done task; a Done task stays in the office for the day it finished), `break` (not
-  running, or idle outside In Review, since idle is never "finished") and `arriving`. In Review
-  outranks Watching, as in `shownAgentState`. Six desks (`OFFICE_DESKS`); the rest show in the
-  roster and as "+N more". The "doing" line is the agent's `lastMessage` or the state's label; a
-  stat (diff, files, a time since the last event) is left out when there is no source for it.
+  or queued by Dispatch (`arriving`). States, most urgent first: `waiting` (the hook's `waiting`, or
+  an idle or watching agent on an In Review task Dispatch does not run, exactly as the board and the
+  Inbox show it via `shownAgentState`), `working`, `watching` (idle with a background monitor),
+  `done` (idle on a dispatched In Review task, or a Done task; it stays in the office for the day
+  it finished), `break` (not running, or idle outside In Review, since idle is never "finished")
+  and `arriving`. A running agent that is waiting or working outranks Done. Six desks
+  (`OFFICE_DESKS`); the rest show in the roster and as "+N more". The "doing" line is the agent's
+  `lastMessage` or the state's label; a stat (diff, files, a time since the last event) is left
+  out when there is no source for it.
 - `core/officeStudio.ts` (pure): XP is 50 per task that reached Done (archived ones too) plus 20
   when a Dispatch review of it passed (a `dispatch: 'review'` session, none `sentBack`; a review a
   person asked for leaves no mark, so it never counts). `levelFor` is the only place with
@@ -614,8 +616,10 @@ nothing and shows no number that is not in the task files or the agent statuses.
   00:00 and 05:00). There is no stored counter.
 - `core/officeTicker.ts` (pure): `officeEvents` compares one cast with the last and the
   renderer keeps the newest 20 in memory (`hooks/useOffice.ts`, run from `App` so it listens
-  whichever view is open). The first cast it sees yields no events, and there is no timer.
-  Day or Night is read from the local clock (`timeOfDay`) whenever the cast is derived.
+  whichever view is open). Its baseline is seeded by the first populate of the agents (they arrive
+  after the tasks), so launch yields no events, and there is no timer. "Now" (today, the streak,
+  Day or Night via `timeOfDay`) is read whenever the cast is derived, when the view opens and when
+  the window becomes visible.
 - The view is `components/office/`: `OfficeStage` (a marked placeholder with the six desks as
   buttons; the pixel scene is drawn into this box later), `OfficePanel`, `OfficeRoster`,
   `OfficeStudio`, `OfficeTicker`. The panel's buttons are `officeActions` (`lib/officeView.ts`) and

@@ -65,21 +65,40 @@ describe('officeStateOf', () => {
     expect(officeStateOf(t, status('A', 'idle'), live, false)).toBe('break')
   })
 
-  it('shows a finished turn on an In Review or Done task as done', () => {
-    expect(
-      officeStateOf(task('A', { status: 'in_review' }), status('A', 'idle'), true, false)
-    ).toBe('done')
+  it('shows a finished turn on a dispatched In Review task, or a Done one, as done', () => {
+    const dispatched = task('A', { status: 'in_review', orchestrate: true })
+    expect(officeStateOf(dispatched, status('A', 'idle'), true, false)).toBe('done')
     expect(officeStateOf(task('A', { status: 'done' }), status('A', 'idle'), true, false)).toBe(
       'done'
     )
     expect(officeStateOf(task('A', { status: 'done' }), undefined, false, false)).toBe('done')
   })
 
+  it('agrees with the board: an idle agent on an In Review task Dispatch does not run waits on you', () => {
+    const review = task('A', { status: 'in_review', orchestrate: false })
+    expect(officeStateOf(review, status('A', 'idle'), true, false)).toBe('waiting')
+    // a monitor does not hide the review, as in shownAgentState
+    const watching = status('A', 'idle', { background: { running: 1 } })
+    expect(officeStateOf(review, watching, true, false)).toBe('waiting')
+    // a spec-less task is the exception shownAgentState makes
+    const spec = task('A', { status: 'in_review', readiness: 'needs_spec' })
+    expect(officeStateOf(spec, status('A', 'idle'), true, false)).toBe('done')
+  })
+
+  it('lets a running agent outrank Done, so a question is not hidden', () => {
+    const doneTask = task('A', { status: 'done' })
+    expect(officeStateOf(doneTask, status('A', 'waiting'), true, false)).toBe('waiting')
+    expect(officeStateOf(doneTask, status('A', 'working'), true, false)).toBe('working')
+    expect(officeStateOf(doneTask, status('A', 'exited'), false, false)).toBe('done')
+  })
+
   it('shows an ended turn with a background monitor as watching, calm at its desk', () => {
     const watching = status('A', 'idle', { background: { running: 1 } })
     expect(officeStateOf(task('A'), watching, true, false)).toBe('watching')
-    // a review still needs the owner, which outranks the monitor
-    expect(officeStateOf(task('A', { status: 'in_review' }), watching, true, false)).toBe('done')
+    // a dispatched review is Dispatch's to pick up
+    expect(
+      officeStateOf(task('A', { status: 'in_review', orchestrate: true }), watching, true, false)
+    ).toBe('done')
     // a working agent with a monitor is working
     expect(
       officeStateOf(task('A'), status('A', 'working', { background: { running: 2 } }), true, false)
@@ -117,7 +136,7 @@ describe('buildOffice', () => {
 
   it('sorts by what needs the owner first', () => {
     const tasks = ['A', 'B', 'C', 'D', 'E', 'F'].map((id) => task(id))
-    tasks[3] = task('D', { status: 'in_review' })
+    tasks[3] = task('D', { status: 'in_review', orchestrate: true })
     tasks[5] = task('F', { agentSession: undefined })
     const cast = buildOffice(
       input(tasks, { queued: new Map([['F', 1]]) }, [
@@ -218,6 +237,25 @@ describe('buildOffice', () => {
       where: 'Up next · queued #2',
       stats: [{ label: 'Queue', value: '#2' }]
     })
+  })
+})
+
+describe('review waits', () => {
+  it('flags and words an In Review wait as a review, not a question', () => {
+    const cast = buildOffice(
+      input([task('A', { status: 'in_review' })], {}, [
+        status('A', 'idle', { lastMessage: 'Done!' })
+      ])
+    )
+    expect(cast.agents[0]).toMatchObject({ state: 'waiting', reviewWait: true })
+    expect(cast.agents[0]?.doing).toContain('waits on your review')
+    const asked = buildOffice(
+      input([task('B', { status: 'in_review' })], {}, [
+        status('B', 'waiting', { lastMessage: 'Run it?' })
+      ])
+    )
+    expect(asked.agents[0]?.reviewWait).toBeUndefined()
+    expect(asked.agents[0]?.doing).toBe('Run it?')
   })
 })
 

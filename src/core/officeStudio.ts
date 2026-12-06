@@ -131,5 +131,5 @@ export function studioFor(tasks: readonly Task[], now: Date): Studio {
 /** The card's explanation, spelling out exactly what `studioFor` computed. */
 export function studioExplanation(studio: Studio): string {
   const toNext = `${studio.into} / ${studio.perLevel} XP to level ${studio.level + 1}.`
-  return `${toNext} Each task that reached Done earns ${XP_PER_DONE} XP; a task whose Dispatch review passed with no changes requested adds ${XP_CLEAN_REVIEW}. ${studio.doneCount} done, ${studio.cleanReviews} with a clean review.`
+  return `${toNext} Each task that reached Done earns ${XP_PER_DONE} XP; a task whose Dispatch review passed with no changes requested adds ${XP_CLEAN_REVIEW}. ${studio.doneCount} done, ${studio.cleanReviews} with a clean review. Day and hour figures use the time a task reached Done, or its file's last update when none is recorded.`
 }

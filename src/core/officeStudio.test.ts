@@ -147,5 +147,6 @@ describe('studioFor', () => {
     expect(text).toContain('50 XP')
     expect(text).toContain('adds 20')
     expect(text).toContain('1 done, 1 with a clean review')
+    expect(text).toContain("or its file's last update when none is recorded")
   })
 })
