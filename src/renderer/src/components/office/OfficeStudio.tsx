@@ -1,31 +1,15 @@
 import type { ReactNode } from 'react'
 import { studioExplanation, type Studio } from '@core/officeStudio.js'
 
-/** Level, bar, today, streak and badges, all derived from the task files (`core/officeStudio.ts`). */
+/** Shipped today, the streak and badges, all derived from the task files (`core/officeStudio.ts`). */
 export function OfficeStudio({ studio }: { studio: Studio }): ReactNode {
   return (
     <section
       aria-label="Studio"
       className="flex flex-col gap-2.5 rounded-xl border border-edge bg-surface p-3.5"
     >
-      <div className="flex items-baseline gap-2">
-        <h3 className="m-0 flex-1 text-[11.5px] font-semibold text-dim">Studio</h3>
-        <span className="text-[12px] font-semibold text-accent-ink">Level {studio.level}</span>
-      </div>
-      <div
-        role="progressbar"
-        aria-label="Progress to the next level"
-        aria-valuemin={0}
-        aria-valuemax={studio.perLevel}
-        aria-valuenow={studio.into}
-        className="h-1.5 overflow-hidden rounded-full bg-raised"
-      >
-        <div
-          className="h-full rounded-full bg-gradient-to-r from-accent to-[var(--color-col-progress)]"
-          style={{ width: `${Math.round(studio.fraction * 100)}%` }}
-        />
-      </div>
-      <span className="text-[11.5px] leading-[1.45] text-dim">{studioExplanation(studio)}</span>
+      <h3 className="m-0 text-[11.5px] font-semibold text-dim">Studio</h3>
+      <span className="text-[11.5px] leading-[1.45] text-dim">{studioExplanation()}</span>
       <div className="grid grid-cols-2 gap-1.5">
         <Figure
           value={studio.shippedToday}

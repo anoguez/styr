@@ -617,13 +617,12 @@ nothing and shows no number that is not in the task files or the agent statuses.
   order), idle ones fill what is left, and the rest show in the roster and as "+N more". The
   "doing" line is the agent's `lastMessage` or the state's label; a stat (diff, files, a time since the last event) is left
   out when there is no source for it.
-- `core/officeStudio.ts` (pure): XP is 50 per task that reached Done (archived ones too) plus 20
-  when a Dispatch review of it passed (a `dispatch: 'review'` session, none `sentBack`; a review a
-  person asked for leaves no mark, so it never counts). `levelFor` is the only place with
-  `level = floor(xp / 500) + 1` and the bar `xp % 500 / 500`. Shipped today and the day streak read
-  `doneAt` in local time (the streak counts back from today, or yesterday while today has none);
-  the badges are First PR (a task, or an extra repo, with a `prUrl`) and Night owl (Done between
-  00:00 and 05:00). There is no stored counter.
+- `core/officeStudio.ts` (pure): the Studio card's numbers and badges, and nothing else: there is no
+  XP and there are no levels. Shipped today and the day streak read `doneAt` in local time (the
+  streak counts back from today, or yesterday while today has none); the badges are First PR (a
+  task, or an extra repo, with a `prUrl`) and Night owl (Done between 00:00 and 05:00). There is no
+  stored counter. The design's "Lines added" is left out: the only diff figures the app has
+  (`git:diffStats`) are for the changes still open, not a total of what shipped.
 - `core/officeTicker.ts` (pure): `officeEvents` compares one cast with the last and the
   renderer keeps the newest 20 in memory (`hooks/useOffice.ts`, run from `App` so it listens
   whichever view is open). Its baseline is seeded by the first populate of the agents (they arrive
@@ -637,25 +636,34 @@ nothing and shows no number that is not in the task files or the agent statuses.
   Stop = close the tab, Review diff, Move to Done, Resume chat, Open task, Start now). Where the
   design shows one the host cannot do (Allow once, Remove from queue) the panel offers Open task
   instead. The footer is the app's own status bar.
-- **The pixel scene** (`lib/office/`, pure, no React) is a port of the owner's design
-  (`styr-office.dc.html`): a 320×180 scene of `fillRect`s, scaled by CSS with
-  `image-rendering: pixelated` to a half-step whole scale (`sceneScale`, never below 2, from a
-  `ResizeObserver` on the stage). `scene.ts` has `OfficeScene` (one per canvas; the wall, floor,
-  board, door, plant and machine are painted once into an offscreen layer keyed by Day/Night, the
-  board counts and the "+N" overflow, then copied each frame), the sprites (`drawWorker`,
-  `drawStanding`, `drawDesk`, `drawBubble`, `drawMarker`) and `drawPortrait`; `layout.ts` the desk
-  and coffee-machine positions the buttons share, the walk from the door and each person's look
-  (shirt from the provider, skin and hair from the task id); `digits.ts` a 3×5 pixel font for the
-  sign; `view.ts` the scale and the canvas's `aria-label` from the real counts (`sceneLabel`).
-  `watching` is not in the design: calm hands, a still body, an eye bubble that glances, a soft
-  accent rim all round the monitor. Six desks (`seated[i]` is desk `i`); a break stands at the coffee
-  machine (two fit) and leaves a jacket on the chair; an arriving agent walks door to desk, and its
-  selection marker follows it. More than six agents: a "+N" plate on the wall, and the rest are
-  reached through the roster. The wall board is the real board, still: the four columns in the board's order and names
-  (Backlog, In Progress, In Review, Done; `boardCounts`, archived left out), a note per task in its
-  column's colour. Four notes fit; a longer column draws three and a "+N" (the real number left
-  over) in the fourth slot (`boardNotes`), never a silent clamp. Nothing on it is animated, and the
-  canvas's label spells the counts out (`boardLabel`).
+- **The pixel scene** (`lib/office/`, pure, no React) is a port of the owner's 16-bit design
+  (`styr-office-16bit.dc.html`): a 384×216 scene of `fillRect`s with 1px dark outlines, 3-tone
+  ramps and dithered shadows, scaled by CSS with `image-rendering: pixelated` to a half-step whole
+  scale (`sceneScale` = `floor(min((w-8)/384, (h-8)/216) * 2) / 2`, never below 2, from a
+  `ResizeObserver` on the stage). `room.ts` is the room (carpet, wallpaper, window, whiteboard,
+  clock, door, plants, kitchenette, fridge, rug, café table, sofa); `sprites.ts` the people as
+  character grids with a palette ramp per look; `scene.ts` `OfficeScene` (one per canvas), the desks,
+  bubbles, marker and `drawPortrait`; `layout.ts` the desk and break-spot positions the buttons
+  share, the walk from the door and each person's look (shirt from the provider, skin and hair from
+  the task id); `digits.ts` a 3×5 pixel font for the "+N" signs; `view.ts` the scale and the
+  canvas's `aria-label` from the real counts (`sceneLabel`). The static room lives in two offscreen
+  layers (behind and in front of the moving sky, as in the design), keyed by Day/Night, the board
+  counts and the "+N" overflow; everything that changes the picture belongs in that key.
+  `watching` is not in the design: calm hands, a still body that glances toward the screen, an eye
+  bubble, a soft accent rim all round the monitor. Six desks (`seated[i]` is desk `i`); a break
+  stands at the coffee machine, then the fridge (two spots) and leaves a jacket on the chair, a
+  third only the jacket; an arriving agent walks door to desk, and its selection marker follows it.
+  More than six agents: a "+N" plate on the wall, and the rest are reached through the roster. The
+  whiteboard is the real board, still: the four columns in the board's order and names (Backlog,
+  In Progress, In Review, Done; `boardCounts`, archived left out), a note per task in its column's
+  colour. Three notes fit; a longer column draws two and a "+N" (the real number left over) in the
+  third slot (`boardNotes`), never a silent clamp. The design's moving note, and its note counts,
+  are decoration and are not drawn. Nothing on the board is animated, and the canvas's label spells
+  the counts out (`boardLabel`). The poster, the menu board, the mug and the whiteboard tray are
+  decoration; nothing with a number or a name is made up.
+- **CRT scanlines** are a CSS overlay (`.of-scanlines`, `pointer-events: none`, one dark line per
+  scene pixel from `--of-scale`), not part of the canvas; it is dropped under
+  `prefers-reduced-motion`, `prefers-contrast: more` and forced colours.
 - **Animation** is `useOfficeScene`: one `requestAnimationFrame` loop (`createFrameLoop`) that draws
   only when the 6 fps sprite clock moves on, running only while the Office view is mounted and
   `document.visibilityState` is visible, and cancelled on hide and unmount. Under
@@ -663,8 +671,11 @@ nothing and shows no number that is not in the task files or the agent statuses.
   A new model is always drawn at once. This loop is the one timer-like thing the Office has; the
   data is still event-driven. Tests use `lib/office/testkit.ts` (a context that records `fillRect`s),
   never real canvas pixels.
-- **Fonts.** The scene needs none (its text is pixels). The HUD and the desk tags use the system
-  monospace; Silkscreen and VT323 from the design are not bundled, so the app fetches no fonts.
+- **Fonts.** The HUD, the desk tags (Silkscreen) and the ticker (VT323) use the two fonts of the
+  design, bundled as `src/renderer/src/assets/fonts/*.ttf` and loaded by `@font-face` in
+  `index.css`; the app fetches no fonts at runtime. Both are SIL OFL 1.1: their licence texts sit
+  beside the files and ship in `licenses/` through `extraResources` in `electron-builder.yml`.
+  Either falls back to the system monospace.
 
 ## Changes review
 

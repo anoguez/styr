@@ -1,4 +1,4 @@
-import type { Px } from './scene.js'
+import type { Px } from './sprites.js'
 
 /** A 3×5 pixel font for the "+N" sign: the scene must draw numbers without loading a font. */
 const GLYPHS: Record<string, readonly string[]> = {
@@ -31,14 +31,4 @@ export function drawGlyphs(px: Px, text: string, x: number, y: number, color: st
       }
     }
   }
-}
-
-/** A small plate on the wall reading "+N", for the agents that have no desk. */
-export function drawOverflowSign(px: Px, x: number, y: number, count: number): void {
-  const text = overflowText(count)
-  const w = text.length * 4 + 3
-  px('#0a141c', x - 1, y - 1, w + 2, 11)
-  px('#2d5577', x, y, w, 9)
-  px('#0f1c27', x + 1, y + 1, w - 2, 7)
-  drawGlyphs(px, text, x + 2, y + 2, '#f9f871')
 }

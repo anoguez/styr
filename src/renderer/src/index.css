@@ -184,8 +184,28 @@ body {
   }
 }
 
-/* The Office view (components/office). The scene colours belong to the pixel art of part 2; the
-   placeholder uses the app's tokens, darkened. */
+/* The Office view (components/office). Silkscreen and VT323 (OFL, src/renderer/src/assets/fonts) are
+   bundled: the app fetches no fonts. Both fall back to the system monospace. */
+@font-face {
+  font-family: 'Silkscreen';
+  font-weight: 400;
+  font-display: swap;
+  src: url('./assets/fonts/Silkscreen-Regular.ttf') format('truetype');
+}
+@font-face {
+  font-family: 'VT323';
+  font-weight: 400;
+  font-display: swap;
+  src: url('./assets/fonts/VT323-Regular.ttf') format('truetype');
+}
+.of-px {
+  font-family: 'Silkscreen', ui-monospace, monospace;
+  letter-spacing: 0.02em;
+  -webkit-font-smoothing: none;
+}
+.of-vt {
+  font-family: 'VT323', ui-monospace, monospace;
+}
 .of-pixel-box {
   border: 2px solid color-mix(in oklab, var(--color-chrome) 40%, black);
   box-shadow:
@@ -193,18 +213,22 @@ body {
     4px 4px 0 2px color-mix(in oklab, var(--color-chrome) 15%, black);
   background: color-mix(in oklab, var(--color-chrome) 55%, black);
 }
-.of-xp {
-  height: 12px;
-  box-sizing: border-box;
-  border: 2px solid var(--color-edge-strong);
-  background: color-mix(in oklab, var(--color-chrome) 40%, black);
-}
-.of-xp > span {
-  display: block;
-  height: 100%;
+/* The CRT scanlines over the scene: a dark line across the lower half of every scene pixel. The
+   stage sets --of-scale (CSS px per scene pixel). Purely decorative, never catches a click, and
+   dropped where the user asks for less (reduced motion, more contrast, forced colours). */
+.of-scanlines {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
   background: repeating-linear-gradient(
-    90deg,
-    var(--color-accent-soft) 0 6px,
-    var(--color-accent-ink) 6px 8px
+    180deg,
+    transparent 0 calc(var(--of-scale) * 0.5),
+    color-mix(in oklab, black 16%, transparent) calc(var(--of-scale) * 0.5) var(--of-scale)
   );
+}
+@media (prefers-reduced-motion: reduce), (prefers-contrast: more), (forced-colors: active) {
+  .of-scanlines {
+    display: none;
+  }
 }

@@ -7,8 +7,8 @@ const agents = (...states: OfficeState[]): OfficeAgent[] =>
 
 describe('sceneScale', () => {
   it('is in half steps and never below 2', () => {
-    expect(sceneScale(1128, 640)).toBe(3.5)
-    expect(sceneScale(968, 548)).toBe(3)
+    expect(sceneScale(1496, 848)).toBe(3.5)
+    expect(sceneScale(1256, 704)).toBe(3)
     expect(sceneScale(100, 50)).toBe(2)
     expect(sceneScale(0, 0)).toBe(2)
     expect(sceneScale(Number.NaN, 10)).toBe(2)
