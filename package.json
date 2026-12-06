@@ -8,7 +8,7 @@
   "license": "FSL-1.1-MIT",
   "private": true,
   "scripts": {
-    "predev": "node scripts/check-env.mjs",
+    "predev": "node scripts/check-env.mjs --electron",
     "dev": "electron-vite dev",
     "prebuild": "node scripts/check-env.mjs",
     "build": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json && tsc --noEmit -p tsconfig.e2e.json && node scripts/build.mjs",

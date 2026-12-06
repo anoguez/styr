@@ -88,9 +88,10 @@ yarn dev
 ```
 
 `yarn dev`, `yarn build` and `yarn test` first run `scripts/check-env.mjs`. If `node_modules` is
-stale (a `git pull` added a dependency) it stops and says to run `yarn install`; if Electron's
-binary was never downloaded (for example `ignore-scripts` is set in your yarn or npm config) it
-downloads it, or prints `node node_modules/electron/install.js`.
+stale (a `git pull` added a dependency) it stops and says to run `yarn install`. `yarn dev` also
+downloads Electron's binary when it is missing (for example `ignore-scripts` is set in your yarn or
+npm config), or prints `node node_modules/electron/install.js`. A change only to `yarn.lock` is not
+detected (yarn 1 records no lockfile hash).
 
 Then:
 

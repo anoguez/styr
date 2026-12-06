@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -9,6 +9,8 @@ const { check, electronBinaryMissing, staleDependencies } = script as {
   check: (
     root: string,
     options: {
+      electron?: boolean
+      ci?: boolean
       installElectron?: (root: string) => boolean
       log: { warn: (m: string) => void; error: (m: string) => void }
     }
@@ -81,7 +83,9 @@ describe('check', () => {
   })
   it('passes a healthy install without touching Electron', () => {
     const installElectron = vi.fn(() => true)
-    expect(check(project({ electron: 'ok' }), { installElectron, log: logger() })).toBe(0)
+    expect(
+      check(project({ electron: 'ok' }), { electron: true, installElectron, log: logger() })
+    ).toBe(0)
     expect(installElectron).not.toHaveBeenCalled()
   })
   it('self-heals a missing Electron binary', () => {
@@ -92,11 +96,28 @@ describe('check', () => {
       writeFileSync(join(r, 'node_modules/electron/dist/electron'), '')
       return true
     })
-    expect(check(root, { installElectron, log: logger() })).toBe(0)
+    expect(check(root, { electron: true, installElectron, log: logger() })).toBe(0)
+  })
+  it('leaves Electron alone for build and test (no --electron)', () => {
+    const installElectron = vi.fn(() => true)
+    expect(check(project(), { installElectron, log: logger() })).toBe(0)
+    expect(installElectron).not.toHaveBeenCalled()
+  })
+  it('leaves Electron alone in CI even for dev', () => {
+    const installElectron = vi.fn(() => true)
+    expect(check(project(), { electron: true, ci: true, installElectron, log: logger() })).toBe(0)
+    expect(installElectron).not.toHaveBeenCalled()
+  })
+  it("finds a parent folder's node_modules", () => {
+    const parent = project()
+    const child = join(parent, 'worktree')
+    mkdirSync(child)
+    writeFileSync(join(child, 'package.json'), readFileSync(join(parent, 'package.json')))
+    expect(staleDependencies(child)).toBeNull()
   })
   it('prints the fix when the download fails', () => {
     const log = logger()
-    expect(check(project(), { installElectron: () => false, log })).toBe(1)
+    expect(check(project(), { electron: true, installElectron: () => false, log })).toBe(1)
     expect(log.error.mock.calls[0]?.[0]).toContain('node node_modules/electron/install.js')
   })
 })
