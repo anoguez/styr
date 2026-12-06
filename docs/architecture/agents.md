@@ -117,6 +117,12 @@ styr`, read-only and fast, unlike `mcp list`, which health-checks every server),
 interactive login shell and compares the registered script path with this host's `mcpEntry()`
 (case-insensitive on Windows; runner and env are ignored). A failed probe is `unknown`, never
 `missing`. `mcp get` shows one effective entry, so a project-scoped duplicate is not compared.
+A server install (`styr serve`) expects `<base>/current/out/server/mcp/index.mjs`, not the versioned
+folder, when `<base>/current` is a symlink to the running version (`serverMcpEntry`,
+`src/server/mcpEntry.ts`), so one registration survives upgrades and rollbacks and an old version
+folder can be pruned. Otherwise (dev run, custom `--root`) it is the versioned path. A registration
+of an older versioned path reads `stale` once; re-registering with the shown command (remove, then
+add) writes the stable path, and the user does that, nothing is rewritten automatically.
 Detection only: it never registers or repairs. A registration changed from outside after a
 `registered` answer is picked up on Re-check or restart.
 
