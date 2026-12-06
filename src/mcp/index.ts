@@ -104,7 +104,7 @@ server.registerTool(
       'output + cache writes; cache reads are left out) and the number of sessions, with a total ' +
       'per task and overall. from/to are local days (YYYY-MM-DD, to inclusive); default is the ' +
       'last 7 days; at most 92 days. Optionally limit to one project ("No project" for tasks ' +
-      'without one) or one task. Read from transcripts on demand, so it can take a moment.',
+      'without one; an unknown project yields zeros) or one task (an unknown id is an error). Read from transcripts on demand, so it can take a moment.',
     inputSchema: {
       from: z.string().optional(),
       to: z.string().optional(),

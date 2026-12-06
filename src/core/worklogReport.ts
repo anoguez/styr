@@ -1,7 +1,8 @@
 /**
  * The Worklog as plain data for the MCP `get_worklog` tool: tokens and sessions per task per day,
  * with a total per task and overall. Node-only (it reads transcripts through `worklogSources`),
- * derived on each call and never stored. Tokens are counted exactly as the Worklog view counts them.
+ * derived on each call and never stored. Tokens are what `collectWorklog` reads; leaving cache reads
+ * out happens in the providers' transcript readers (tested there), not here.
  */
 import type { Task } from './types.js'
 import { addDays, dayKey, NO_PROJECT } from './worklog.js'
@@ -68,16 +69,15 @@ export function worklogReport(
   now: number = Date.now()
 ): WorklogReport {
   const to = query.to ?? dayKey(now)
+  if (!isDay(to)) throw new Error(`to must be a day like 2026-10-13, got "${to}"`)
   const from = query.from ?? addDays(to, 1 - DEFAULT_WORKLOG_DAYS)
-  for (const [name, day] of [
-    ['from', from],
-    ['to', to]
-  ] as const)
-    if (!isDay(day)) throw new Error(`${name} must be a day like 2026-10-13, got "${day}"`)
+  if (!isDay(from)) throw new Error(`from must be a day like 2026-10-13, got "${from}"`)
   if (from > to) throw new Error(`from (${from}) is after to (${to})`)
   if (daysBetween(from, to) > MAX_WORKLOG_DAYS)
     throw new Error(`The span is limited to ${MAX_WORKLOG_DAYS} days`)
 
+  if (query.taskId && !tasks.some((task) => task.id === query.taskId))
+    throw new Error(`Task ${query.taskId} not found`)
   const project = query.project?.trim()
   const wanted = tasks.filter(
     (task) =>

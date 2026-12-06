@@ -95,4 +95,57 @@ describe('worklogReport', () => {
       worklogReport(board, { from: '2026-07-16', to: '2026-10-15' }, sources, NOW).tasks
     ).toBeDefined()
   })
+
+  it('reports the bad field: `to` is checked before `from` is derived from it', () => {
+    expect(() => worklogReport(board, { to: 'abc' }, sources, NOW)).toThrow(/to must be a day.*abc/)
+    expect(() => worklogReport(board, { to: '2026-10-15', from: 'x' }, sources, NOW)).toThrow(
+      /from must be/
+    )
+  })
+
+  it('errors on an unknown task id, and gives zeros for an unknown project', () => {
+    const span = { from: '2026-10-12', to: '2026-10-15' }
+    expect(() => worklogReport(board, { ...span, taskId: 'TASK-9' }, sources, NOW)).toThrow(
+      /TASK-9 not found/
+    )
+    const none = worklogReport(board, { ...span, project: 'nope' }, sources, NOW)
+    expect(none.tasks).toEqual([])
+    expect(none.total).toEqual({ tokens: 0, sessions: 0 })
+  })
+
+  it('accepts a `to` in the future', () => {
+    const report = worklogReport(board, { from: '2026-10-14', to: '2026-10-20' }, sources, NOW)
+    expect(report.to).toBe('2026-10-20')
+    expect(report.total.tokens).toBe(75)
+  })
+
+  it('counts one session once per task however many days it ran', () => {
+    const spread = [task('TASK-5', { sessions: [session('x')] })]
+    const report = worklogReport(
+      spread,
+      { from: '2026-10-12', to: '2026-10-15' },
+      ports({
+        x: [
+          { at: at(12, 9), tokens: 1 },
+          { at: at(13, 9), tokens: 2 },
+          { at: at(14, 9), tokens: 3 }
+        ]
+      }),
+      NOW
+    )
+    expect(report.tasks[0]!.sessions).toBe(1)
+    expect(report.tasks[0]!.days.map((d) => d.sessions)).toEqual([1, 1, 1])
+    expect(report.total).toEqual({ tokens: 6, sessions: 1 })
+  })
+
+  it('counts a session without a transcript on its start day with no tokens', () => {
+    const gone = [
+      task('TASK-6', {
+        sessions: [{ ...session('lost'), startedAt: new Date(at(13, 8)).toISOString() }]
+      })
+    ]
+    const report = worklogReport(gone, { from: '2026-10-12', to: '2026-10-15' }, ports({}), NOW)
+    expect(report.tasks[0]!.days).toEqual([{ day: '2026-10-13', tokens: 0, sessions: 1 }])
+    expect(report.total).toEqual({ tokens: 0, sessions: 1 })
+  })
 })
