@@ -1,6 +1,12 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+  type RefObject
+} from 'react'
 import { deskLabel, type OfficeAgent, type OfficeCast } from '@core/office.js'
-import { levelFor } from '@core/officeStudio.js'
 import { OFFICE_TONE } from '../../lib/officeView.js'
 import { coffeeArea, coffeeX, deskArea, type Area } from '../../lib/office/layout.js'
 import { SCENE_H, SCENE_W } from '../../lib/office/scene.js'
@@ -22,7 +28,7 @@ const clock = (now: Date): string =>
   `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
 
 /**
- * The scene: a 320×180 canvas (drawn by `useOfficeScene` from `Office`) scaled by a whole number of
+ * The scene: a 384×216 canvas (drawn by `useOfficeScene` from `Office`) scaled by a whole number of
  * half-steps, with the HUD above it and one real button per seated agent over its desk. The
  * canvas is the picture; the buttons are how a keyboard or a screen reader reaches the agents.
  */
@@ -31,7 +37,6 @@ export function OfficeStage({
   board,
   selectedId,
   onSelect,
-  level,
   now,
   timeOfDay,
   canvasRef
@@ -41,7 +46,6 @@ export function OfficeStage({
   board: readonly number[]
   selectedId: string | undefined
   onSelect: (agentId: string) => void
-  level: ReturnType<typeof levelFor>
   now: Date
   timeOfDay: 'day' | 'night'
   canvasRef: RefObject<HTMLCanvasElement | null>
@@ -68,7 +72,14 @@ export function OfficeStage({
     <div ref={fit} className="relative grid min-h-0 flex-1 place-items-center">
       <div
         className="of-pixel-box relative"
-        style={{ width: px(SCENE_W), height: px(SCENE_H), imageRendering: 'pixelated' }}
+        style={
+          {
+            width: px(SCENE_W),
+            height: px(SCENE_H),
+            imageRendering: 'pixelated',
+            '--of-scale': `${scale}px`
+          } as CSSProperties
+        }
       >
         <canvas
           ref={canvasRef}
@@ -79,10 +90,11 @@ export function OfficeStage({
           className="block size-full"
           style={{ imageRendering: 'pixelated' }}
         />
+        <div aria-hidden className="of-scanlines" />
 
         <div
-          aria-label={`${timeOfDay === 'night' ? 'Night' : 'Day'}, ${clock(now)}, level ${level.level}`}
-          className="pointer-events-none absolute flex flex-col gap-1 font-mono text-ink"
+          aria-label={`${timeOfDay === 'night' ? 'Night' : 'Day'}, ${clock(now)}`}
+          className="of-px pointer-events-none absolute z-[2] flex flex-col gap-1 text-ink"
           style={{
             left: px(5),
             top: px(4),
@@ -92,12 +104,6 @@ export function OfficeStage({
         >
           <span aria-hidden>
             {timeOfDay === 'night' ? 'NIGHT' : 'DAY'} · {clock(now)}
-          </span>
-          <span aria-hidden className="flex items-center gap-1.5">
-            <span className="text-accent-ink">LV {level.level}</span>
-            <span className="of-xp block" style={{ width: px(26) }}>
-              <span style={{ width: `${Math.round(level.fraction * 100)}%` }} />
-            </span>
           </span>
         </div>
 
@@ -111,7 +117,7 @@ export function OfficeStage({
               aria-pressed={on}
               aria-label={deskLabel(agent)}
               onClick={() => onSelect(agent.agentId)}
-              className={`absolute box-border flex cursor-pointer items-end justify-center border-2 bg-transparent p-0 focus-visible:border-ink focus-visible:outline-none ${
+              className={`absolute z-[2] box-border flex cursor-pointer items-end justify-center border-2 bg-transparent p-0 focus-visible:border-ink focus-visible:outline-none ${
                 on
                   ? 'border-dashed border-[var(--color-col-review)]'
                   : 'border-transparent hover:border-ink/40'
@@ -120,7 +126,7 @@ export function OfficeStage({
             >
               <span
                 aria-hidden
-                className={`inline-flex items-center gap-[0.4em] whitespace-nowrap border-2 bg-chrome px-[0.45em] py-[0.15em] font-mono leading-[1.2] text-ink ${
+                className={`inline-flex items-center gap-[0.4em] of-px whitespace-nowrap border-2 bg-chrome px-[0.45em] py-[0.15em] leading-[1.2] text-ink ${
                   on ? 'border-[var(--color-col-review)]' : 'border-edge-strong'
                 }`}
                 style={{

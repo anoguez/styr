@@ -213,7 +213,6 @@ describe('OfficeStage', () => {
         board: [0, 0, 0, 0],
         selectedId,
         onSelect,
-        level: { level: 4, into: 120, perLevel: 500, fraction: 0.24 },
         now: new Date(2026, 5, 10, 21, 5),
         timeOfDay: 'night',
         canvasRef: createRef<HTMLCanvasElement>()
@@ -233,7 +232,7 @@ describe('OfficeStage', () => {
     expect(host.querySelector('canvas')!.getAttribute('aria-label')).toBe(
       'Pixel office: eight agents, one waiting on you, seven working, two without a desk. Wall board: Backlog 0, In Progress 0, In Review 0, Done 0'
     )
-    expect(host.textContent).toContain('LV 4')
+    expect(host.textContent).not.toMatch(/LV|XP/)
     expect(host.textContent).toContain('NIGHT · 21:05')
     click(desks[3])
     expect(onSelect).toHaveBeenCalledWith('chat-T3')
@@ -242,7 +241,7 @@ describe('OfficeStage', () => {
   it('puts an agent on a break at the coffee machine, and says when the office is empty', () => {
     stage(castOf(agent('A', 'break')), 'chat-A')
     const button = host.querySelector('button')!
-    expect(button.style.left).toBe(`${4 * 2}px`)
+    expect(button.style.left).toBe(`${12 * 2}px`)
     expect(button.getAttribute('aria-pressed')).toBe('true')
     stage(castOf(), undefined)
     expect(host.querySelectorAll('button')).toHaveLength(0)

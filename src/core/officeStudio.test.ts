@@ -1,13 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import {
-  XP_PER_LEVEL,
-  dayStreak,
-  hadCleanReview,
-  levelFor,
-  studioExplanation,
-  studioFor
-} from './officeStudio.js'
-import type { Task, TaskSessionRef } from './types.js'
+import { dayStreak, studioExplanation, studioFor } from './officeStudio.js'
+import type { Task } from './types.js'
 
 const NOW = new Date(2026, 5, 10, 12, 0, 0)
 const day = (offset: number, hour = 10): string =>
@@ -24,35 +17,6 @@ function done(id: string, doneAt: string, extra: Partial<Task> = {}): Task {
     ...extra
   } as unknown as Task
 }
-const review = (extra: Partial<TaskSessionRef> = {}): TaskSessionRef => ({
-  id: 'r',
-  provider: 'claude',
-  startedAt: day(0),
-  label: 'Review',
-  dispatch: 'review',
-  ...extra
-})
-
-describe('levelFor', () => {
-  it('derives level and bar from XP in one place', () => {
-    expect(levelFor(0)).toEqual({ level: 1, into: 0, perLevel: 500, fraction: 0 })
-    expect(levelFor(320)).toMatchObject({ level: 1, into: 320, fraction: 0.64 })
-    expect(levelFor(500)).toMatchObject({ level: 2, into: 0, fraction: 0 })
-    expect(levelFor(1620)).toMatchObject({ level: 4, into: 120 })
-    expect(levelFor(-5).level).toBe(1)
-    expect(XP_PER_LEVEL).toBe(500)
-  })
-})
-
-describe('hadCleanReview', () => {
-  it('needs a Dispatch review and none sent back', () => {
-    expect(hadCleanReview({ sessions: [] })).toBe(false)
-    expect(hadCleanReview({ sessions: [{ ...review(), dispatch: undefined }] })).toBe(false)
-    expect(hadCleanReview({ sessions: [review()] })).toBe(true)
-    expect(hadCleanReview({ sessions: [review({ sentBack: true }), review()] })).toBe(false)
-  })
-})
-
 describe('dayStreak', () => {
   const days = (...offsets: number[]) => new Set(offsets.map((o) => day(o).slice(0, 0) + keyOf(o)))
   const keyOf = (o: number): string => {
@@ -79,26 +43,10 @@ describe('dayStreak', () => {
 describe('studioFor', () => {
   it('has nothing for an empty workspace', () => {
     expect(studioFor([], NOW)).toMatchObject({
-      xp: 0,
-      level: 1,
       shippedToday: 0,
       streak: 0,
       badges: []
     })
-  })
-
-  it('earns 50 XP per Done task and 20 more for a clean review', () => {
-    const studio = studioFor(
-      [
-        done('A', day(0), { sessions: [review()] }),
-        done('B', day(-1), { sessions: [review({ sentBack: true })] }),
-        done('C', day(-1)),
-        { id: 'D', status: 'in_review', sessions: [review()], extraRepos: [] } as unknown as Task
-      ],
-      NOW
-    )
-    expect(studio).toMatchObject({ doneCount: 3, cleanReviews: 1, xp: 170, level: 1, into: 170 })
-    expect(studio.fraction).toBeCloseTo(0.34)
   })
 
   it('counts shipped today and the streak from local Done days, archived tasks included', () => {
@@ -141,12 +89,10 @@ describe('studioFor', () => {
     expect(names([done('A', day(0, 0))])).toEqual(['Night owl'])
   })
 
-  it('explains exactly what it computed', () => {
-    const text = studioExplanation(studioFor([done('A', day(0), { sessions: [review()] })], NOW))
-    expect(text).toContain('70 / 500 XP to level 2')
-    expect(text).toContain('50 XP')
-    expect(text).toContain('adds 20')
-    expect(text).toContain('1 done, 1 with a clean review')
-    expect(text).toContain("or its file's last update when none is recorded")
+  it('has no XP or level: only today, the streak and the badges', () => {
+    const studio = studioFor([done('A', day(0))], NOW)
+    expect(Object.keys(studio).sort()).toEqual(['badges', 'shippedToday', 'streak'])
+    expect(studioExplanation()).not.toMatch(/xp|level/i)
+    expect(studioExplanation()).toContain("or its file's last update when none is recorded")
   })
 })

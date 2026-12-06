@@ -195,6 +195,6 @@ describe('the Office scene', () => {
     expect(host.querySelector('section[aria-label="Selected agent"]')!.textContent).toContain('T7')
     expect(host.querySelectorAll('button[aria-pressed="true"]').length).toBe(1) // only the roster's
     // the wall is painted into a cached layer: a canvas of its own
-    expect([...contexts.values()].some((c) => c.covers('#2d5577', 271, 15))).toBe(true)
+    expect([...contexts.values()].some((c) => c.covers('#14293f', 132, 16))).toBe(true)
   })
 })

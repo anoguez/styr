@@ -11,10 +11,15 @@ files:
   - package.json
   # Read by the post-update "What's new" dialog, so it works offline (docs/architecture/releases.md).
   - CHANGELOG.md
-# The OFL requires the licence to travel with the bundled wordmark font.
+# The OFL requires the licence to travel with each bundled font.
 extraResources:
   - from: node_modules/@fontsource/unbounded/LICENSE
     to: licenses/Unbounded-OFL.txt
+  # The Office view's two pixel fonts (src/renderer/src/assets/fonts), also OFL.
+  - from: src/renderer/src/assets/fonts/Silkscreen-OFL.txt
+    to: licenses/Silkscreen-OFL.txt
+  - from: src/renderer/src/assets/fonts/VT323-OFL.txt
+    to: licenses/VT323-OFL.txt
   # Loaded by Claude Code, a separate process, so it ships as plain files rather than in the asar.
   - from: resources/claude
     to: claude

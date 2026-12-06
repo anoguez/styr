@@ -13,7 +13,7 @@ export function OfficeTicker({ events }: { events: readonly OfficeEvent[] }): Re
       {open ? (
         <ol
           aria-label="Recent events"
-          className="m-0 flex max-h-40 list-none flex-col gap-0.5 overflow-y-auto rounded-md border-2 border-edge bg-chrome p-2 font-mono text-[12px] text-[var(--color-col-done-text)]"
+          className="m-0 flex max-h-40 list-none flex-col gap-0.5 overflow-y-auto rounded-md border-2 border-edge bg-chrome p-2 of-vt text-[17px] text-[var(--color-col-done-text)]"
         >
           {events.length === 0 ? (
             <li className="text-dim">Nothing yet.</li>
@@ -22,7 +22,7 @@ export function OfficeTicker({ events }: { events: readonly OfficeEvent[] }): Re
           )}
         </ol>
       ) : null}
-      <div className="flex h-[30px] items-center gap-2.5 overflow-hidden rounded-md border-2 border-edge bg-chrome px-3 font-mono text-[13px] text-[var(--color-col-done-text)]">
+      <div className="flex h-[30px] items-center gap-2.5 overflow-hidden rounded-md border-2 border-edge bg-chrome px-3 of-vt text-[19px] text-[var(--color-col-done-text)]">
         <span aria-hidden className="text-faint">
           &gt;
         </span>

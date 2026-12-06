@@ -1,6 +1,5 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { OFFICE_DESKS, timeOfDay, type OfficeAgent } from '@core/office.js'
-import { levelFor } from '@core/officeStudio.js'
 import type { OfficeData } from '../../hooks/useOffice.js'
 import type { OfficeActionId } from '../../lib/officeView.js'
 import type { SceneModel } from '../../lib/office/scene.js'
@@ -102,7 +101,6 @@ export function Office({
           board={board}
           selectedId={selected?.agentId}
           onSelect={setPicked}
-          level={levelFor(studio.xp)}
           now={now}
           timeOfDay={night ? 'night' : 'day'}
           canvasRef={sceneRef}
