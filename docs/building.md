@@ -20,6 +20,11 @@
 and a pre-commit hook runs ESLint and Prettier on staged files plus the typecheck. There is no test
 suite yet.
 
+`yarn dev`, `yarn build` and `yarn test` run `scripts/check-env.mjs` first (the `predev`, `prebuild`
+and `pretest` scripts). It compares `node_modules/.yarn-integrity` with `package.json` and stops with
+"run `yarn install`" instead of a Rolldown stack trace, and it downloads Electron's binary when
+`node_modules/electron/path.txt` or `dist/` is missing. `scripts/check-env.test.ts` covers it.
+
 After changing dependencies, run `yarn postinstall` to rebuild the native modules (`node-pty`,
 `better-sqlite3`) against Electron. On Windows it skips the rebuild: both modules ship N-API
 prebuilds for win32, which Electron loads as they are, so no Windows SDK is needed. (`yarn install`

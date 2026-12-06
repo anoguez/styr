@@ -87,6 +87,11 @@ yarn install
 yarn dev
 ```
 
+`yarn dev`, `yarn build` and `yarn test` first run `scripts/check-env.mjs`. If `node_modules` is
+stale (a `git pull` added a dependency) it stops and says to run `yarn install`; if Electron's
+binary was never downloaded (for example `ignore-scripts` is set in your yarn or npm config) it
+downloads it, or prints `node node_modules/electron/install.js`.
+
 Then:
 
 1. **Settings → Storage**: pick a folder for the app's own data (the default is `~/Styr`). In

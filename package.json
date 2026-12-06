@@ -8,9 +8,12 @@
   "license": "FSL-1.1-MIT",
   "private": true,
   "scripts": {
+    "predev": "node scripts/check-env.mjs",
     "dev": "electron-vite dev",
+    "prebuild": "node scripts/check-env.mjs",
     "build": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json && tsc --noEmit -p tsconfig.e2e.json && node scripts/build.mjs",
     "build:server": "vite build -c vite.server.config.mts",
+    "pretest": "node scripts/check-env.mjs",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:smoke": "yarn build && playwright test",
