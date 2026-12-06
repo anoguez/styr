@@ -30,9 +30,11 @@ export const OFFICE_ACTION_LABELS: Record<OfficeActionId, string> = {
  * the permission is answered) and a queued one can be started or opened.
  */
 export function officeActions(
-  agent: Pick<OfficeAgent, 'state' | 'live' | 'taskStatus'>,
+  agent: Pick<OfficeAgent, 'state' | 'live' | 'taskStatus' | 'taskId'>,
   hasDiff: boolean
 ): { primary: OfficeActionId; secondary: OfficeActionId } {
+  // No task at the desk: only the terminal (and Stop) make sense; "Open task" is for a task shown.
+  if (!agent.taskId) return { primary: 'terminal', secondary: agent.live ? 'stop' : 'task' }
   switch (agent.state) {
     case 'waiting':
       return { primary: 'task', secondary: hasDiff ? 'review' : 'terminal' }

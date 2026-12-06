@@ -608,7 +608,7 @@ nothing and shows no number that is not in the task files or the agent statuses.
   `arriving` (queued by Dispatch, on an active task) and `idle`. A running agent that is waiting or
   working outranks Done. `idle` is an agent with a live tab or a running session but no active
   task: they sit calmly at their own desk, no task plate, no bubble, no task in the roster row
-  (`taskId` is absent, the title is the provider's name).
+  (`taskId` is absent, the title is the provider's name). A real question or running turn is never hidden by that: an agent with no active task whose hook status is `waiting` or `working` keeps that state and pose (raised hand, typing), still with no task plate, and the panel offers only the terminal.
   **Agent to desk.** An agent is a chat (`agentSession.id`, or the task id before it has one:
   `agentIdOf`), not a task; selection, look and desk follow it. The present agents are put in a
   stable order (their session's `startedAt`, then id) and `seated[i]` is desk `i`, so an agent keeps

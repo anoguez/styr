@@ -24,6 +24,12 @@ export function snapshotOf(cast: OfficeCast): Map<string, OfficeState> {
   return new Map(cast.agents.map((agent) => [agent.agentId, agent.state]))
 }
 
+/** Who an agent with no task is: the provider and a short id, so two idle agents differ. */
+export function agentName(agent: Pick<OfficeAgent, 'who' | 'agentId'>): string {
+  const id = agent.agentId.replace(/^task:/, '')
+  return `${agent.who} #${id.startsWith('TASK-') ? id.slice(-4) : id.slice(0, 4)}`
+}
+
 function describe(agent: OfficeAgent, before: OfficeState | undefined): string | undefined {
   switch (agent.state) {
     case 'waiting':
@@ -63,7 +69,7 @@ export function officeEvents(
     const was = before.get(agent.agentId)
     if (was === agent.state) continue
     const text = describe(agent, was)
-    if (text) events.push({ taskId: agent.taskId ?? agent.who, text, at })
+    if (text) events.push({ taskId: agent.taskId ?? agentName(agent), text, at })
   }
   return events
 }

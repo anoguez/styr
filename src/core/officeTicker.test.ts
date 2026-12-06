@@ -95,7 +95,7 @@ describe('officeEvents', () => {
   it('reports an agent whose task ended as idle at their desk, never one it never saw', () => {
     const idle = agent('A', 'idle', { taskId: undefined })
     expect(officeEvents(snapshotOf(cast(agent('A', 'working'))), cast(idle), 1)).toEqual([
-      { taskId: 'Claude', text: 'has no active task and is at their desk', at: 1 }
+      { taskId: 'Claude #A', text: 'has no active task and is at their desk', at: 1 }
     ])
     expect(officeEvents(snapshotOf(cast()), cast(idle), 1)).toEqual([])
   })

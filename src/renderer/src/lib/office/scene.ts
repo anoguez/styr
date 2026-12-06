@@ -1,4 +1,5 @@
 import type { OfficeState } from '@core/office.js'
+import { TASK_STATUSES, type TaskStatus } from '@core/types.js'
 import { coffeeX, deskOrigin, lookFor, walkerAt, type Look } from './layout.js'
 import { drawGlyphs, drawOverflowSign, overflowText } from './digits.js'
 
@@ -107,7 +108,7 @@ export function drawStatic(
   px('#2d5577', 104, 6, 114, 2)
   px('#2d5577', 104, 48, 114, 2)
   for (let i = 0; i < 4; i++) {
-    const c = COLUMN_COLORS[i]!
+    const c = COLUMN_COLORS[TASK_STATUSES[i]!]
     const x = 108 + i * 27
     px(c, x, 10, 24, 2)
     const { notes, more } = boardNotes(board[i]!)
@@ -150,7 +151,13 @@ export function drawStatic(
   if (overflow > 0) drawOverflowSign(px, 270, 14, overflow)
 }
 
-const COLUMN_COLORS = ['#f1f1e6', '#5f8df7', '#f9f871', '#00c6c0'] as const
+/** A wall column's colour, keyed by the status it shows (the board's own order is `TASK_STATUSES`). */
+const COLUMN_COLORS: Record<TaskStatus, string> = {
+  backlog: '#f1f1e6',
+  in_progress: '#5f8df7',
+  in_review: '#f9f871',
+  done: '#00c6c0'
+}
 
 /**
  * What a wall column draws for `count` tasks: a note each while they fit, otherwise one fewer than

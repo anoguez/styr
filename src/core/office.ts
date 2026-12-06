@@ -5,7 +5,7 @@ import {
   type AgentStatus
 } from './agentState.js'
 import type { DiffStat } from './diff.js'
-import type { Task } from './types.js'
+import { TASK_STATUS_LABELS, type Task } from './types.js'
 
 /**
  * The Office view's cast (`docs/architecture/ui.md`, Office): the workspace's tasks and agent
@@ -167,6 +167,7 @@ export function officeStateOf(
   if (!present && queued && task.status !== 'done') return 'arriving'
   if (!task.agentSession && !live) return undefined
   // A running agent that asks or works outranks Done: a question must not hide behind it.
+  // (`buildOffice` only asks active tasks; a Done one keeps the same rule through `restingState`.)
   if (present && status?.state === 'waiting') return 'waiting'
   if (present && status?.state === 'working') return 'working'
   if (task.status === 'done') return 'done'
@@ -259,6 +260,13 @@ export function agentIdOf(task: Pick<Task, 'id' | 'agentSession'>): string {
   return task.agentSession?.id ?? `task:${task.id}`
 }
 
+/** What an agent with no active task shows: a real question or a running turn, else at rest. */
+function restingState(status: AgentStatus | undefined): 'waiting' | 'working' | 'idle' {
+  if (status?.state === 'waiting') return 'waiting'
+  if (status?.state === 'working') return 'working'
+  return 'idle'
+}
+
 function byUrgency(a: OfficeAgent, b: OfficeAgent): number {
   return (
     OFFICE_STATE_ORDER[a.state] - OFFICE_STATE_ORDER[b.state] ||
@@ -298,18 +306,29 @@ export function buildOffice(input: OfficeInput): OfficeCast {
     if (!state) {
       // No active work: an agent that is here stays idle at their desk; one that is not, is nobody.
       if (!present || known) continue
+      // No task plate, but a real question or a running turn is never hidden behind a calm pose.
+      const resting = restingState(status)
+      const message = status?.lastMessage?.trim()
       perAgent.set(id, {
         started,
         agent: {
           agentId: id,
           homeTaskId: task.id,
           title: PROVIDER_NAMES[provider],
-          state: 'idle',
+          state: resting,
           provider,
           who: PROVIDER_NAMES[provider],
-          doing: 'At their desk, no task in progress.',
+          doing:
+            resting === 'waiting'
+              ? message
+                ? `Asking: ${message}`
+                : 'Asking something: open the terminal to answer.'
+              : resting === 'working'
+                ? `Still working; its task is ${TASK_STATUS_LABELS[task.status]}.`
+                : 'At their desk, no task in progress.',
           live,
-          stats: []
+          stats: [],
+          ...(resting !== 'idle' && status?.at ? { at: status.at } : {})
         }
       })
       continue
@@ -339,8 +358,8 @@ export function buildOffice(input: OfficeInput): OfficeCast {
       stats: statsFor(state, task, status, diffStats.get(task.id), position, now),
       ...(status?.at ? { at: status.at } : {})
     }
-    // An agent on two active tasks sits with the more urgent one.
-    if (!known || known.agent.state === 'idle' || byUrgency(agent, known.agent) < 0) {
+    // An agent on two active tasks sits with the more urgent one; a task beats no task.
+    if (!known || !known.agent.taskId || byUrgency(agent, known.agent) < 0) {
       perAgent.set(id, { agent, started: started || known?.started || '' })
     }
   }

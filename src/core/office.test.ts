@@ -202,7 +202,7 @@ describe('buildOffice', () => {
       input(
         tasks,
         { queued: new Map([['B', 1]]) },
-        tasks.map((t) => status(t.id, 'working'))
+        tasks.map((t) => status(t.id, t.status === 'in_progress' ? 'working' : 'idle'))
       )
     )
     const withTask = cast.agents.filter((a) => a.state !== 'idle')
@@ -219,6 +219,44 @@ describe('buildOffice', () => {
     // an archived task is nobody; a queued Backlog task does not arrive
     expect(cast.agents.some((a) => a.homeTaskId === 'F')).toBe(false)
     expect(cast.agents.some((a) => a.state === 'arriving')).toBe(false)
+  })
+
+  it('never hides a question or a running turn behind an agent whose task is not active', () => {
+    const tasks = [
+      task('A', {
+        status: 'done',
+        doneAt: at(5),
+        sessions: [{ id: 'chat-A', startedAt: at(90) } as never]
+      }),
+      task('B', {
+        status: 'done',
+        doneAt: at(5),
+        sessions: [{ id: 'chat-B', startedAt: at(60) } as never]
+      }),
+      task('C', { status: 'backlog', sessions: [{ id: 'chat-C', startedAt: at(30) } as never] }),
+      task('D', { status: 'in_progress', sessions: [{ id: 'chat-D', startedAt: at(10) } as never] })
+    ]
+    const cast = buildOffice(
+      input(tasks, {}, [
+        status('A', 'waiting', { lastMessage: 'Allow rm -rf build?' }),
+        status('B', 'working'),
+        status('C', 'idle'),
+        status('D', 'working')
+      ])
+    )
+    const by = Object.fromEntries(cast.agents.map((a) => [a.homeTaskId, a]))
+    expect(by.A).toMatchObject({ state: 'waiting', doing: 'Asking: Allow rm -rf build?' })
+    expect(by.B).toMatchObject({ state: 'working', doing: 'Still working; its task is Done.' })
+    expect(by.C).toMatchObject({ state: 'idle' })
+    for (const id of ['A', 'B', 'C']) {
+      expect(by[id]!.taskId).toBeUndefined() // no task plate
+      expect(by[id]!.taskStatus).toBeUndefined()
+      expect(by[id]!.stats).toEqual([])
+    }
+    expect(by.D?.taskId).toBe('D')
+    // each keeps its own stable desk, by when its chat started
+    expect(cast.seated.map((a) => a.homeTaskId)).toEqual(['A', 'B', 'C', 'D'])
+    expect(cast.agents.map((a) => a.homeTaskId)).toEqual(['A', 'B', 'D', 'C'])
   })
 
   it('leaves out an agent that is neither at work nor present', () => {
@@ -266,7 +304,7 @@ describe('buildOffice', () => {
       input(
         tasks,
         {},
-        tasks.map((t) => status(t.id, 'working'))
+        tasks.map((t) => status(t.id, t.status === 'backlog' ? 'idle' : 'working'))
       )
     )
     expect(cast.agents).toHaveLength(8)
