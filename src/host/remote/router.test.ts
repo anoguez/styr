@@ -519,7 +519,8 @@ describe('remote router: settings and local-only actions', () => {
           nativeTerminal: false,
           worklog: false,
           office: false,
-          officeAgents: 6
+          officeAgents: 6,
+          officeFinishCue: false
         }
         t.devbox.state.globals = { experimental: { ...own, remoteWorkspaces: false } as never }
         const global = change().global

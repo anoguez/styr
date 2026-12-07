@@ -162,6 +162,7 @@ describe('the experimental setting', () => {
       worklog: false,
       office: false,
       officeAgents: 6,
+      officeFinishCue: false,
       remoteWorkspaces: false
     })
   })

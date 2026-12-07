@@ -65,6 +65,11 @@ export function deskArea(index: number): Area {
   return { x: dx - 4, y: top - 44, w: 64, h: 70 }
 }
 
+/** The wall board's column `index` (Backlog to Done), a button over the whiteboard. */
+export function boardColumnArea(index: number): Area {
+  return { x: 187 + index * 26, y: 7, w: 25, h: 40 }
+}
+
 /** The "!" speech bubble over a seated head (drawn at `top - 39`, 13 wide, 11 high with its tail). */
 export function bubbleArea(index: number): Area {
   const [dx, top] = deskOrigin(index)

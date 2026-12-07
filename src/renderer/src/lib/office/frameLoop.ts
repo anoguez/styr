@@ -18,20 +18,25 @@ export function createFrameLoop(
   let id: number | undefined
   let origin: number | undefined
   let last = -1
+  let stopped = true
   const tick = (now: number): void => {
+    id = undefined
     origin ??= now
     const frame = Math.floor(((now - origin) / 1000) * SCENE_FPS)
     if (frame !== last) {
       last = frame
       onFrame(frame)
     }
-    id = ports.raf(tick)
+    // `onFrame` may have stopped the loop (a one-shot animation that is done): do not re-arm it.
+    if (!stopped) id = ports.raf(tick)
   }
   return {
     start() {
+      stopped = false
       if (id === undefined) id = ports.raf(tick)
     },
     stop() {
+      stopped = true
       if (id !== undefined) ports.caf(id)
       id = undefined
       // The clock starts over on the next start, so a long pause does not jump the animation.

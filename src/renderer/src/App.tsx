@@ -11,6 +11,7 @@ import {
   type AppInfo,
   type ReviewSent,
   type Task,
+  type TaskStatus,
   type TaskPreset,
   type ThemeSettings
 } from '@core/types.js'
@@ -202,6 +203,15 @@ export default function App(): ReactNode {
     active: view === 'office',
     size: settings?.experimental.officeAgents
   })
+  // A click on the Office's wall board opens the board and scrolls to (and focuses) that column.
+  const [columnJump, setColumnJump] = useState<TaskStatus>()
+  useEffect(() => {
+    if (!columnJump || view !== 'board') return
+    const column = document.querySelector<HTMLElement>(`[data-column="${columnJump}"]`)
+    column?.scrollIntoView?.({ block: 'nearest', inline: 'center' })
+    column?.focus({ preventScroll: true })
+    setColumnJump(undefined)
+  }, [columnJump, view])
   const diffTaskIds = useMemo(() => new Set(diffStats.keys()), [diffStats])
 
   const switchWorkspace = useCallback(
@@ -371,7 +381,16 @@ export default function App(): ReactNode {
                   ) : view === 'worklog' ? (
                     <Worklog tasks={allTasks} />
                   ) : view === 'office' ? (
-                    <Office office={office} diffTaskIds={diffTaskIds} onAction={runOfficeAction} />
+                    <Office
+                      office={office}
+                      diffTaskIds={diffTaskIds}
+                      finishCue={settings?.experimental.officeFinishCue ?? false}
+                      onAction={runOfficeAction}
+                      onOpenColumn={(status) => {
+                        setColumnJump(status)
+                        dispatch({ type: 'setView', view: 'board' })
+                      }}
+                    />
                   ) : view === 'inbox' ? (
                     <Inbox
                       tasks={tasks}

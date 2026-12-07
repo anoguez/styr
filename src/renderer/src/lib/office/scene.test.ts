@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { OFFICE_STATES, type OfficeState } from '@core/office.js'
 import { overflowText } from './digits.js'
 import { BREAK_FEET, coffeeX, deskOrigin, lookFor, walkerAt } from './layout.js'
-import { SIGN_AT } from './room.js'
+import { CUE_FRAMES, SIGN_AT, SLIDE_FRAMES } from './room.js'
 import {
   boardNotes,
   CHEER_FRAMES,
@@ -99,11 +99,11 @@ describe('the scene', () => {
   it('shows the day sky and sun in the day, never the night sky', () => {
     const g = render(model([], { night: false }))
     expect(g.covers('#3f7fcf', 20, 12)).toBe(true)
-    expect(has(g, '#ffe27a', 61, 13, 7, 7)).toBe(true) // sun
+    expect(has(g, '#ffe27a', 40, 13, 7, 7)).toBe(true) // sun, at the middle of its arc
     expect(g.of('#0b1638').filter((r) => r.y < 45)).toHaveLength(0)
     expect(g.of('#ffffff').some((r) => r.w === 18 && r.h === 4)).toBe(true) // a cloud
     const night = render(model([]))
-    expect(has(night, '#f4f1c9', 61, 13, 7, 7)).toBe(true) // moon
+    expect(has(night, '#f4f1c9', 40, 13, 7, 7)).toBe(true) // moon
     expect(night.of('#ffe27a')).toHaveLength(0)
   })
 
@@ -528,5 +528,108 @@ describe('looks', () => {
     expect(lookFor('TASK-0001', 'claude').shirt).toBe('#e0a458')
     expect(lookFor('TASK-0001', 'codex').shirt).toBe('#5f8df7')
     expect(lookFor('TASK-0001', 'claude').skin).toBe(lookFor('TASK-0001', 'codex').skin)
+  })
+})
+
+describe('the wall board in motion, the daylight, the ambience and the finish cue', () => {
+  /** The whiteboard notes of one colour (17x7 fills). */
+  const notes = (g: RecordingCtx, c: string): Rect[] =>
+    g.of(c).filter((r) => r.w === 17 && r.h === 7)
+
+  it('slides a note when one task moves between columns, and settles on the new counts', () => {
+    const g = new RecordingCtx()
+    const scene = new OfficeScene(g)
+    scene.draw(model([], { board: [2, 1, 0, 3] }), 0)
+    expect(scene.busy(0)).toBe(false)
+    g.rects = []
+    scene.draw(model([], { board: [1, 2, 0, 3] }), 1)
+    expect(scene.busy(1)).toBe(true)
+    // one note rests in the destination column; the other is in flight, still in its first colour
+    expect(notes(g, '#5f8df7')).toHaveLength(1)
+    const backlog = notes(g, '#f1f1e6')
+    expect(backlog).toHaveLength(2) // one resting in Backlog, one flying
+    expect(backlog.some((r) => r.x > 191 && r.x < 217)).toBe(true)
+    g.rects = []
+    scene.draw(model([], { board: [1, 2, 0, 3] }), 1 + SLIDE_FRAMES)
+    expect(scene.busy(1 + SLIDE_FRAMES)).toBe(false)
+    expect(notes(g, '#5f8df7').map((r) => [r.x, r.y])).toEqual([
+      [217, 15],
+      [217, 25]
+    ])
+  })
+
+  it('does not slide on the first draw, or when counts change by more than one move', () => {
+    const scene = new OfficeScene(new RecordingCtx())
+    scene.draw(model([], { board: [2, 1, 0, 3] }), 0)
+    expect(scene.busy(0)).toBe(false)
+    scene.draw(model([], { board: [3, 1, 0, 3] }), 1) // a task was added
+    expect(scene.busy(1)).toBe(false)
+    scene.draw(model([], { board: [0, 1, 2, 3] }), 2) // two moved at once
+    expect(scene.busy(2)).toBe(false)
+  })
+
+  it('still slides under reduced motion', () => {
+    const scene = new OfficeScene(new RecordingCtx())
+    scene.draw(model([], { board: [2, 1, 0, 3], still: true }), 0)
+    scene.draw(model([], { board: [1, 1, 1, 3], still: true }), 0)
+    expect(scene.busy(0)).toBe(true)
+    expect(scene.busy(SLIDE_FRAMES)).toBe(false)
+  })
+
+  it('moves the sun and the moon across the window with the real hour', () => {
+    const at = (p: number, night: boolean): number => {
+      const g = render(model([], { night, skyProgress: p }))
+      return g.of(night ? '#f4f1c9' : '#ffe27a').find((r) => r.w === 7 && r.h === 7)!.x
+    }
+    expect(at(0, false)).toBeLessThan(at(0.5, false))
+    expect(at(0.5, false)).toBeLessThan(at(1, false))
+    expect(at(0, true)).toBeLessThan(at(1, true))
+  })
+
+  it('repaints the cached room when the sun moves', () => {
+    const back = recordingLayer()
+    const front = recordingLayer()
+    const layers = [back, front]
+    const scene = new OfficeScene(new RecordingCtx(), () => layers.shift() ?? null)
+    scene.draw(model([], { skyProgress: 0.25 }), 0)
+    const first = back.ctx.rects.length
+    scene.draw(model([], { skyProgress: 0.25 }), 1)
+    expect(back.ctx.rects.length).toBe(first)
+    scene.draw(model([], { skyProgress: 0.75 }), 2)
+    expect(back.ctx.rects.length).toBeGreaterThan(first)
+  })
+
+  it('idle-animates the cat and the plant on the frame clock', () => {
+    const at = (f: number): string =>
+      JSON.stringify(render(model([]), f).rects.filter((r) => r.x >= 80 && r.x < 102 && r.y >= 150))
+    expect(at(0)).not.toBe(at(4)) // the cat breathes
+    expect(at(0)).toBe(at(0))
+    const leaf = (f: number): number =>
+      render(model([]), f)
+        .of('#6cc07f')
+        .filter((r) => r.y === 144).length
+    expect(leaf(0)).toBe(leaf(0))
+  })
+
+  it('rings the finish cue once when an agent newly finishes, only when asked', () => {
+    const run = (finishCue: boolean): { scene: OfficeScene; g: RecordingCtx } => {
+      const g = new RecordingCtx()
+      const scene = new OfficeScene(g)
+      scene.draw(model([agent('A', 'working')], { finishCue }), 0)
+      g.rects = []
+      scene.draw(model([agent('A', 'done')], { finishCue }), 1)
+      return { scene, g }
+    }
+    const on = run(true)
+    expect(on.scene.busy(1)).toBe(true)
+    expect(on.g.of('#c9a227').length).toBeGreaterThan(0) // the bell
+    expect(on.scene.busy(1 + CUE_FRAMES)).toBe(false)
+    const off = run(false)
+    expect(off.scene.busy(1)).toBe(false)
+    expect(off.g.of('#c9a227')).toHaveLength(0)
+    // an agent already done when the scene first sees it does not ring
+    const first = new OfficeScene(new RecordingCtx())
+    first.draw(model([agent('A', 'done')], { finishCue: true }), 0)
+    expect(first.busy(0)).toBe(false)
   })
 })

@@ -69,11 +69,31 @@ export function useOfficeScene({
     if (pg && who) drawPortrait(pg, who, frame.current)
   }
   const paintRef = useRef(paint)
+  const brief = useRef<ReturnType<typeof createFrameLoop> | null>(null)
+  useEffect(() => () => brief.current?.stop(), [])
   useEffect(() => {
     latest.current = { model: withStill, portrait }
     paintRef.current = paint
+    // Under reduced motion each model starts its own clock at 0, so a card's slide (and the finish
+    // cue) can play out; the loop runs only until the scene says it is done, then stops.
+    const still = withStill.still === true
+    if (still && visible) frame.current = 0
     // A new model (or pick) is drawn right away, in step with whichever frame the clock is on.
     if (visible) paint()
+    brief.current?.stop()
+    brief.current = null
+    if (still && visible && scene.current?.busy(frame.current)) {
+      const loop = createFrameLoop(
+        { raf: (cb) => requestAnimationFrame(cb), caf: (id) => cancelAnimationFrame(id) },
+        (next) => {
+          frame.current = next
+          paintRef.current()
+          if (!scene.current?.busy(next)) loop.stop()
+        }
+      )
+      brief.current = loop
+      loop.start()
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `paint` only reads refs
   }, [withStill, portrait, visible])
 

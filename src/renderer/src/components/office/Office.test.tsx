@@ -273,11 +273,11 @@ describe('OfficeStage', () => {
 
   it('puts an agent on a break at the coffee machine, and says when the office is empty', () => {
     stage(castOf(agent('A', 'break')), 'chat-A')
-    const button = host.querySelector('button')!
+    const button = host.querySelector<HTMLElement>('button[data-desk]')!
     expect(button.style.left).toBe(`${12}px`)
     expect(button.getAttribute('aria-pressed')).toBe('true')
     stage(castOf(), undefined)
-    expect(host.querySelectorAll('button')).toHaveLength(0)
+    expect(host.querySelectorAll('button[data-desk]')).toHaveLength(0)
     expect(host.textContent).toContain('Quiet office')
   })
 })
@@ -363,7 +363,8 @@ describe('acting from the room', () => {
       ]
     } as unknown as OfficeCast
     mount(cast)
-    expect(host.querySelectorAll('button')).toHaveLength(0)
+    expect(host.querySelectorAll('button[data-desk]')).toHaveLength(0)
+    expect(host.querySelectorAll('button[aria-label^="Answer"]')).toHaveLength(0)
   })
 
   it('answers from the Office: the bubble selects the agent, whose primary action is the chat', () => {
@@ -484,6 +485,7 @@ describe('ExperimentalSection', () => {
         worklog: true,
         office: false,
         officeAgents: 6,
+        officeFinishCue: false,
         remoteWorkspaces: false
       }
     } as Settings
@@ -526,10 +528,12 @@ describe('residents and the team size', () => {
       worklog: false,
       office: false,
       officeAgents: 6,
+      officeFinishCue: false,
       remoteWorkspaces: false
     }
     render(createElement(ExperimentalSection, { draft: { experimental } as Settings, patch }))
     expect(byLabel('Office: number of agents')).toBeNull()
+    expect(host.querySelector('[aria-label="Office: finish cue"]')).toBeNull()
     render(
       createElement(ExperimentalSection, {
         draft: { experimental: { ...experimental, office: true, officeAgents: 99 } } as Settings,
@@ -543,6 +547,13 @@ describe('residents and the team size', () => {
     click(options[2])
     expect(patch).toHaveBeenCalledWith({
       experimental: { ...experimental, office: true, officeAgents: 3 }
+    })
+    // the finish cue switch: off by default, and only offered while Office is on
+    const cue = host.querySelector('[role="switch"][aria-label="Office: finish cue"]')!
+    expect(cue.getAttribute('aria-checked')).toBe('false')
+    click(cue)
+    expect(patch).toHaveBeenLastCalledWith({
+      experimental: { ...experimental, office: true, officeAgents: 99, officeFinishCue: true }
     })
   })
 

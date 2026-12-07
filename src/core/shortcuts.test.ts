@@ -127,6 +127,7 @@ describe('commandEnabled', () => {
     worklog: false,
     office: false,
     officeAgents: 6,
+    officeFinishCue: false,
     remoteWorkspaces: false
   }
   it('turns a feature’s commands off with its experimental flag', () => {

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { timeOfDay, type OfficeAgent } from '@core/office.js'
+import { skyProgress, timeOfDay, type OfficeAgent } from '@core/office.js'
+import type { TaskStatus } from '@core/types.js'
 import type { OfficeData } from '../../hooks/useOffice.js'
 import { deskAction, type OfficeActionId } from '../../lib/officeView.js'
 import type { SceneModel } from '../../lib/office/scene.js'
@@ -16,12 +17,18 @@ import { OfficeTicker } from './OfficeTicker.js'
 export function Office({
   office,
   diffTaskIds,
-  onAction
+  finishCue = false,
+  onAction,
+  onOpenColumn
 }: {
   office: OfficeData
   /** Tasks that have changes to review, for the panel's Review button. */
   diffTaskIds: ReadonlySet<string>
+  /** The "Office: finish cue" setting: ring a small bell when an agent finishes. */
+  finishCue?: boolean
   onAction: (action: OfficeActionId, agent: OfficeAgent) => void
+  /** A click on a column of the wall board: show that column on the board. */
+  onOpenColumn?: (status: TaskStatus) => void
 }): ReactNode {
   const { cast, now, events, board } = office
   const [picked, setPicked] = useState<string>()
@@ -51,9 +58,11 @@ export function Office({
       overflow: cast.overflow,
       selectedId,
       night,
+      skyProgress: skyProgress(now),
+      finishCue,
       board
     }),
-    [cast, selectedId, night, board]
+    [cast, selectedId, night, now, finishCue, board]
   )
   const { pick } = useOfficeScene({
     sceneRef,
@@ -82,6 +91,7 @@ export function Office({
           now={now}
           timeOfDay={night ? 'night' : 'day'}
           canvasRef={sceneRef}
+          onOpenColumn={onOpenColumn}
         />
         <OfficeTicker events={events} />
       </div>

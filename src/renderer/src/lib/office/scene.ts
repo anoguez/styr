@@ -14,7 +14,20 @@ import {
   walkerAt,
   type Path
 } from './layout.js'
-import { boardNotes, drawBack, drawFront, drawSkyMotion, drawSteam, type Board } from './room.js'
+import {
+  boardNotes,
+  CUE_FRAMES,
+  drawAmbience,
+  drawBack,
+  drawFinishCue,
+  drawFront,
+  drawSkyMotion,
+  drawSlidingNote,
+  drawSteam,
+  noteSlot,
+  SLIDE_FRAMES,
+  type Board
+} from './room.js'
 import { K, palFor, shade, SPRITES, spr, type Px } from './sprites.js'
 
 export { boardNotes, type Px }
@@ -69,6 +82,10 @@ export interface SceneModel {
   overflow: number
   selectedId: string | undefined
   night: boolean
+  /** How far the sun or moon has crossed the window, 0 to 1 (`skyProgress`); the middle if unset. */
+  skyProgress?: number
+  /** Ring a small bell when an agent newly finishes (the "Office: finish cue" setting). */
+  finishCue?: boolean
   /** Real task counts per column (archived left out): Backlog, In Progress, In Review, Done. */
   board: Board
 }
@@ -421,8 +438,8 @@ function drawDeskShadows(px: Px): void {
 }
 
 /** Everything that does not move, as the two layers the scene caches. */
-export function drawBackLayer(px: Px, model: Pick<SceneModel, 'night'>): void {
-  drawBack(px, model.night)
+export function drawBackLayer(px: Px, model: Pick<SceneModel, 'night' | 'skyProgress'>): void {
+  drawBack(px, model.night, model.skyProgress)
 }
 export function drawFrontLayer(px: Px, model: Pick<SceneModel, 'board' | 'overflow'>): void {
   drawFront(px, model.board, model.overflow)
@@ -449,6 +466,18 @@ export class OfficeScene {
   private readonly walkOut = new Map<string, { path: Path; start: number }>()
   /** The frame each finished agent was first seen done: the cheer, then the walk, count from it. */
   private readonly doneAt = new Map<string, number>()
+  /** The last model's board and each agent's state, to see what moved or just finished. */
+  private lastBoard: Board | null = null
+  private lastStates: Map<string, OfficeState> | null = null
+  private lastFrame = 0
+  /** A card on its way between two columns (the whiteboard), from the frame it began. */
+  private slide: {
+    from: { column: number; slot: number }
+    to: { column: number; slot: number }
+    start: number
+  } | null = null
+  /** The frame the finish cue began, or undefined when none is ringing. */
+  private cueAt: number | undefined
 
   constructor(
     private readonly g: Ctx2D,
@@ -461,6 +490,7 @@ export class OfficeScene {
   draw(model: SceneModel, frame: number): void {
     const { px } = this
     const f = Math.max(0, Math.floor(frame))
+    this.trackBoard(model, f)
     this.paintRoom(model, f)
     this.track(model, f)
     const away = this.awayDone(model, f)
@@ -526,6 +556,68 @@ export class OfficeScene {
         drawMarker(px, at.x, at.y - 34, f)
       }
     }
+  }
+
+  /**
+   * Whether a board slide or the finish cue is still playing at `frame`. Under reduced motion the
+   * loop is not running; the caller keeps it on only while this is true, so it stops by itself.
+   */
+  busy(frame: number): boolean {
+    const f = Math.floor(frame)
+    return (
+      (this.slide !== null && f - this.slide.start < SLIDE_FRAMES) ||
+      (this.cueAt !== undefined && f - this.cueAt < CUE_FRAMES)
+    )
+  }
+
+  /**
+   * The whiteboard's card motion and the finish cue, from the model diff and the frame: no timer.
+   * One task moving column to column (the counts of two columns trade one) slides a note; anything
+   * else (a first draw, a workspace switch, an archive) just redraws. The slide plays under
+   * reduced motion too: it is short and says what changed.
+   */
+  private trackBoard(model: SceneModel, f: number): void {
+    if (f < this.lastFrame) {
+      this.slide = null
+      this.cueAt = undefined
+    }
+    const prev = this.lastBoard
+    const before = this.lastStates
+    if (prev && !model.board.every((n, i) => n === prev[i])) {
+      const down = model.board.findIndex((n, i) => n < prev[i]!)
+      const up = model.board.findIndex((n, i) => n > prev[i]!)
+      const diff = model.board.reduce((sum, n, i) => sum + Math.abs(n - prev[i]!), 0)
+      this.slide =
+        diff === 2 && down >= 0 && up >= 0
+          ? {
+              from: { column: down, slot: noteSlot(prev[down]!) },
+              to: { column: up, slot: noteSlot(model.board[up]!) },
+              start: f
+            }
+          : null
+    }
+    if (this.slide && f - this.slide.start >= SLIDE_FRAMES) this.slide = null
+    const states = new Map(model.seated.map((a) => [a.agentId, a.state]))
+    if (model.finishCue && before) {
+      for (const [id, state] of states) {
+        if (state === 'done' && before.get(id) !== 'done') this.cueAt = f
+      }
+    }
+    if (!model.finishCue || (this.cueAt !== undefined && f - this.cueAt >= CUE_FRAMES)) {
+      this.cueAt = undefined
+    }
+    this.lastBoard = model.board
+    this.lastStates = states
+    this.lastFrame = f
+  }
+
+  /** The board as the layer draws it: the sliding note's destination is left to the slide. */
+  private shownBoard(model: SceneModel): Board {
+    const slide = this.slide
+    if (!slide) return model.board
+    const board = [...model.board] as [number, number, number, number]
+    board[slide.to.column] = Math.max(0, board[slide.to.column]! - 1)
+    return board
   }
 
   /** Where a resident is: their wander, or the walk from the desk someone just left. */
@@ -666,7 +758,9 @@ export class OfficeScene {
 
   private paintRoom(model: SceneModel, f: number): void {
     const { px } = this
-    const key = `${model.night ? 'n' : 'd'}|${model.board.join(',')}|${model.overflow}`
+    const board = this.shownBoard(model)
+    const shown = { ...model, board }
+    const key = `${model.night ? 'n' : 'd'}|${model.skyProgress ?? ''}|${board.join(',')}|${model.overflow}`
     if (this.makeLayer && this.layerOk && (!this.back || !this.front || this.layerKey !== key)) {
       const back = this.back ?? this.makeLayer()
       const front = this.front ?? this.makeLayer()
@@ -679,8 +773,8 @@ export class OfficeScene {
           layer.width = SCENE_W
           layer.height = SCENE_H
         }
-        drawBackLayer(makePx(bg), model)
-        drawFrontLayer(makePx(fg), model)
+        drawBackLayer(makePx(bg), shown)
+        drawFrontLayer(makePx(fg), shown)
         this.back = back
         this.front = front
         this.layerKey = key
@@ -691,11 +785,15 @@ export class OfficeScene {
       drawSkyMotion(px, model.night, f)
       this.g.drawImage(this.front as never, 0, 0)
     } else {
-      drawBackLayer(px, model)
+      drawBackLayer(px, shown)
       drawSkyMotion(px, model.night, f)
-      drawFrontLayer(px, model)
+      drawFrontLayer(px, shown)
     }
     drawSteam(px, f)
+    drawAmbience(px, f)
+    const { slide } = this
+    if (slide) drawSlidingNote(px, slide.from, slide.to, (f - slide.start + 1) / SLIDE_FRAMES)
+    if (this.cueAt !== undefined) drawFinishCue(px, f - this.cueAt)
   }
 }
 

@@ -153,6 +153,7 @@ export function shippedSettings(): Settings {
       worklog: false,
       office: false,
       officeAgents: DEFAULT_OFFICE_AGENTS,
+      officeFinishCue: false,
       remoteWorkspaces: false
     },
     taskDefaults: { orchestrate: true, useWorktree: false },

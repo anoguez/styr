@@ -6,9 +6,17 @@ import {
   type ReactNode,
   type RefObject
 } from 'react'
+import { TASK_STATUSES, TASK_STATUS_LABELS, type TaskStatus } from '@core/types.js'
 import { deskLabel, type OfficeAgent, type OfficeCast } from '@core/office.js'
 import { OFFICE_TONE, hasAskBubble, isPrimaryClick } from '../../lib/officeView.js'
-import { bubbleArea, coffeeArea, coffeeX, deskArea, type Area } from '../../lib/office/layout.js'
+import {
+  boardColumnArea,
+  bubbleArea,
+  coffeeArea,
+  coffeeX,
+  deskArea,
+  type Area
+} from '../../lib/office/layout.js'
 import { SCENE_H, SCENE_W } from '../../lib/office/scene.js'
 import { boardLabel, nextDesk, sceneLabel, sceneScale } from '../../lib/office/view.js'
 
@@ -42,7 +50,8 @@ export function OfficeStage({
   now,
   timeOfDay,
   canvasRef,
-  onCanvasClick
+  onCanvasClick,
+  onOpenColumn
 }: {
   cast: OfficeCast
   /** Tasks per board column, for the canvas's label. */
@@ -58,6 +67,8 @@ export function OfficeStage({
   canvasRef: RefObject<HTMLCanvasElement | null>
   /** A click on the picture itself, in scene pixels: how a resident, who wanders, is picked. */
   onCanvasClick?: (x: number, y: number) => void
+  /** A click on a column of the wall board: the board, scrolled to that column. */
+  onOpenColumn?: (status: TaskStatus) => void
 }): ReactNode {
   const fit = useRef<HTMLDivElement>(null)
   const [scale, setScale] = useState(3)
@@ -130,6 +141,20 @@ export function OfficeStage({
           </span>
         </div>
 
+        {TASK_STATUSES.map((status, index) => {
+          const area = boardColumnArea(index)
+          return (
+            <button
+              key={`column-${status}`}
+              type="button"
+              aria-label={`Show ${TASK_STATUS_LABELS[status]} on the board (${board[index] ?? 0})`}
+              data-board-column={status}
+              onClick={() => onOpenColumn?.(status)}
+              className="absolute z-[2] box-border cursor-pointer border-2 border-transparent bg-transparent p-0 hover:border-ink/40 focus-visible:border-ink focus-visible:outline-none"
+              style={{ left: px(area.x), top: px(area.y), width: px(area.w), height: px(area.h) }}
+            />
+          )
+        })}
         {cast.seated.map((agent: OfficeAgent, index) => {
           const area = hitArea(cast, index)
           const on = agent.agentId === selectedId

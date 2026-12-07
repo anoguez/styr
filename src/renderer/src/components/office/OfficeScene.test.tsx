@@ -196,4 +196,66 @@ describe('the Office scene', () => {
     // the wall is painted into a cached layer: a canvas of its own
     expect([...contexts.values()].some((c) => c.covers('#14293f', 132, 16))).toBe(true)
   })
+
+  const mountBoard = (
+    board: OfficeData['board'],
+    extra: Partial<Parameters<typeof Office>[0]> = {}
+  ): void =>
+    act(() =>
+      root.render(
+        createElement(Office, {
+          office: { ...data(castOf(agent('T1', 'working'))), board },
+          diffTaskIds: new Set<string>(),
+          onAction: vi.fn(),
+          ...extra
+        })
+      )
+    )
+
+  it('under reduced motion a card still slides, on a short loop that stops by itself', () => {
+    reduced = true
+    mountBoard([2, 1, 0, 1])
+    expect(frames.size).toBe(0)
+    mountBoard([1, 2, 0, 1])
+    expect(frames.size).toBe(1) // the slide is playing
+    let now = 1000
+    for (let i = 0; i < 20 && frames.size > 0; i++) tick((now += 170))
+    expect(frames.size).toBe(0) // done: nothing keeps running
+  })
+
+  it('opens the board at a column when its place on the wall board is clicked', () => {
+    const onOpenColumn = vi.fn()
+    mountBoard([1, 1, 1, 1], { onOpenColumn })
+    const columns = [...host.querySelectorAll<HTMLElement>('button[data-board-column]')]
+    expect(columns.map((b) => b.dataset.boardColumn)).toEqual([
+      'backlog',
+      'in_progress',
+      'in_review',
+      'done'
+    ])
+    expect(columns[2]!.getAttribute('aria-label')).toBe('Show In Review on the board (1)')
+    click(columns[2])
+    expect(onOpenColumn).toHaveBeenCalledWith('in_review')
+  })
+
+  it('rings the finish cue only with the setting on', () => {
+    const run = (finishCue: boolean): boolean => {
+      const render = (state: OfficeState): void =>
+        act(() =>
+          root.render(
+            createElement(Office, {
+              office: data(castOf(agent('T1', state))),
+              diffTaskIds: new Set<string>(),
+              finishCue,
+              onAction: vi.fn()
+            })
+          )
+        )
+      render('working')
+      render('done')
+      return sceneCtx().covers('#c9a227', 156, 20)
+    }
+    expect(run(false)).toBe(false)
+    expect(run(true)).toBe(true)
+  })
 })
