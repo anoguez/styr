@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.55.0](https://github.com/anoguez/styr/compare/v0.54.0...v0.55.0) (2026-12-07)
+
+
+### Features
+
+* **worklog:** weekly burn-down, other sessions and hints ([#340](https://github.com/anoguez/styr/issues/340)) ([b5b1123](https://github.com/anoguez/styr/commit/b5b11237f596af5332697c088c85dbe56713b571))
+
 ## [0.54.0](https://github.com/anoguez/styr/compare/v0.53.0...v0.54.0) (2026-12-07)
 
 
