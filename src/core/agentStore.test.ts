@@ -58,6 +58,15 @@ describe('readAgentStatus background tasks', () => {
     expect(status?.background).toBeUndefined()
   })
 
+  it('recovers to ready on the SessionStart after a SessionEnd (resume, /clear)', () => {
+    write('Stop', { background_tasks: [{ status: 'running' }] })
+    write('SessionEnd', { reason: 'clear' })
+    write('SessionStart', { source: 'clear' })
+    const status = readAgentStatus(settings, 'TASK-0001')
+    expect(status?.state).toBe('ready')
+    expect(status?.background).toBeUndefined()
+  })
+
   it('counts only running tasks, not stopped, killed or failed ones', () => {
     write('Stop', {
       background_tasks: [{ status: 'stopped' }, { status: 'killed' }, { status: 'failed' }]

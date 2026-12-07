@@ -188,7 +188,9 @@ A monitor lives and dies with its session's process, so two things end Watching 
 `Stop`: the `SessionEnd` hook (Claude Code exited while its terminal stayed open; `EVENT_STATE` reads it
 as `exited`), and `agentsService.settle` stripping `background` from a record with no live terminal
 behind it (the app restarted, the session closed). Both are derived on read — no timer. Only the
-`running` status counts (`backgroundOf`), so a task reported stopped/killed never does.
+`running` status counts (`backgroundOf`), so a task reported stopped/killed never does. Known race: a
+late `SessionEnd` from an old process can overwrite a fresh `ready` after a very quick relaunch (as
+`TerminalExit` can today).
 `background` is optional on the wire (`remoteAgentStatusSchema`), so an older server works.
 
 `shownAgentState` is the label the views use: an idle agent on an In Review task with Dispatch off
