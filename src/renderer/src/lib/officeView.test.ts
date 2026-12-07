@@ -3,6 +3,15 @@ import { setPrimaryModifier } from '@core/shortcuts.js'
 import { deskAction, isPrimaryClick, hasAskBubble, officeActions } from './officeView.js'
 
 describe('officeActions', () => {
+  it('a blocked agent opens its task first, then its chat', () => {
+    expect(
+      officeActions(
+        { state: 'blocked', live: false, taskStatus: 'in_progress', taskId: 'A' },
+        false
+      )
+    ).toEqual({ primary: 'task', secondary: 'terminal' })
+  })
+
   it('offers only the terminal for an agent with no task, even while it asks', () => {
     expect(officeActions({ state: 'waiting', live: true, taskStatus: undefined }, false)).toEqual({
       primary: 'terminal',

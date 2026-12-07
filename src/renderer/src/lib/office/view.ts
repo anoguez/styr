@@ -18,6 +18,7 @@ const word = (n: number): string => WORDS[n] ?? String(n)
 
 const PHRASE: Record<OfficeState, (n: number) => string> = {
   waiting: (n) => `${word(n)} waiting on you`,
+  blocked: (n) => `${word(n)} blocked`,
   working: (n) => `${word(n)} working`,
   watching: (n) => `${word(n)} watching`,
   done: (n) => `${word(n)} finished`,

@@ -4,6 +4,7 @@ import {
   shownAgentState,
   type AgentStatus
 } from './agentState.js'
+import { indexTasks, openBlockers } from './blocking.js'
 import type { DiffStat } from './diff.js'
 import { clampOfficeAgents, OFFICE_DESKS } from './officeSize.js'
 import { TASK_STATUS_LABELS, type Task } from './types.js'
@@ -18,6 +19,7 @@ export { OFFICE_DESKS }
 
 export const OFFICE_STATES = [
   'waiting',
+  'blocked',
   'working',
   'watching',
   'done',
@@ -27,19 +29,21 @@ export const OFFICE_STATES = [
 ] as const
 export type OfficeState = (typeof OFFICE_STATES)[number]
 
-/** What needs the owner first: waiting, then working, watching, done, break, arriving. */
+/** What needs the owner first: waiting, blocked, then working, watching, done, break, arriving. */
 export const OFFICE_STATE_ORDER: Record<OfficeState, number> = {
   waiting: 0,
-  working: 1,
-  watching: 2,
-  done: 3,
-  break: 4,
-  arriving: 5,
-  idle: 6
+  blocked: 1,
+  working: 2,
+  watching: 3,
+  done: 4,
+  break: 5,
+  arriving: 6,
+  idle: 7
 }
 
 export const OFFICE_STATE_LABELS: Record<OfficeState, string> = {
   waiting: 'Waiting on you',
+  blocked: 'Blocked',
   working: 'Working',
   watching: 'Watching',
   done: 'Finished',
@@ -51,6 +55,7 @@ export const OFFICE_STATE_LABELS: Record<OfficeState, string> = {
 /** The roster's one-word version. */
 export const OFFICE_STATE_SHORT: Record<OfficeState, string> = {
   waiting: 'Needs you',
+  blocked: 'Blocked',
   working: 'Working',
   watching: 'Watching',
   done: 'Done',
@@ -209,7 +214,8 @@ function doingFor(
   state: OfficeState,
   task: Task,
   status: AgentStatus | undefined,
-  position: number | undefined
+  position: number | undefined,
+  blockers: readonly string[] = []
 ): string {
   const message = status?.lastMessage?.trim()
   switch (state) {
@@ -218,6 +224,8 @@ function doingFor(
         return 'Finished its turn: the task is In Review and waits on your review.'
       }
       return message || 'Needs you: open the task to answer.'
+    case 'blocked':
+      return `Blocked by ${blockers.join(', ')}: waits until ${blockers.length === 1 ? 'it is' : 'they are'} Done.`
     case 'working':
       return message || 'Working on the task.'
     case 'watching':
@@ -261,6 +269,7 @@ function statsFor(
   if (span) {
     const label: Record<OfficeState, string> = {
       waiting: 'Waiting',
+      blocked: 'Blocked',
       working: 'Last event',
       watching: 'Quiet for',
       done: task.status === 'done' ? 'Done' : 'Idle',
@@ -316,6 +325,7 @@ function byUrgency(a: OfficeAgent, b: OfficeAgent): number {
 export function buildOffice(input: OfficeInput): OfficeCast {
   const { agents, liveTaskIds, queued, diffStats, now } = input
   const size = clampOfficeAgents(input.size)
+  const byId = indexTasks(input.tasks)
   const perAgent = new Map<string, { agent: OfficeAgent; started: string }>()
   for (const task of input.tasks) {
     if (task.archivedAt) continue
@@ -326,9 +336,12 @@ export function buildOffice(input: OfficeInput): OfficeCast {
     const started = task.sessions.find((s) => s.id === task.agentSession?.id)?.startedAt ?? ''
     const present = live || (status !== undefined && status.state !== 'exited')
     const position = queued.get(task.id)
-    const state = isActiveTask(task)
+    const base = isActiveTask(task)
       ? officeStateOf(task, status, live, position !== undefined)
       : undefined
+    // A task held back by open blockers whose agent is not busy sits frowning at the desk.
+    const blockers = base === 'break' ? openBlockers(task, byId).map((b) => b.id) : []
+    const state = blockers.length > 0 ? 'blocked' : base
     const known = perAgent.get(id)
     if (!state) {
       // No active work: an agent that is here stays idle at their desk; one that is not, is nobody.
@@ -375,7 +388,7 @@ export function buildOffice(input: OfficeInput): OfficeCast {
       provider,
       who: PROVIDER_NAMES[provider],
       ...(where ? { where } : {}),
-      doing: doingFor(state, task, status, position),
+      doing: doingFor(state, task, status, position, blockers),
       ...(position !== undefined ? { queuePosition: position } : {}),
       live,
       taskStatus: task.status,

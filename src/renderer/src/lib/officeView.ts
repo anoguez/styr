@@ -4,6 +4,7 @@ import { usesControlAsPrimary } from '@core/shortcuts.js'
 /** One colour per office state, from the app's tokens (dark-safe, like `agentTone`). */
 export const OFFICE_TONE: Record<OfficeState, string> = {
   waiting: 'text-[var(--color-col-review-text)]',
+  blocked: 'text-danger',
   working: 'text-[var(--color-col-progress-text)]',
   watching: 'text-accent-soft',
   done: 'text-[var(--color-col-done-text)]',
@@ -46,6 +47,9 @@ export function officeActions(
     case 'done':
       if (agent.taskStatus === 'done') return { primary: 'task', secondary: 'resume' }
       return { primary: hasDiff ? 'review' : 'task', secondary: 'done' }
+    case 'blocked':
+      // Held back by another task: open it to see what it waits on, or the chat.
+      return { primary: 'task', secondary: 'terminal' }
     case 'break':
       return {
         primary: 'resume',
