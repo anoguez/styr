@@ -3,7 +3,6 @@ import { act, createElement, createRef, type ReactElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OFFICE_DESKS, type OfficeAgent, type OfficeCast, type OfficeState } from '@core/office.js'
-import { studioFor } from '@core/officeStudio.js'
 import type { OfficeEvent } from '@core/officeTicker.js'
 import { DEFAULT_SHORTCUTS, type Settings } from '@core/types.js'
 import type { OfficeData } from '../../hooks/useOffice.js'
@@ -13,6 +12,9 @@ import { Office } from './Office.js'
 import { OfficeRoster } from './OfficeRoster.js'
 import { OfficeStage } from './OfficeStage.js'
 import { OfficeTicker } from './OfficeTicker.js'
+import { deskArea } from '../../lib/office/layout.js'
+import { SCENE_H, SCENE_W } from '../../lib/office/scene.js'
+import { sceneScale } from '../../lib/office/view.js'
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean
@@ -68,7 +70,6 @@ const castOf = (...agents: OfficeAgent[]): OfficeCast => ({
 function data(cast: OfficeCast, events: OfficeEvent[] = []): OfficeData {
   return {
     cast,
-    studio: studioFor([], new Date(2026, 5, 10, 12)),
     now: new Date(2026, 5, 10, 12),
     events,
     board: [1, 2, 0, 3]
@@ -183,25 +184,17 @@ describe('Office', () => {
     expect(host.textContent).toContain('No agents yet')
   })
 
-  it('shows the LAB banner until dismissed, once for the whole app', () => {
-    const mount = (): void =>
-      render(
-        createElement(Office, {
-          office: data(castOf()),
-          diffTaskIds: new Set<string>(),
-          onAction: vi.fn()
-        })
-      )
-    mount()
-    expect(host.textContent).toContain('Office is an experimental view')
-    expect(host.textContent).toContain('Turn it off in Settings › Experimental.')
-    click(byLabel('Dismiss'))
-    expect(host.textContent).not.toContain('Office is an experimental view')
-    expect(localStorage.getItem('styr:officeBannerDismissed')).toBe('1')
-    act(() => root.unmount())
-    root = createRoot(host)
-    mount()
-    expect(host.textContent).not.toContain('Office is an experimental view')
+  it('has no LAB banner and no Studio card', () => {
+    render(
+      createElement(Office, {
+        office: data(castOf(agent('T1', 'working'))),
+        diffTaskIds: new Set<string>(),
+        onAction: vi.fn()
+      })
+    )
+    expect(host.textContent).not.toContain('experimental view')
+    expect(byLabel('Dismiss')).toBeNull()
+    expect(host.textContent).not.toContain('Shipped today')
   })
 })
 
@@ -218,6 +211,40 @@ describe('OfficeStage', () => {
         canvasRef: createRef<HTMLCanvasElement>()
       })
     )
+
+  it('keeps the desk buttons on the scene at every stage size, and shortens tags when small', () => {
+    const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+    try {
+      const at = (width: number, height: number): HTMLButtonElement[] => {
+        rect.mockReturnValue({ width, height } as DOMRect)
+        act(() => root.unmount())
+        root = createRoot(host)
+        stage(castOf(agent('TASK-0012', 'working'), agent('TASK-0013', 'working')), undefined)
+        return [...host.querySelectorAll('button')]
+      }
+      for (const [w, h] of [
+        [900, 400],
+        [1280, 700],
+        [2560, 1300]
+      ] as const) {
+        const scale = sceneScale(w, h)
+        const buttons = at(w, h)
+        buttons.forEach((button, i) => {
+          const area = deskArea(i)
+          expect(parseFloat(button.style.left)).toBeCloseTo(area.x * scale, 5)
+          expect(parseFloat(button.style.top)).toBeCloseTo(area.y * scale, 5)
+          expect(parseFloat(button.style.width)).toBeCloseTo(area.w * scale, 5)
+        })
+        const box = host.querySelector('.of-pixel-box') as HTMLElement
+        expect(parseFloat(box.style.width)).toBeCloseTo(SCENE_W * scale, 5)
+        expect(parseFloat(box.style.height)).toBeCloseTo(SCENE_H * scale, 5)
+        // under 2x the tag is the last four characters, so it does not clip over the desk
+        expect(buttons[0]!.textContent).toBe(scale < 2 ? '0012' : 'TASK-0012')
+      }
+    } finally {
+      rect.mockRestore()
+    }
+  })
 
   it('seats six agents as desk buttons with an accessible name, and names the counts on the canvas', () => {
     const agents = Array.from({ length: 8 }, (_, i) =>
@@ -241,7 +268,7 @@ describe('OfficeStage', () => {
   it('puts an agent on a break at the coffee machine, and says when the office is empty', () => {
     stage(castOf(agent('A', 'break')), 'chat-A')
     const button = host.querySelector('button')!
-    expect(button.style.left).toBe(`${12 * 2}px`)
+    expect(button.style.left).toBe(`${12}px`)
     expect(button.getAttribute('aria-pressed')).toBe('true')
     stage(castOf(), undefined)
     expect(host.querySelectorAll('button')).toHaveLength(0)

@@ -28,8 +28,8 @@ const clock = (now: Date): string =>
   `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
 
 /**
- * The scene: a 384×216 canvas (drawn by `useOfficeScene` from `Office`) scaled by a whole number of
- * half-steps, with the HUD above it and one real button per seated agent over its desk. The
+ * The scene: a 384×216 canvas (drawn by `useOfficeScene` from `Office`) scaled to the free area (the largest
+ * fit, `pixelated`), with the HUD above it and one real button per seated agent over its desk. The
  * canvas is the picture; the buttons are how a keyboard or a screen reader reaches the agents.
  */
 export function OfficeStage({
@@ -67,9 +67,15 @@ export function OfficeStage({
   }, [])
   const px = (value: number): string => `${value * scale}px`
   const tagSize = Math.max(9, Math.round(2.6 * scale))
+  // Below 2x a full task id no longer fits over a desk: show its last four characters.
+  const tagText = (agent: OfficeAgent): string =>
+    agent.taskId ? (scale < 2 ? agent.taskId.slice(-4) : agent.taskId) : agent.who
 
   return (
-    <div ref={fit} className="relative grid min-h-0 flex-1 place-items-center">
+    <div
+      ref={fit}
+      className="relative grid min-h-0 min-w-0 flex-1 place-items-center overflow-hidden"
+    >
       <div
         className="of-pixel-box relative"
         style={
@@ -135,7 +141,7 @@ export function OfficeStage({
                 }}
               >
                 <span className={`size-[0.55em] bg-current ${OFFICE_TONE[agent.state]}`} />
-                {agent.taskId ?? agent.who}
+                {tagText(agent)}
               </span>
             </button>
           )

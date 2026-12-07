@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { AgentStatus } from '@core/agentState.js'
 import type { DiffStat } from '@core/diff.js'
 import { buildOffice, type OfficeCast } from '@core/office.js'
-import { studioFor, type Studio } from '@core/officeStudio.js'
 import {
   officeEvents,
   pushEvents,
@@ -26,7 +25,6 @@ export function boardCounts(tasks: readonly Task[]): OfficeData['board'] {
 
 export interface OfficeData {
   cast: OfficeCast
-  studio: Studio
   /** When this was derived: the local clock the Day/Night and the stats read. */
   now: Date
   /** The last agent events seen since the app started, newest first. */
@@ -36,7 +34,7 @@ export interface OfficeData {
 }
 
 /**
- * The Office's cast, Studio and ticker. Derived whenever tasks, agents, tabs or the queue change;
+ * The Office's cast and ticker. Derived whenever tasks, agents, tabs or the queue change;
  * there is no timer, so "now" is the time of the last change. It runs from App, not from the view,
  * so the ticker keeps listening while another view is open. Off, it derives nothing.
  */
@@ -90,7 +88,6 @@ export function useOffice({
     })
     return {
       cast,
-      studio: studioFor(enabled ? tasks : [], now),
       now,
       board: boardCounts(enabled ? tasks : [])
     }
