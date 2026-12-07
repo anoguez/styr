@@ -33,6 +33,9 @@ describe('sceneLabel', () => {
     expect(sceneLabel({ agents: agents('break', 'arriving', 'done'), overflow: 0 })).toBe(
       'Pixel office: three agents, one finished, one on a break, one clocking in'
     )
+    expect(sceneLabel({ agents: agents('blocked', 'working'), overflow: 0 })).toBe(
+      'Pixel office: two agents, one blocked, one working'
+    )
     expect(sceneLabel({ agents: agents('working'), overflow: 2 })).toContain(', two without a desk')
     expect(sceneLabel({ agents: [], overflow: 0 })).toBe('Pixel office: nobody is here yet')
     expect(

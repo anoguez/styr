@@ -153,6 +153,21 @@ describe('buildOffice', () => {
     }
   })
 
+  it('seats an agent with open blockers as blocked, and frees them once the blocker is Done', () => {
+    const blocker = task('B', { status: 'in_progress', agentSession: undefined })
+    const held = task('A', { status: 'in_progress', blockedBy: ['B'] })
+    const cast = buildOffice(input([held, blocker], {}, [status('A', 'idle')]))
+    expect(cast.seated[0]!.state).toBe('blocked')
+    expect(cast.seated[0]!.doing).toBe('Blocked by B: waits until it is Done.')
+    const freed = buildOffice(
+      input([held, { ...blocker, status: 'done' }], {}, [status('A', 'idle')])
+    )
+    expect(freed.seated[0]!.state).toBe('break')
+    // an agent that is working or asking is never hidden behind "blocked"
+    const busy = buildOffice(input([held, blocker], {}, [status('A', 'working')]))
+    expect(busy.seated[0]!.state).toBe('working')
+  })
+
   describe('residents', () => {
     const active = (n: number): Task[] =>
       Array.from({ length: n }, (_, i) => task(`T${i}`, { agentSession: undefined })).map((t, i) =>

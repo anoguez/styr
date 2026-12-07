@@ -71,10 +71,16 @@ const blink = (rows: readonly string[]): string[] => rows.map((r) => r.replace(/
 const glance = (rows: readonly string[]): string[] =>
   rows.map((r) => (r.includes('e') ? '..kSSSeSSSSesk..' : r))
 
+/** A frown: the mouth stays, its corners drop one row. */
+const frown = (rows: readonly string[]): string[] =>
+  rows.map((r) => (r === '...kssSSSSssk...' ? '...kssmSSmssk...' : r))
+
 export const SPRITES = {
   seat: [...HEAD, ...SEAT],
   seatBlink: [...blink(HEAD), ...SEAT],
   seatGlance: [...glance(HEAD), ...SEAT],
+  seatFrown: [...frown(HEAD), ...SEAT],
+  seatFrownBlink: [...frown(blink(HEAD)), ...SEAT],
   stand: LEGS.map((l) => [...HEAD, ...STAND, ...l]),
   standBlink: LEGS.map((l) => [...blink(HEAD), ...STAND, ...l]),
   hand: ['.kk.', 'kSSk', 'kssk'],

@@ -1,11 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { OFFICE_STATES, type OfficeState } from '@core/office.js'
 import { overflowText } from './digits.js'
-import { BREAK_FEET, deskOrigin, lookFor, walkerAt } from './layout.js'
+import { BREAK_FEET, coffeeX, deskOrigin, lookFor, walkerAt } from './layout.js'
 import { SIGN_AT } from './room.js'
 import {
   boardNotes,
+  CHEER_FRAMES,
+  DONE_WALK_AT,
   drawPortrait,
+  IDLE_BEAT,
+  seedOf,
+  STRETCH_FRAMES,
+  stretching,
   markerAt,
   OfficeScene,
   SCENE_H,
@@ -13,7 +19,7 @@ import {
   type SceneAgent,
   type SceneModel
 } from './scene.js'
-import { K, palFor, shade, spr } from './sprites.js'
+import { K, palFor, shade, SPRITES, spr } from './sprites.js'
 import { RecordingCtx, recordingLayer, type Rect } from './testkit.js'
 
 const agent = (taskId: string, state: OfficeState): SceneAgent => ({
@@ -33,6 +39,15 @@ const model = (seated: SceneAgent[], extra: Partial<SceneModel> = {}): SceneMode
 function render(m: SceneModel, frame = 0): RecordingCtx {
   const g = new RecordingCtx()
   new OfficeScene(g).draw(m, frame)
+  return g
+}
+/** Plays frames `from`..`to` on one scene (it tracks who finished when); returns the last one's rects. */
+function lastFrame(m: SceneModel, from: number, to: number): RecordingCtx {
+  const g = new RecordingCtx()
+  const scene = new OfficeScene(g)
+  for (let f = from; f < to; f++) scene.draw(m, f)
+  g.rects = []
+  scene.draw(m, to)
   return g
 }
 const rect = (r: Rect, x: number, y: number, w: number, h: number): boolean =>
@@ -141,7 +156,7 @@ describe('the scene', () => {
   it('an idle agent sits at their desk: calm hands, no bubble, no glowing screen', () => {
     const [dx, top] = deskOrigin(0)
     const cx = dx + 16
-    const g = render(model([agent('A', 'idle')]), 0)
+    const g = render(model([agent('A', 'idle')]), 20) // between stretches
     const skin = lookFor('A', 'claude').skin
     expect(has(g, skin, cx - 6, top + 2, 2, 1)).toBe(true) // both hands rest
     expect(has(g, skin, cx + 4, top + 2, 2, 1)).toBe(true)
@@ -176,7 +191,7 @@ describe('the scene', () => {
     expect(has(done, K, cx - 10, top - 27, 3, 1)).toBe(true)
     expect(has(done, '#00c6c0', cx - 5, top - 38, 11, 7)).toBe(true) // teal bubble
     expect(has(done, '#00c6c0', dx + 40, top - 11, 2, 2)).toBe(true) // the check on the screen
-    const sip = render(model([agent('T1', 'done')]), 10) // after the cheer: a mug
+    const sip = lastFrame(model([agent('T1', 'done')]), 0, CHEER_FRAMES) // after the cheer: a mug
     expect(has(sip, '#f4f4f0', cx + 3, top, 2, 1)).toBe(true)
     expect(sip.of(K).some((r) => r.x === cx - 10 && r.y === top - 27)).toBe(false)
 
@@ -362,6 +377,122 @@ describe('the scene', () => {
     expect(g.rects.every((r) => r.x >= 0 && r.x + r.w <= 24 && r.y >= 0 && r.y + r.h <= 24)).toBe(
       true
     )
+  })
+})
+
+describe('the state animations', () => {
+  const [dx, top] = deskOrigin(0)
+  const cx = dx + 16
+  const skin = (id: string): string => lookFor(id, 'claude').skin
+  /** The head sprite chosen for a person at desk 0: its top-left rows, by the rect count of a pose. */
+  const headAt = (g: RecordingCtx, y: number): boolean =>
+    g.rects.some((r) => r.c === K && r.x === cx - 4 && r.y === y && r.w === 8)
+
+  it('working: both hands type in turn, the screen scrolls and the monitor glows', () => {
+    const a = model([agent('W', 'working')])
+    const hands = (f: number): number[] =>
+      render(a, f)
+        .rects.filter((r) => r.c === skin('W') && r.y >= top && r.y <= top + 2 && r.w === 2)
+        .map((r) => r.y)
+    expect(hands(0)).toHaveLength(2)
+    expect(hands(0)).not.toEqual(hands(1))
+    expect(has(render(a, 0), 'rgba(127,163,249,0.28)', dx + 32, top - 20, 24, 1)).toBe(true) // bright
+    expect(has(render(a, 2), 'rgba(127,163,249,0.14)', dx + 32, top - 20, 24, 1)).toBe(true) // dim
+    expect(has(render(a, 4), 'rgba(127,163,249,0.28)', dx + 32, top - 20, 24, 1)).toBe(true)
+  })
+
+  it('waiting: the raised hand waves one pixel over on the beat', () => {
+    const a = model([agent('W', 'waiting')])
+    expect(has(render(a, 0), K, cx + 7, top - 27, 3, 1)).toBe(true)
+    expect(has(render(a, 2), K, cx + 8, top - 27, 3, 1)).toBe(true)
+    expect(has(render(a, 4), K, cx + 7, top - 27, 3, 1)).toBe(true)
+  })
+
+  it('blocked: a frown, a sweat drop, still hands, a red "..." bubble and a stalled screen', () => {
+    const a = model([agent('B', 'blocked')])
+    const g = render(a, 1)
+    // the frown sprite is the one drawn: its lowered mouth corners are the 'm' colour on row 10
+    const frownRow = SPRITES.seatFrown.findIndex((r) => r === '...kssmSSmssk...')
+    expect(frownRow).toBe(10)
+    expect(has(g, '#8a3b3b', cx - 8 + 6, top - 18 + 10, 1, 1)).toBe(true)
+    expect(has(g, '#8a3b3b', cx - 8 + 9, top - 18 + 10, 1, 1)).toBe(true)
+    expect(has(g, '#7fd0ff', cx + 6, top - 20, 1, 2)).toBe(true) // sweat on the first half of a beat
+    expect(has(render(a, 3), '#7fd0ff', cx + 6, top - 20, 1, 2)).toBe(false)
+    expect(has(g, skin('B'), cx - 6, top + 2, 2, 1)).toBe(true) // hands rest
+    expect(has(g, '#d98080', cx - 5, top - 38, 11, 7)).toBe(true) // the bubble
+    const dots = (f: number): number =>
+      render(a, f).rects.filter((r) => r.c === K && r.y === top - 39 + 4 && r.w === 2 && r.h === 2)
+        .length
+    expect([0, 3, 6, 9].map(dots)).toEqual([1, 2, 3, 1])
+    expect(has(g, '#4a3a44', dx + 37, top - 14, 9, 1)).toBe(true) // stalled screen
+    // not the working or waiting picture
+    expect(g.rects).not.toEqual(render(model([agent('B', 'working')]), 1).rects)
+  })
+
+  it('idle: leans back a pixel, and stretches with both arms up now and then', () => {
+    const seed = seedOf('I')
+    let stretch = 0 // the first frame of a stretch
+    while (!stretching(stretch, seed)) stretch++
+    const calm = stretch + STRETCH_FRAMES // the first frame after it
+    expect(stretching(calm, seed)).toBe(false)
+    expect(stretching(stretch, seed)).toBe(true)
+    expect(stretching(stretch + STRETCH_FRAMES, seed)).toBe(false)
+    const a = model([agent('I', 'idle')])
+    const rest = render(a, calm)
+    const up = render(a, stretch)
+    expect(headAt(rest, top - 18 + 1)).toBe(true) // leaning back: one pixel down
+    expect(headAt(up, top - 18)).toBe(true) // sitting tall
+    expect(has(up, K, cx + 7, top - 27, 3, 1)).toBe(true) // both arms up
+    expect(has(up, K, cx - 10, top - 27, 3, 1)).toBe(true)
+    expect(has(rest, K, cx + 7, top - 27, 3, 1)).toBe(false)
+    expect(up.of(skin('I')).some((r) => r.y >= top && r.y <= top + 2 && r.w === 2)).toBe(false) // hands off the desk
+    // it repeats every beat, and each agent has their own phase
+    expect(stretching(stretch + IDLE_BEAT, seed)).toBe(true)
+    expect(seedOf('I')).not.toBe(seedOf('J'))
+  })
+
+  it('done: cheers, sips, then walks to the coffee machine and stands there with a mug', () => {
+    const a = model([agent('D', 'done')])
+    const cheer = lastFrame(a, 0, 2)
+    expect(has(cheer, K, cx + 7, top - 27, 3, 1)).toBe(true) // both arms up
+    expect(has(cheer, K, cx - 10, top - 27, 3, 1)).toBe(true)
+    expect(has(cheer, '#00c6c0', cx - 5, top - 38, 11, 7)).toBe(true)
+    const sip = lastFrame(a, 0, CHEER_FRAMES)
+    expect(has(sip, '#f4f4f0', cx + 3, top, 2, 1)).toBe(true) // the mug at the desk
+    expect(sip.of(K).some((r) => r.x === cx - 10 && r.y === top - 27)).toBe(false)
+
+    // the walk starts after DONE_WALK_AT: the chair holds a jacket and the person is in the aisle
+    const walking = lastFrame(a, 0, DONE_WALK_AT + 6)
+    expect(walking.of('#5b3f6b').some((r) => r.w === 14)).toBe(true) // jacket
+    expect(headAt(walking, top - 18)).toBe(false) // not seated any more
+    const there = lastFrame(a, 0, DONE_WALK_AT + 400)
+    const x = coffeeX(0)!
+    expect(has(there, '#00c6c0', x - 5, 63, 11, 7)).toBe(true) // the teal bubble over the machine
+    expect(
+      there.of(K).some((r) => r.x === x - 8 && r.y >= BREAK_FEET - 26 && r.y < BREAK_FEET)
+    ).toBe(true)
+    expect(has(there, '#f4f4f0', x - 8 + 15, BREAK_FEET - 25 + 12 + 1, 2, 1)).toBe(true) // the mug
+    // a done agent standing at the machine leaves nobody in the chair, and the desk is away
+    expect(headAt(there, top - 18)).toBe(false)
+  })
+
+  it('done: stays seated under reduced motion, in its first (cheering) frame', () => {
+    const a = model([agent('D', 'done')], { still: true })
+    const g = lastFrame(a, 0, DONE_WALK_AT + 400)
+    expect(has(g, K, cx + 7, top - 27, 3, 1)).toBe(true) // still cheering at the desk
+    expect(headAt(g, top - 18)).toBe(true)
+  })
+
+  it('done: leaving the state and finishing again starts a new cheer at the desk', () => {
+    const done = model([agent('D', 'done')])
+    const g = new RecordingCtx()
+    const scene = new OfficeScene(g)
+    for (let f = 0; f < DONE_WALK_AT + 400; f++) scene.draw(done, f) // long since at the coffee machine
+    scene.draw(model([agent('D', 'working')]), DONE_WALK_AT + 400)
+    g.rects = []
+    scene.draw(done, DONE_WALK_AT + 401)
+    expect(has(g, K, cx + 7, top - 27, 3, 1)).toBe(true) // cheering at the desk again
+    expect(headAt(g, top - 18)).toBe(true)
   })
 })
 

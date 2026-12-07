@@ -691,6 +691,20 @@ nothing and shows no number that is not in the task files or the agent statuses.
   back from that desk (`pathFromDesk`). Under reduced motion residents stand at their first spot
   and nobody walks (`SceneModel.still`). Residents are picked by roster, or by a click on the
   canvas (`residentAtPoint`).
+- **State animations** (`scene.ts`, `sprites.ts`), all pure functions of the 6 fps frame, so no new
+  timer. Working: both hands type in turn, the screen scrolls and a halo round the monitor
+  breathes. Waiting: the raised hand waves, a yellow "!" bubble. **Blocked** (`OfficeState`, derived
+  in `buildOffice` from `openBlockers`, only for an agent that would otherwise be on a break, so a
+  working or asking agent is never hidden behind it): `seatFrown` head, a sweat drop, still hands, a
+  red "..." bubble whose dots arrive one by one, a stalled screen. Done: `CHEER_FRAMES` of both
+  arms up at the desk and a sip, then at `DONE_WALK_AT` the person walks the aisle to the coffee
+  machine (`awayDone`, the spot a break would take) and stands there with a mug; the chair keeps a
+  jacket and the desk reads away. The clock (`OfficeScene.doneAt`) starts when the scene first sees
+  the agent done and resets when they leave the state; the desk's button stays on the desk. Idle:
+  leans back a pixel, and every `IDLE_BEAT` frames stretches (both arms up, eyes shut) for
+  `STRETCH_FRAMES`, staggered per agent by `seedOf`. Under reduced motion (`SceneModel.still`) nobody
+  walks and a finished agent stays at the desk in its first (cheering) frame. Each state's frame is
+  tested in `scene.test.ts` (`the state animations`).
 - **CRT scanlines** are a CSS overlay (`.of-scanlines`, `pointer-events: none`, one dark line per
   scene pixel from `--of-scale`), not part of the canvas; it is dropped under
   `prefers-reduced-motion`, `prefers-contrast: more` and forced colours.
