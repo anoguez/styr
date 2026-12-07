@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import type { WorklogContext } from '@core/types.js'
-import { formatTokens, type Worklog, type WorklogRow } from '@core/worklog.js'
+import { formatTokens, OTHER_SESSIONS, type Worklog, type WorklogRow } from '@core/worklog.js'
+import { HintBadge } from './WorklogTable.js'
 
 /** A session's context per call as a line: a session that ran on a huge context shows as a climb. */
 export function ContextSparkline({ context }: { context: WorklogContext }): ReactNode {
@@ -35,10 +36,15 @@ function TaskLine({ row, tokens }: { row: WorklogRow; tokens: number }): ReactNo
   const biggest = [...row.context].sort((a, b) => b.max - a.max)[0]
   return (
     <li className="flex min-w-0 items-center gap-2.5 text-[12px]">
-      <span className="shrink-0 font-mono text-[10.5px] text-faint">{row.taskId}</span>
+      {row.taskId ? (
+        <span className="shrink-0 font-mono text-[10.5px] text-faint">{row.taskId}</span>
+      ) : null}
       <span title={row.title} className="min-w-0 flex-1 truncate text-dim">
         {row.title}
       </span>
+      {row.hints.map((hint) => (
+        <HintBadge key={hint.kind} hint={hint} />
+      ))}
       {biggest ? (
         <span
           title={`Largest context: ${biggest.max.toLocaleString()} tokens in one call`}
@@ -82,13 +88,29 @@ export function WorklogTopTasks({ worklog }: { worklog: Worklog }): ReactNode {
           Tokens, and the largest context a call carried (line: context per call)
         </span>
       </header>
-      {worklog.topTasks.length === 0 ? (
+      {worklog.topTasks.length === 0 && !worklog.other ? (
         <p className="m-0 text-[12px] text-faint">No agent sessions in this period.</p>
       ) : (
         <ul className="m-0 flex list-none flex-col gap-2 p-0">
           {worklog.topTasks.map((row) => (
             <TaskLine key={row.taskId} row={row} tokens={worklog.tokens} />
           ))}
+          {worklog.other ? (
+            <TaskLine
+              row={{
+                taskId: '',
+                title: `${OTHER_SESSIONS} (${worklog.other.rows.length} ${worklog.other.rows.length === 1 ? 'folder' : 'folders'})`,
+                project: '',
+                cells: worklog.other.cells,
+                tokens: worklog.other.tokens,
+                sessions: worklog.other.sessions,
+                usage: worklog.other.usage,
+                context: worklog.other.rows.flatMap((row) => row.context),
+                hints: []
+              }}
+              tokens={worklog.tokens}
+            />
+          ) : null}
         </ul>
       )}
     </section>

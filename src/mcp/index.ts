@@ -104,17 +104,22 @@ server.registerTool(
       'output + cache writes; cache reads are left out) and the number of sessions, with a total ' +
       'per task and overall. from/to are local days (YYYY-MM-DD, to inclusive); default is the ' +
       'last 7 days; at most 92 days. Each task, day and the total also carry `usage` (exact input, output, cacheWrite, cacheRead, calls, maxContext, and `weighted`, a rough estimate that is not the real limit weights), tasks carry `models` and per-session `context` (tokens per call, thinned), and `total` has `byModel` and `byProvider`; `tokens` stays input + output + cache writes. Codex reports no cache writes. Optionally limit to one project ("No project" for tasks ' +
-      'without one; an unknown project yields zeros) or one task (an unknown id is an error). Read from transcripts on demand, so it can take a moment.',
+      "without one; an unknown project yields zeros) or one task (an unknown id is an error). `other` (same usage shape, plus `folders`: working folder, provider and a best-effort label) holds sessions that belong to no task, found in the transcripts of this workspace's repositories and their Styr worktrees; it counts into `total`, and `includeOther: false` leaves it out (it is also left out with `taskId`). Read from transcripts on demand, so it can take a moment.",
     inputSchema: {
       from: z.string().optional(),
       to: z.string().optional(),
       project: z.string().optional(),
-      taskId: z.string().regex(TASK_ID_RE, 'Use a task id like TASK-0012').optional()
+      taskId: z.string().regex(TASK_ID_RE, 'Use a task id like TASK-0012').optional(),
+      includeOther: z.boolean().optional()
     }
   },
   async (query) => {
     try {
-      return json(worklogReport(listTasks(), query, diskWorklogSources))
+      return json(
+        worklogReport(listTasks(), query, diskWorklogSources, Date.now(), [
+          loadSettings().defaultRepoPath
+        ])
+      )
     } catch (error) {
       return json({ error: error instanceof Error ? error.message : String(error) })
     }

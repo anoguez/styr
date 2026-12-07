@@ -251,3 +251,33 @@ describe('claude extra directories', () => {
     expect(build('user', true, ['/w/client'])).toMatch(/ --add-dir '\/w\/client' --resume sid/)
   })
 })
+
+describe('claude listTranscripts', () => {
+  const home = mkdtempSync(join(tmpdir(), 'styr-claude-list-'))
+  const projects = join(home, '.claude', 'projects')
+  const write = (dir: string, id: string, records: object[]): string => {
+    mkdirSync(join(projects, dir), { recursive: true })
+    const file = join(projects, dir, `${id}.jsonl`)
+    writeFileSync(file, records.map((record) => JSON.stringify(record)).join('\n') + '\n')
+    return file
+  }
+
+  it('lists transcripts by the cwd they record, written since the span began', () => {
+    write('-work-styr', 'in-repo', [{ type: 'summary' }, { cwd: '/work/styr', type: 'user' }])
+    write('-work-other', 'elsewhere', [{ cwd: '/work/other' }])
+    write('-work-styr', 'no-cwd', [{ type: 'summary' }])
+    const found = claudeProvider.listTranscripts!((cwd) => cwd.startsWith('/work/styr'), 0, home)
+    expect(found.map((entry) => [entry.sessionId, entry.cwd])).toEqual([['in-repo', '/work/styr']])
+    expect(found[0]!.file).toBe(join(projects, '-work-styr', 'in-repo.jsonl'))
+  })
+
+  it('skips transcripts not written since, without opening them', () => {
+    write('-work-styr', 'old', [{ cwd: '/work/styr' }])
+    const future = Date.now() + 3_600_000
+    expect(claudeProvider.listTranscripts!(() => true, future, home)).toEqual([])
+  })
+
+  it('is empty when the CLI has no projects folder', () => {
+    expect(claudeProvider.listTranscripts!(() => true, 0, join(home, 'none'))).toEqual([])
+  })
+})

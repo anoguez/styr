@@ -5,7 +5,12 @@ import { join, relative, sep } from 'node:path'
 import type { ShellSyntax } from '../shell.js'
 import type { AgentEffort, Settings } from '../types.js'
 import { parseMcpGet } from './mcpGet.js'
-import type { AgentProvider, TranscriptUsage, TranscriptUsageReader } from './types.js'
+import type {
+  AgentProvider,
+  ListedTranscript,
+  TranscriptUsage,
+  TranscriptUsageReader
+} from './types.js'
 
 function sessionDirectory(root: string): string {
   return join(root, '.codex', 'sessions')
@@ -27,6 +32,7 @@ export function codexTranscript(id: string, root = homedir()): string | undefine
 interface RolloutThread {
   id?: string
   parent?: string
+  cwd?: string
 }
 
 /**
@@ -71,10 +77,14 @@ function rolloutThread(file: string): RolloutThread | null {
   try {
     const record = JSON.parse(line) as {
       type?: string
-      payload?: { id?: string; parent_thread_id?: string }
+      payload?: { id?: string; parent_thread_id?: string; cwd?: string }
     }
     if (record.type === 'session_meta')
-      thread = { id: record.payload?.id, parent: record.payload?.parent_thread_id }
+      thread = {
+        id: record.payload?.id,
+        parent: record.payload?.parent_thread_id,
+        cwd: record.payload?.cwd
+      }
   } catch {
     // Not a rollout; never one later either.
   }
@@ -110,6 +120,32 @@ function rolloutsFrom(sessions: string, from: readonly string[]): string[] {
   }
   walk(sessions, 0, false)
   return files
+}
+
+/**
+ * The Codex threads (not their child threads) whose `session_meta.cwd` `accept` takes and whose
+ * rollout was written at or after `sinceMs`. A resumed thread keeps its first date folder, so every
+ * folder is walked, but only files touched in the span are opened.
+ */
+export function codexListTranscripts(
+  accept: (cwd: string) => boolean,
+  sinceMs: number,
+  root = homedir()
+): ListedTranscript[] {
+  const found: ListedTranscript[] = []
+  for (const file of rolloutsFrom(sessionDirectory(root), [])) {
+    let mtimeMs: number
+    try {
+      mtimeMs = statSync(file).mtimeMs
+    } catch {
+      continue
+    }
+    if (mtimeMs < sinceMs) continue
+    const thread = rolloutThread(file)
+    if (!thread?.id || thread.parent || !thread.cwd || !accept(thread.cwd)) continue
+    found.push({ sessionId: thread.id, file, cwd: thread.cwd, mtimeMs })
+  }
+  return found
 }
 
 /**
@@ -310,6 +346,7 @@ export const codexProvider: AgentProvider = {
   sessionExists: (id, root) => codexTranscript(id, root) !== undefined,
   transcriptPath: codexTranscript,
   subagentTranscripts: codexSubagentTranscripts,
+  listTranscripts: codexListTranscripts,
   transcriptUsageReader: codexUsageReader,
   sessionTime: (id, root) => {
     const file = codexTranscript(id, root)

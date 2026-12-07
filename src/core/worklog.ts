@@ -10,11 +10,12 @@
 import type {
   TokenKinds,
   WorklogContext,
+  WorklogOther,
   WorklogPeriod,
   WorklogSessionDay,
   WorklogTask
 } from './types.js'
-import { weightedUsage } from './usageWeights.js'
+import { modelTier, weightedUsage } from './usageWeights.js'
 
 export type WorklogGroupBy = 'task' | 'project' | 'model' | 'provider'
 
@@ -39,6 +40,59 @@ function addUsage(into: UsageTotals, from: UsageTotals): void {
   into.calls += from.calls
   into.weighted += from.weighted
   into.maxContext = Math.max(into.maxContext, from.maxContext)
+}
+
+/** A session with at least this many calls (turns)… */
+export const LONG_SESSION_CALLS = 40
+/** …whose largest context reached this many tokens is long on a huge context. */
+export const HUGE_CONTEXT_TOKENS = 150_000
+
+/** A small, non-blocking note on a task row; it has a tooltip and no action. */
+export interface WorklogHint {
+  kind: 'model' | 'context'
+  /** The badge text. */
+  label: string
+  /** The tooltip. */
+  detail: string
+}
+
+const TIER_NAMES = ['Haiku', 'Sonnet', 'Opus'] as const
+
+/**
+ * A task that asks for a model class (`Task.model`) whose agent ran on a higher one in the period.
+ * A task asking for no model, or for one that is not Haiku/Sonnet/Opus-class, gets no hint.
+ */
+export function modelMismatchHint(
+  asked: string | undefined,
+  used: readonly { model: string; provider: string }[]
+): WorklogHint | null {
+  const wanted = asked ? modelTier(asked) : undefined
+  if (wanted === undefined) return null
+  let worst: { model: string; tier: number } | undefined
+  for (const line of used) {
+    const tier = line.provider === 'claude' ? modelTier(line.model) : undefined
+    if (tier !== undefined && tier > wanted && tier > (worst?.tier ?? -1))
+      worst = { model: line.model, tier }
+  }
+  if (!worst) return null
+  return {
+    kind: 'model',
+    label: `${TIER_NAMES[worst.tier]} used`,
+    detail: `Asks for ${asked} (${TIER_NAMES[wanted]}-class), but a session ran on ${worst.model} (${TIER_NAMES[worst.tier]}-class), which counts for more of the quota.`
+  }
+}
+
+/** A session with `LONG_SESSION_CALLS` or more calls whose largest context reached `HUGE_CONTEXT_TOKENS`. */
+export function longContextHint(context: readonly WorklogContext[]): WorklogHint | null {
+  const found = context.find(
+    (entry) => entry.calls >= LONG_SESSION_CALLS && entry.max >= HUGE_CONTEXT_TOKENS
+  )
+  if (!found) return null
+  return {
+    kind: 'context',
+    label: 'Long, big context',
+    detail: `Past ${LONG_SESSION_CALLS} turns on ${HUGE_CONTEXT_TOKENS / 1000}k+ context (${found.calls} calls, peak ${formatTokens(found.max)}): every turn re-reads the whole context. Consider starting fresh.`
+  }
 }
 
 /** The label for tasks without a `project`. */
@@ -218,6 +272,20 @@ export interface WorklogRow {
   usage: UsageTotals
   /** Context growth of the task's sessions that ran in the period. */
   context: WorklogContext[]
+  /** Set on a working folder of Other sessions: the row is that folder, not a task. */
+  other?: { folder: string; provider: string; label: string }
+  /** Non-blocking notes (task rows only). */
+  hints: WorklogHint[]
+}
+
+/** Sessions in no task: every folder's row, and their sum. */
+export interface WorklogOtherGroup {
+  cells: number[]
+  tokens: number
+  sessions: number
+  usage: UsageTotals
+  /** One row per working folder and provider, most tokens first. */
+  rows: WorklogRow[]
 }
 
 /** The period's use by one model or provider. */
@@ -243,8 +311,10 @@ export interface WorklogProjectGroup {
 export interface Worklog extends Omit<WorklogFrame, 'buckets' | 'chart'> {
   buckets: WorklogBucket[]
   chart: WorklogBucket[]
-  /** Tasks with a session in the period, most tokens first. */
+  /** Tasks with a session in the period, most tokens first. Other sessions are `other`, not here. */
   rows: WorklogRow[]
+  /** Sessions in no task, when any ran in the period; counted into every total below. */
+  other?: WorklogOtherGroup
   /** Projects with a session in the period, most tokens first. */
   groups: WorklogProjectGroup[]
   tokens: number
@@ -297,13 +367,30 @@ function countIn(
   return { tokens, ids }
 }
 
-/** Counts each task's sessions into `frame`. */
+/** Name of the task grouping's row for sessions in no task. */
+export const OTHER_SESSIONS = 'Other sessions'
+
+/**
+ * Counts each task's sessions into `frame`. `others` are sessions in no task: each working folder
+ * becomes a row of its own under `other`, in "No project" for the project grouping, and counts into
+ * every total, so each grouping still sums to the same headline.
+ */
 export function buildWorklog(
   frame: WorklogFrame,
-  tasks: readonly WorklogTask[],
-  now: number
+  taskList: readonly WorklogTask[],
+  now: number,
+  others: readonly WorklogOther[] = []
 ): Worklog {
   const today = dayKey(now)
+  type Entry = WorklogTask & { other?: WorklogOther }
+  const otherEntries: Entry[] = others.map((entry) => ({
+    taskId: `other:${entry.provider}:${entry.folder}`,
+    title: entry.folder,
+    sessions: entry.sessions,
+    context: entry.context,
+    other: entry
+  }))
+  const tasks: Entry[] = [...taskList, ...otherEntries]
   const projectOf = (task: WorklogTask): string => task.project?.trim() || NO_PROJECT
 
   const measure = (bucket: FrameBucket): WorklogBucket => {
@@ -334,7 +421,18 @@ export function buildWorklog(
   const inPeriod = new Set(periodDays)
   const bucketOf = new Map<string, number>()
   buckets.forEach((bucket, index) => bucket.days.forEach((day) => bucketOf.set(day, index)))
-  const rows = tasks
+  const hintsOf = (task: WorklogTask, days: ReadonlySet<string>): WorklogHint[] => {
+    const inSpan = task.sessions.filter((entry) => days.has(entry.day))
+    const ids = new Set(inSpan.map((entry) => entry.sessionId))
+    return [
+      modelMismatchHint(
+        task.model,
+        inSpan.flatMap((entry) => entry.usage ?? [])
+      ),
+      longContextHint((task.context ?? []).filter((entry) => ids.has(entry.sessionId)))
+    ].filter((hint): hint is WorklogHint => hint !== null)
+  }
+  const allRows = tasks
     .map((task): WorklogRow => {
       const cells = buckets.map((bucket) => countIn(task.sessions, new Set(bucket.days)).tokens)
       const usage = emptyUsage()
@@ -351,16 +449,47 @@ export function buildWorklog(
         tokens: cells.reduce((sum, tokens) => sum + tokens, 0),
         sessions: ids.size,
         usage,
-        context: (task.context ?? []).filter((entry) => ids.has(entry.sessionId))
+        context: (task.context ?? []).filter((entry) => ids.has(entry.sessionId)),
+        ...(task.other
+          ? {
+              other: {
+                folder: task.other.folder,
+                provider: task.other.provider,
+                label: task.other.label
+              }
+            }
+          : {}),
+        hints: task.other ? [] : hintsOf(task, inPeriod)
       }
     })
     .filter((row) => row.sessions > 0)
     .sort(
       (a, b) => b.tokens - a.tokens || b.sessions - a.sessions || a.taskId.localeCompare(b.taskId)
     )
+  const rows = allRows.filter((row) => !row.other)
+  const otherRows = allRows.filter((row) => row.other)
+  let other: WorklogOtherGroup | undefined
+  if (otherRows.length > 0) {
+    other = {
+      cells: buckets.map(() => 0),
+      tokens: 0,
+      sessions: 0,
+      usage: emptyUsage(),
+      rows: otherRows
+    }
+    const ids = new Set<string>()
+    for (const entry of otherEntries)
+      for (const id of countIn(entry.sessions, inPeriod).ids) ids.add(id)
+    for (const row of otherRows) {
+      other.cells = other.cells.map((tokens, index) => tokens + row.cells[index]!)
+      other.tokens += row.tokens
+      addUsage(other.usage, row.usage)
+    }
+    other.sessions = ids.size
+  }
 
   const groups = new Map<string, WorklogProjectGroup>()
-  for (const row of rows) {
+  for (const row of allRows) {
     const group = groups.get(row.project) ?? {
       project: row.project,
       cells: buckets.map(() => 0),
@@ -429,7 +558,7 @@ export function buildWorklog(
       .sort((a, b) => b.tokens - a.tokens || a.key.localeCompare(b.key))
 
   const usage = emptyUsage()
-  for (const row of rows) addUsage(usage, row.usage)
+  for (const row of allRows) addUsage(usage, row.usage)
 
   let busiest: Worklog['busiest']
   for (const day of periodDays) {
@@ -445,17 +574,37 @@ export function buildWorklog(
     buckets,
     chart,
     rows,
+    ...(other ? { other } : {}),
     groups: [...groups.values()].sort(
       (a, b) => b.tokens - a.tokens || b.sessions - a.sessions || a.project.localeCompare(b.project)
     ),
-    tokens: rows.reduce((sum, row) => sum + row.tokens, 0),
-    sessions: rows.reduce((sum, row) => sum + row.sessions, 0),
+    tokens: allRows.reduce((sum, row) => sum + row.tokens, 0),
+    sessions: allRows.reduce((sum, row) => sum + row.sessions, 0),
     usage,
     byModel: finish(byModel),
     byProvider: finish(byProvider),
     topTasks: rows.slice(0, TOP_TASKS),
     busiest
   }
+}
+
+/**
+ * A working folder for a row: relative to the repository it is in (`styr`, `styr/.styr/worktrees/…`)
+ * when it is one of `repos`, else with the home folder as `~`. The folder is shown as the host that
+ * read the transcript reports it.
+ */
+export function folderLabel(folder: string, repos: readonly string[]): string {
+  const path = folder.replace(/\\/g, '/')
+  for (const repo of repos) {
+    const root = repo.replace(/\\/g, '/').replace(/\/+$/, '')
+    if (!root) continue
+    const name = root.slice(root.lastIndexOf('/') + 1)
+    if (path === root) return name
+    if (path.startsWith(`${root}/`)) return `${name}${path.slice(root.length)}`
+    if (path.startsWith(`${root}.worktrees/`))
+      return `${name}.worktrees${path.slice(root.length + 10)}`
+  }
+  return path.replace(/^(?:\/(?:Users|home)\/|[A-Za-z]:\/Users\/)[^/]+/, '~')
 }
 
 /** `850`, `12.3k`, `456k`, `1.25M`, `12.5M`: a token count at a glance. */
@@ -522,7 +671,7 @@ export function worklogTable(worklog: Worklog, groupBy: WorklogGroupBy): string[
   ]
   const taskLine = (row: WorklogRow, indent = ''): string[] =>
     line(
-      indent + row.taskId,
+      indent + (row.other ? OTHER_SESSIONS : row.taskId),
       row.title,
       row.project,
       row.cells,
@@ -558,7 +707,23 @@ export function worklogTable(worklog: Worklog, groupBy: WorklogGroupBy): string[
         ? worklog.byModel.map(usageGroupLine)
         : groupBy === 'provider'
           ? worklog.byProvider.map(usageGroupLine)
-          : worklog.rows.map((row) => taskLine(row))
+          : [
+              ...worklog.rows.map((row) => taskLine(row)),
+              ...(worklog.other
+                ? [
+                    line(
+                      OTHER_SESSIONS,
+                      '',
+                      NO_PROJECT,
+                      worklog.other.cells,
+                      worklog.other.sessions,
+                      worklog.other.tokens,
+                      worklog.other.usage
+                    ),
+                    ...worklog.other.rows.map((row) => taskLine(row, '  '))
+                  ]
+                : [])
+            ]
   const first = groupBy === 'model' ? 'Model' : groupBy === 'provider' ? 'Provider' : 'Task'
   return [
     [

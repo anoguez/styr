@@ -247,6 +247,12 @@ test("the Worklog lists a task's agent sessions in the period", async () => {
     .getByTitle('Worked on', { exact: true })
     .and(page.locator(':not([aria-labelledby="worklog-top-tasks"] *)'))
   await expect(tableRow).toBeVisible()
+  // With no usage reading in the throwaway HOME the weekly burn-down shows its hint, and the
+  // Other sessions switch is on by default.
+  await expect(page.getByRole('region', { name: 'Weekly burn-down (Claude, est.)' })).toContainText(
+    "Open a Claude Code terminal in Styr to read this week's reset"
+  )
+  await expect(page.getByRole('switch', { name: 'Include other sessions' })).toBeChecked()
   await expect(page.getByTitle('Has changes', { exact: true })).toHaveCount(0)
   await page.getByRole('tab', { name: /^Board/ }).click()
   await expect(column(page, 'In Progress').getByText('Worked on')).toBeVisible()

@@ -3,8 +3,13 @@ import type { WorklogSessionDay, WorklogTask } from './types.js'
 import {
   buildWorklog,
   dayKey,
+  folderLabel,
   formatTable,
   formatTokens,
+  HUGE_CONTEXT_TOKENS,
+  LONG_SESSION_CALLS,
+  longContextHint,
+  modelMismatchHint,
   weekStartOf,
   worklogFrame,
   worklogTable
@@ -314,5 +319,181 @@ describe('usage by model, provider and task', () => {
     expect(modelWeight('claude-opus-5-5')).toBeGreaterThan(modelWeight('claude-sonnet-5-5'))
     expect(modelWeight('claude-haiku-5-5')).toBeLessThan(modelWeight('claude-sonnet-5-5'))
     expect(worklog.usage.weighted).toBeGreaterThan(0)
+  })
+})
+
+describe('other sessions', () => {
+  const line = (model: string, input: number, provider = 'claude') => ({
+    provider,
+    model,
+    input,
+    output: 0,
+    cacheWrite: 0,
+    cacheRead: 0,
+    calls: 1,
+    maxContext: input
+  })
+  const used = (
+    day: string,
+    sessionId: string,
+    model: string,
+    input: number,
+    provider = 'claude'
+  ) => ({
+    day,
+    sessionId,
+    tokens: input,
+    usage: [line(model, input, provider)],
+    maxContext: input
+  })
+  const tasks = [task('TASK-1', [used('2026-10-13', 's1', 'claude-sonnet-5-5', 100)], 'styr')]
+  const others = [
+    {
+      folder: '/w/styr',
+      provider: 'claude',
+      label: 'Chat',
+      sessions: [
+        used('2026-10-13', 'o1', 'claude-opus-5-5', 40),
+        used('2026-10-14', 'o2', 'claude-opus-5-5', 10)
+      ]
+    },
+    {
+      folder: '/w/styr/.styr/worktrees/styr-TASK-0042',
+      provider: 'codex',
+      label: 'TASK-0042',
+      sessions: [used('2026-10-14', 'o3', 'gpt-5-codex', 25, 'codex')]
+    }
+  ]
+  const frame = worklogFrame('week', 0, NOW)
+  const withOther = buildWorklog(frame, tasks, NOW, others)
+  const without = buildWorklog(frame, tasks, NOW)
+
+  it('counts into the headline and every grouping, so each still sums to it', () => {
+    expect(without.tokens).toBe(100)
+    expect(withOther.tokens).toBe(175)
+    expect(withOther.sessions).toBe(4)
+    expect(withOther.usage.input).toBe(175)
+    const sum = (rows: { tokens: number; sessions?: number }[]): number =>
+      rows.reduce((total, row) => total + row.tokens, 0)
+    expect(sum(withOther.byModel)).toBe(175)
+    expect(sum(withOther.byProvider)).toBe(175)
+    expect(sum(withOther.groups)).toBe(175)
+    expect(sum([...withOther.rows, ...withOther.other!.rows])).toBe(175)
+    expect(withOther.buckets.map((bucket) => bucket.tokens).slice(0, 3)).toEqual([0, 140, 35])
+    expect(withOther.busiest).toEqual({ day: '2026-10-13', tokens: 140 })
+  })
+
+  it('keeps the task rows apart and groups folders under Other sessions', () => {
+    expect(withOther.rows.map((row) => row.taskId)).toEqual(['TASK-1'])
+    expect(withOther.other).toMatchObject({ tokens: 75, sessions: 3 })
+    expect(
+      withOther.other!.rows.map((row) => [row.other!.folder, row.tokens, row.sessions])
+    ).toEqual([
+      ['/w/styr', 50, 2],
+      ['/w/styr/.styr/worktrees/styr-TASK-0042', 25, 1]
+    ])
+    expect(withOther.topTasks.map((row) => row.taskId)).toEqual(['TASK-1'])
+  })
+
+  it('puts the folders under No project in the project grouping', () => {
+    const group = withOther.groups.find((entry) => entry.project === 'No project')!
+    expect(group.rows.filter((row) => row.other)).toHaveLength(2)
+    expect(group.tokens).toBe(75)
+  })
+
+  it('is absent when there are none, and the headline is the tasks’ alone', () => {
+    expect(without.other).toBeUndefined()
+    expect(without.sessions).toBe(1)
+  })
+
+  it('exports an Other sessions row with its folders', () => {
+    const rows = worklogTable(withOther, 'task')
+    expect(rows.map((row) => row[0])).toEqual([
+      'Task',
+      'TASK-1',
+      'Other sessions',
+      '  Other sessions',
+      '  Other sessions',
+      ''
+    ])
+    expect(rows[3]![1]).toBe('/w/styr')
+    expect(rows[3]![2]).toBe('No project')
+    const total = rows[rows.length - 1]!
+    expect(total[total.length - 7]).toBe('175')
+  })
+
+  it('shows a folder relative to its repository, or with ~ for home', () => {
+    expect(folderLabel('/w/styr', ['/w/styr'])).toBe('styr')
+    expect(folderLabel('/w/styr/.styr/worktrees/styr-TASK-1', ['/w/styr'])).toBe(
+      'styr/.styr/worktrees/styr-TASK-1'
+    )
+    expect(folderLabel('/w/styr.worktrees/styr-TASK-1', ['/w/styr'])).toBe(
+      'styr.worktrees/styr-TASK-1'
+    )
+    expect(folderLabel('/home/ana/code/x', [])).toBe('~/code/x')
+    expect(folderLabel('C:\\Users\\ana\\x', [])).toBe('~/x')
+  })
+})
+
+describe('hints', () => {
+  const context = (calls: number, max: number) => ({
+    sessionId: 's',
+    provider: 'claude',
+    calls,
+    max,
+    points: [max]
+  })
+
+  it('flags a long session on a huge context exactly at the thresholds', () => {
+    expect(longContextHint([context(LONG_SESSION_CALLS, HUGE_CONTEXT_TOKENS)])).toMatchObject({
+      kind: 'context'
+    })
+    expect(longContextHint([context(LONG_SESSION_CALLS - 1, HUGE_CONTEXT_TOKENS)])).toBeNull()
+    expect(longContextHint([context(LONG_SESSION_CALLS, HUGE_CONTEXT_TOKENS - 1)])).toBeNull()
+    expect(LONG_SESSION_CALLS).toBe(40)
+    expect(HUGE_CONTEXT_TOKENS).toBe(150_000)
+  })
+
+  it('flags a model class above the one the task asks for, and only then', () => {
+    const ran = (model: string, provider = 'claude') => [{ model, provider }]
+    expect(modelMismatchHint('sonnet', ran('claude-opus-5-5'))).toMatchObject({ kind: 'model' })
+    expect(modelMismatchHint('haiku', ran('claude-sonnet-5-5'))).not.toBeNull()
+    expect(modelMismatchHint('sonnet', ran('claude-sonnet-5-5'))).toBeNull()
+    expect(modelMismatchHint('opus', ran('claude-haiku-5-5'))).toBeNull()
+    // No preference, or one that is no class: nothing to compare against.
+    expect(modelMismatchHint(undefined, ran('claude-opus-5-5'))).toBeNull()
+    expect(modelMismatchHint('gpt-5-codex', ran('claude-opus-5-5'))).toBeNull()
+    // Codex models are not classed.
+    expect(modelMismatchHint('sonnet', ran('gpt-5', 'codex'))).toBeNull()
+  })
+
+  it('puts them on the task row from the period’s data', () => {
+    const heavy = {
+      ...task('TASK-9', [
+        {
+          day: '2026-10-13',
+          sessionId: 's',
+          tokens: 5,
+          usage: [
+            {
+              provider: 'claude',
+              model: 'claude-opus-5-5',
+              input: 5,
+              output: 0,
+              cacheWrite: 0,
+              cacheRead: 0,
+              calls: 1,
+              maxContext: 5
+            }
+          ]
+        }
+      ]),
+      model: 'sonnet',
+      context: [context(40, 150_000)]
+    }
+    const [row] = buildWorklog(worklogFrame('week', 0, NOW), [heavy], NOW).rows
+    expect(row!.hints.map((hint) => hint.kind)).toEqual(['model', 'context'])
+    const [lastWeek] = buildWorklog(worklogFrame('week', 1, NOW), [heavy], NOW).rows
+    expect(lastWeek).toBeUndefined()
   })
 })

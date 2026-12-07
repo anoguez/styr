@@ -38,3 +38,11 @@ export function weightedUsage(model: string, kinds: TokenKinds): number {
     kinds.cacheRead * KIND_WEIGHTS.cacheRead
   return perToken * modelWeight(model)
 }
+
+/** The class of a model, cheapest first: 0 Haiku, 1 Sonnet, 2 Opus. Undefined for any other model. */
+export function modelTier(model: string): 0 | 1 | 2 | undefined {
+  if (/haiku/i.test(model)) return 0
+  if (/sonnet/i.test(model)) return 1
+  if (/opus|fable/i.test(model)) return 2
+  return undefined
+}

@@ -10,8 +10,11 @@ import {
   type Worklog as WorklogModel,
   type WorklogGroupBy
 } from '@core/worklog.js'
+import { buildWeeklyBurn, burnSpan, burnWindow } from '@core/weeklyBurn.js'
+import { useClaudeUsage } from '../../hooks/useClaudeUsage.js'
 import { useWorklog } from '../../hooks/useWorklog.js'
-import { Button } from '../ui.js'
+import { Button, Switch } from '../ui.js'
+import { WorklogBurnDown } from './WorklogBurnDown.js'
 import { ProjectBreakdown, WorklogChart } from './WorklogChart.js'
 import { WorklogTable } from './WorklogTable.js'
 import { WorklogTopTasks } from './WorklogTopTasks.js'
@@ -133,15 +136,40 @@ export function Worklog({
   const [groupBy, setGroupBy] = useState<WorklogGroupBy>('task')
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set())
   const [copied, setCopied] = useState(false)
+  const [includeOther, setIncludeOther] = useState(true)
 
   const now = Date.now()
   const frame = worklogFrame(period, offset, now)
   const data = useWorklog(frame.from, frame.to, tasks)
   const worklog = useMemo(
-    () => (data ? buildWorklog(frame, data.tasks, now) : null),
+    () => (data ? buildWorklog(frame, data.tasks, now, includeOther ? data.other : []) : null),
     // `frame` and `now` are rebuilt every render; the span says when it changed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [data, period, offset]
+    [data, period, offset, includeOther]
+  )
+
+  // The weekly burn-down reads the account's own window, whatever period is shown: always the
+  // latest reading, never cached, and always with the other sessions (the quota is account-wide).
+  const usage = useClaudeUsage()
+  const weekWindow = burnWindow(usage, now)
+  const span = burnSpan(weekWindow, now)
+  const burnData = useWorklog(span.from, span.to, tasks)
+  const burn = useMemo(
+    () =>
+      burnData ? buildWeeklyBurn(burnData.tasks, burnData.other ?? [], weekWindow, now) : null,
+    // `weekWindow` and `now` are rebuilt every render; the data and the reset say when it changed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [burnData, weekWindow?.resetsAt, weekWindow?.percentUsed]
+  )
+  const repos = useMemo(
+    () => [
+      ...new Set(
+        tasks
+          .flatMap((task) => [task.repoPath, ...task.extraRepos.map((extra) => extra.repoPath)])
+          .filter((repo): repo is string => Boolean(repo))
+      )
+    ],
+    [tasks]
   )
 
   // Colours follow the project names, sorted, so a project keeps its colour across periods.
@@ -258,6 +286,8 @@ export function Worklog({
             ))}
           </div>
 
+          <WorklogBurnDown burn={burn} />
+
           <div className="flex flex-wrap gap-2">
             <WorklogChart worklog={worklog} projects={projects} colorOf={colorOf} />
             <ProjectBreakdown worklog={worklog} colorOf={colorOf} />
@@ -277,6 +307,15 @@ export function Worklog({
                       : 'Tokens and sessions per task'}
               </span>
               <div className="ml-auto flex flex-wrap items-center gap-1.5">
+                <span className="inline-flex items-center gap-1.5 text-[11.5px] text-dim">
+                  <Switch
+                    checked={includeOther}
+                    onChange={setIncludeOther}
+                    label="Include other sessions"
+                    title="Sessions in no task, found in the transcripts of this workspace's repositories"
+                  />
+                  Include other sessions
+                </span>
                 <div
                   role="tablist"
                   aria-label="Group by"
@@ -296,13 +335,13 @@ export function Worklog({
                     </button>
                   ))}
                 </div>
-                <Button className="h-7" disabled={worklog.rows.length === 0} onClick={exportCsv}>
+                <Button className="h-7" disabled={worklog.sessions === 0} onClick={exportCsv}>
                   Export CSV
                 </Button>
                 <Button
                   variant="primary"
                   className="h-7"
-                  disabled={worklog.rows.length === 0}
+                  disabled={worklog.sessions === 0}
                   onClick={copy}
                 >
                   {copied ? 'Copied ✓' : 'Copy table'}
@@ -314,6 +353,7 @@ export function Worklog({
               groupBy={groupBy}
               collapsed={collapsed}
               colorOf={colorOf}
+              repos={repos}
               onToggleGroup={(project) =>
                 setCollapsed((current) => {
                   const next = new Set(current)

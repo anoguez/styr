@@ -5,9 +5,11 @@ import { describe, expect, it } from 'vitest'
 import type { TranscriptUsage } from './providers/types.js'
 import type { Task } from './types.js'
 import {
+  collectOther,
   collectWorklog,
   thinPoints,
   transcriptSources,
+  walkOther,
   type WorklogSourcePorts
 } from './worklogSources.js'
 
@@ -323,5 +325,144 @@ describe('transcriptSources', () => {
       expect(usage()).toBeUndefined()
       expect(seen.listedFor).toEqual([])
     })
+  })
+})
+
+describe('collectOther', () => {
+  const REPO = '/work/styr'
+  const found = (
+    sessionId: string,
+    cwd: string,
+    mtimeMs = at(13, 12),
+    provider: 'claude' | 'codex' = 'claude'
+  ) => ({ provider, sessionId, file: `/t/${sessionId}.jsonl`, cwd, mtimeMs })
+
+  function withSessions(
+    transcripts: Record<string, TranscriptUsage[]>,
+    listed: ReturnType<typeof found>[]
+  ): WorklogSourcePorts {
+    return {
+      sessionUsage: (_provider, id) => transcripts[id],
+      // The accept filter is the unit under test: apply it as a provider would.
+      listSessions: (accept) => listed.filter((entry) => accept(entry.cwd))
+    }
+  }
+
+  it('finds sessions in the repo and its worktrees, labelled, and nothing elsewhere', () => {
+    const ports = withSessions(
+      {
+        chat: [call(at(13, 10), 100)],
+        wt: [call(at(13, 11), 50)],
+        sub: [call(at(13, 11), 70)],
+        away: [call(at(13, 11), 999)]
+      },
+      [
+        found('chat', REPO),
+        found('wt', `${REPO}/.styr/worktrees/styr-TASK-0042`),
+        found('sub', `${REPO}/src`),
+        found('away', '/elsewhere/project')
+      ]
+    )
+    const other = collectOther([task('TASK-1')], [REPO], FROM, TO, ports)
+    expect(other.map((entry) => [entry.folder, entry.label])).toEqual([
+      [REPO, 'Chat'],
+      [`${REPO}/.styr/worktrees/styr-TASK-0042`, 'TASK-0042']
+    ])
+    expect(other[0]!.sessions[0]).toMatchObject({ sessionId: 'chat', tokens: 100 })
+  })
+
+  it('also accepts the besides-the-repo worktree folder', () => {
+    const ports = withSessions({ wt: [call(at(13, 11), 5)] }, [
+      found('wt', `${REPO}.worktrees/styr-TASK-0007`)
+    ])
+    expect(collectOther([], [REPO], FROM, TO, ports)[0]!.label).toBe('TASK-0007')
+  })
+
+  it('never counts a session a task lists, or a message a task session carries', () => {
+    const ports = withSessions(
+      {
+        mine: [call(at(13, 10), 100, 'm1')],
+        fork: [call(at(13, 11), 100, 'm1'), call(at(13, 12), 30, 'm2')]
+      },
+      [found('mine', REPO), found('fork', REPO)]
+    )
+    const other = collectOther(
+      [task('TASK-1', { sessions: [session('mine')] })],
+      [REPO],
+      FROM,
+      TO,
+      ports
+    )
+    expect(other).toHaveLength(1)
+    expect(other[0]!.sessions.map((entry) => entry.tokens)).toEqual([30])
+  })
+
+  it('splits a transcript straddling the span by call time', () => {
+    const ports = withSessions({ s: [call(at(11, 23), 40), call(at(12, 1), 60)] }, [
+      found('s', REPO)
+    ])
+    const [entry] = collectOther([], [REPO], FROM, TO, ports)
+    expect(entry!.sessions.map((day) => [day.day, day.tokens])).toEqual([['2026-10-12', 60]])
+  })
+
+  it('groups a folder and provider together, and keeps providers apart', () => {
+    const ports = withSessions(
+      { a: [call(at(13, 10), 1)], b: [call(at(14, 10), 2)], c: [call(at(14, 10), 4)] },
+      [found('a', REPO), found('b', REPO), found('c', REPO, at(14, 12), 'codex')]
+    )
+    const other = collectOther([], [REPO], FROM, TO, ports)
+    expect(other.map((entry) => [entry.provider, entry.sessions.length])).toEqual([
+      ['claude', 2],
+      ['codex', 1]
+    ])
+  })
+
+  it('is empty when the ports cannot list sessions', () => {
+    expect(collectOther([], [REPO], FROM, TO, ports({}))).toEqual([])
+  })
+
+  it('yields before each transcript read', () => {
+    const steps = walkOther(
+      [],
+      [REPO],
+      FROM,
+      TO,
+      withSessions({ a: [call(at(13, 1), 1)], b: [call(at(13, 2), 1)] }, [
+        found('a', REPO),
+        found('b', REPO)
+      ])
+    )
+    let yields = 0
+    while (!steps.next().done) yields++
+    expect(yields).toBe(2)
+  })
+})
+
+describe('transcriptSources discovery', () => {
+  it('lists every provider’s transcripts and reads a found file without looking it up', () => {
+    const looked: string[] = []
+    const sources = transcriptSources(
+      (provider) => ({
+        transcriptPath: (id) => {
+          looked.push(`${provider}:${id}`)
+          return undefined
+        },
+        subagentTranscripts: () => [],
+        transcriptUsageReader: () => () => [],
+        listTranscripts: (accept) =>
+          accept('/r')
+            ? [{ sessionId: `${provider}-1`, file: '/nope.jsonl', cwd: '/r', mtimeMs: 1 }]
+            : []
+      }),
+      ['claude', 'codex']
+    )
+    expect(sources.listSessions!((cwd) => cwd === '/r', 0).map((s) => s.sessionId)).toEqual([
+      'claude-1',
+      'codex-1'
+    ])
+    expect(sources.listSessions!(() => false, 0)).toEqual([])
+    // The file is gone, so nothing to read — but no lookup by id happened first.
+    expect(sources.sessionUsage('claude', 'claude-1', '/nope.jsonl')).toBeUndefined()
+    expect(looked).toEqual([])
   })
 })

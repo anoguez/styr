@@ -113,7 +113,9 @@ it:
    "Check for merged work" moves the task to Done, notes it in the file, and removes the worktree
    and the local branch.
 3. "Show performance" opens the panel with the processes, the task-change timings and the counts.
-4. With the Worklog on, a task file with a session (and no transcript) shows in the Worklog.
+4. With the Worklog on, a task file with a session (and no transcript) shows in the Worklog, the
+   weekly burn-down shows its "open a Claude Code terminal" hint (no usage reading), and the
+   Include other sessions switch is on.
 5. Quick setup (palette) opens titled "Quick setup", applies a Dispatch preset and a theme into the
    saved settings, and offers no rename for the Default workspace. Closing it early, after a choice
    and a confirm, saves nothing.

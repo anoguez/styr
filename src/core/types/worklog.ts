@@ -51,12 +51,31 @@ export interface WorklogTask {
   taskId: string
   title: string
   project?: string
+  /** The model the task asks its agent to run (`Task.model`); unset when it names none. */
+  model?: string
   sessions: WorklogSessionDay[]
   /** Context growth per session that made calls in the span. */
+  context?: WorklogContext[]
+}
+
+/**
+ * Sessions in no task's `sessions`, found in the provider transcripts of a workspace repository (or
+ * its Styr worktrees): one entry per working folder and provider. Never counted twice: a session a
+ * task lists belongs to the task.
+ */
+export interface WorklogOther {
+  /** The working folder the transcripts record, as the host that read them reports it. */
+  folder: string
+  provider: string
+  /** Best effort, never changes a count: a task id for a task's own worktree, else `Chat`. */
+  label: string
+  sessions: WorklogSessionDay[]
   context?: WorklogContext[]
 }
 
 /** What the Worklog loads for a span. */
 export interface WorklogData {
   tasks: WorklogTask[]
+  /** Sessions outside every task (absent from an older host). */
+  other?: WorklogOther[]
 }

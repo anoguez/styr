@@ -105,7 +105,7 @@ describe('worklogReport legacy shape', () => {
       tokens: 675,
       sessions: 3
     })
-    expect(Object.keys(report).sort()).toEqual(['from', 'tasks', 'to', 'total'])
+    expect(Object.keys(report).sort()).toEqual(['from', 'other', 'tasks', 'to', 'total'])
     const task = report.tasks[1]!
     const { taskId, title, project, tokens, sessions } = task
     expect({ taskId, title, project, tokens, sessions }).toEqual({
@@ -241,5 +241,53 @@ describe('worklogReport', () => {
     const report = worklogReport(gone, { from: '2026-10-12', to: '2026-10-15' }, ports({}), NOW)
     expect(report.tasks[0]!.days).toMatchObject([{ day: '2026-10-13', tokens: 0, sessions: 1 }])
     expect(report.total).toMatchObject({ tokens: 0, sessions: 1 })
+  })
+})
+
+describe('worklogReport other sessions', () => {
+  const withOther = (transcripts: Record<string, TranscriptUsage[]>): WorklogSourcePorts => ({
+    sessionUsage: (_provider, id) => transcripts[id],
+    listSessions: (accept) =>
+      [
+        { provider: 'claude' as const, sessionId: 'chat', file: '/c', cwd: '/w/styr', mtimeMs: 1 },
+        { provider: 'claude' as const, sessionId: 'away', file: '/a', cwd: '/w/else', mtimeMs: 1 }
+      ].filter((entry) => accept(entry.cwd))
+  })
+  const repoBoard = [
+    task('TASK-1', { repoPath: '/w/styr', sessions: [session('a')] }),
+    task('TASK-2', { repoPath: '/w/styr' })
+  ]
+  const transcripts = {
+    a: [call(at(13, 9), 100)],
+    chat: [call(at(13, 10), 40)],
+    away: [call(at(13, 10), 9999)]
+  }
+  const span = { from: '2026-10-13', to: '2026-10-13' }
+
+  it('adds other with folders, and counts it into the total', () => {
+    const report = worklogReport(repoBoard, span, withOther(transcripts), NOW)
+    expect(report.tasks.map((row) => row.tokens)).toEqual([100])
+    expect(report.other).toMatchObject({ tokens: 40, sessions: 1 })
+    expect(report.other!.folders).toMatchObject([
+      { folder: '/w/styr', provider: 'claude', label: 'Chat', tokens: 40, sessions: 1 }
+    ])
+    expect(report.total).toMatchObject({ tokens: 140, sessions: 2 })
+    expect(report.total.usage.input).toBe(140)
+    expect(report.total.byProvider).toMatchObject([{ provider: 'claude', tokens: 140 }])
+  })
+
+  it('drops it with includeOther: false, or for one task', () => {
+    const sources = withOther(transcripts)
+    const off = worklogReport(repoBoard, { ...span, includeOther: false }, sources, NOW)
+    expect(off.other).toBeUndefined()
+    expect(off.total.tokens).toBe(100)
+    expect(
+      worklogReport(repoBoard, { ...span, taskId: 'TASK-1' }, sources, NOW).other
+    ).toBeUndefined()
+  })
+
+  it('reads the extra repositories it is given', () => {
+    const report = worklogReport([], span, withOther(transcripts), NOW, ['/w/styr'])
+    expect(report.other).toMatchObject({ tokens: 40 })
   })
 })

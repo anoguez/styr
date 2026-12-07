@@ -600,6 +600,43 @@ like the Inbox:
   estimate. The table groups by task, project, model or provider (`WorklogGroupBy`; model and
   provider lines are `byModel` / `byProvider`, counted from the same session-day usage, so each
   grouping sums to the same headline Tokens; a session that used two models counts once in each).
+- **Other sessions.** Sessions in no task's `sessions` — the orchestrator's, a chat you ran in the
+  repository — count too. `AgentProvider.listTranscripts(accept, sinceMs)` (optional) lists a
+  provider's conversations by the working folder they record (Claude: the first `cwd` in the
+  transcript under `~/.claude/projects/*`, read once per process; Codex: `session_meta.cwd`) and
+  only for files written since the span began; subagent transcripts are not listed, they belong to
+  their session. `repoScope` (`worklogSources.ts`) accepts a folder that is one of the workspace's
+  repositories (task `repoPath`s, extra repos, the settings' default repo) or lies under its Styr
+  worktree folder (`<repo>.worktrees/` or `<repo>/.styr/worktrees/`): nothing else on the machine
+  is read. `collectOther` (`walkOther`, the same thing one transcript at a time so the service can
+  yield) reads them through the same `transcriptSources` readers, one `WorklogOther` per folder and
+  provider, splitting calls by their own time. **Tasks win**: a session a task lists is skipped, and
+  so is any message id a task session carries (a chat forked from it). The label is best effort and
+  never changes a count: the task id for a task's own worktree folder, else `Chat` (nothing marks
+  an Orchestrate session on disk, so there is no `Orchestrator` label). `buildWorklog(…, others)`
+  gives each folder a row (`WorklogRow.other`), the group `Worklog.other`, and counts them into
+  the headline, buckets, `byModel`/`byProvider` and the weighted estimate; in the project grouping
+  the folders sit under "No project". "Include other sessions" is view state (default on) that just
+  stops passing `others`; the host always sends them. In the export an `Other sessions` row is
+  followed by one row per folder (the folder in the Title column).
+- **Weekly burn-down** (`core/weeklyBurn.ts`, `WorklogBurnDown`), independent of the period: the
+  account's `seven_day` window from `usage:claude` (`burnWindow`, via `currentWindow`; always the
+  latest reading, nothing cached or typed in) spans `resetsAt - 7d` → `resetsAt`, shown as the local
+  days it touches (8 when the reset is not at midnight). It reads its own `worklog:load` for that
+  span, Claude calls only, tasks and other sessions alike (the quota is account-wide). Bars are
+  the day's weighted (est.) usage, the line is cumulative, raw tokens and the top task and model are
+  in each day's tooltip; the day of the largest increase is highlighted when it is ≥ 2× the mean of
+  the other days with usage and at least 3 days have usage. With `percentUsed ≥ 5` and usage so far,
+  the implied cap is `weighted so far / percentUsed × 100` (dashed, "Est. limit") and a dotted line
+  projects to the reset at the window's average rate; both are estimates, never a stated quota. No
+  usage file, unreadable, or a reset already past: the card asks to open a Claude Code terminal and
+  shows a Monday-based cumulative line with no limit or projection. Codex has no weekly window and
+  contributes to the table, not this line.
+- **Hints** (`modelMismatchHint`, `longContextHint`; thresholds `LONG_SESSION_CALLS` = 40 and
+  `HUGE_CONTEXT_TOKENS` = 150k in `worklog.ts`) are badges with a tooltip and no action on a task's
+  row and its Top tasks line: a Claude session ran on a higher class (Haiku < Sonnet < Opus) than
+  the task's own `model` asks for (no `model`, or one with no class: no hint), and a session with
+  ≥ 40 calls whose largest context reached ≥ 150k. `WorklogTask.model` carries `Task.model` for it.
 - `useWorklog` refetches whenever the board's tasks change, so today's numbers grow as agents work.
 
 - **MCP `get_worklog`** (`src/mcp/index.ts`, logic in `core/worklogReport.ts`) returns the same
@@ -608,7 +645,9 @@ like the Inbox:
   never replacing: `usage` (exact kinds, `calls`, `maxContext`, `weighted`) on each task, day and the
   total, `models` and `context` per task, and `byModel` / `byProvider` in `total`. Read-only
   and on demand; `from`/`to` are local days (`to` inclusive, default the last 7 days), at most 92,
-  optional `project` ("No project" included) and `taskId`. It does **not** follow
+  optional `project` ("No project" included) and `taskId`. Also added: `other` (the same usage
+  shape, with `folders`: folder, provider, label) for sessions in no task, counted into `total`;
+  `includeOther: false` drops it, and so do `taskId` and a project other than "No project". It does **not** follow
   `experimental.worklog`: that flag hides a view, and the tool only reads files. It works from the
   MCP's plain-node process (nothing it imports touches electron, better-sqlite3 or node-pty).
 

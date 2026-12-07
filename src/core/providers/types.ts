@@ -72,6 +72,16 @@ export interface ProviderCommandInput {
  * Everything that differs between agent CLIs. `launch.ts` owns the shared flow — worktree, prompt
  * file, the resume-or-start decision — and asks the provider only for the parts it cannot know.
  */
+/** A conversation found on disk by its working folder rather than by a known id. */
+export interface ListedTranscript {
+  sessionId: string
+  file: string
+  /** The working folder the transcript records. */
+  cwd: string
+  /** When the file was last written (epoch ms). */
+  mtimeMs: number
+}
+
 export interface AgentProvider {
   id: AgentProviderId
   label: string
@@ -95,6 +105,16 @@ export interface AgentProvider {
   subagentTranscripts(sessionId: string, transcript: string, homeRoot?: string): string[]
   /** A fresh reader of the model calls in a transcript, for the Worklog. */
   transcriptUsageReader(): TranscriptUsageReader
+  /**
+   * The conversations whose recorded working folder `accept` takes and whose transcript was written
+   * at or after `sinceMs`, for the Worklog's "Other sessions". Only main transcripts: subagents are
+   * found through `subagentTranscripts`. Optional — a provider without it has none.
+   */
+  listTranscripts?(
+    accept: (cwd: string) => boolean,
+    sinceMs: number,
+    homeRoot?: string
+  ): ListedTranscript[]
   /** The command line that starts this CLI, as configured in Settings → Integrations. */
   command(settings: Settings): string
   /** The official command that installs this CLI on `platform`, as the user would paste it. */

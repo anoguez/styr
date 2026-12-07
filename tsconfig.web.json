@@ -28,6 +28,7 @@
     "src/core/inboxTriage.ts",
     "src/core/worklog.ts",
     "src/core/usageWeights.ts",
+    "src/core/weeklyBurn.ts",
     "src/core/office.ts",
     "src/core/officeSize.ts",
     "src/core/officeStudio.ts",
