@@ -23,6 +23,20 @@ function task(id: string, extra: Partial<Task> = {}): Task {
 
 const session = (id: string) => ({ id, provider: 'claude' as const, startedAt: '', label: '' })
 
+/** A call of `tokens` input tokens, the simplest that adds up. */
+function call(at: number, tokens: number, id?: string): TranscriptUsage {
+  const usage: TranscriptUsage = {
+    at,
+    tokens,
+    input: tokens,
+    output: 0,
+    cacheWrite: 0,
+    cacheRead: 0
+  }
+  if (id) usage.id = id
+  return usage
+}
+
 function ports(transcripts: Record<string, TranscriptUsage[]>): WorklogSourcePorts {
   return { sessionUsage: (_provider, id) => transcripts[id] }
 }
@@ -33,19 +47,103 @@ const board = [
   task('TASK-3')
 ]
 const sources = ports({
-  a: [
-    { at: at(13, 9), tokens: 100 },
-    { at: at(14, 9), tokens: 50 }
-  ],
-  b: [{ at: at(14, 10), tokens: 25 }],
-  c: [{ at: at(12, 9), tokens: 500 }]
+  a: [call(at(13, 9), 100), call(at(14, 9), 50)],
+  b: [call(at(14, 10), 25)],
+  c: [call(at(12, 9), 500)]
+})
+
+describe('worklogReport token kinds', () => {
+  const full = (time: number, model: string, kinds: number[]): TranscriptUsage => ({
+    at: time,
+    model,
+    input: kinds[0]!,
+    output: kinds[1]!,
+    cacheWrite: kinds[2]!,
+    cacheRead: kinds[3]!,
+    tokens: kinds[0]! + kinds[1]! + kinds[2]!
+  })
+
+  it('adds exact kinds, models, context and an estimate beside the unchanged tokens', () => {
+    const report = worklogReport(
+      [task('TASK-1', { sessions: [session('a')] })],
+      { from: '2026-10-13', to: '2026-10-13' },
+      ports({
+        a: [
+          full(at(13, 9), 'claude-opus-5-5', [10, 20, 100, 1000]),
+          full(at(13, 10), 'claude-haiku-5-5', [30, 0, 0, 0])
+        ]
+      }),
+      NOW
+    )
+    const [row] = report.tasks
+    // Cache reads are not in the headline.
+    expect(row!.tokens).toBe(160)
+    expect(row!.usage).toMatchObject({
+      input: 40,
+      output: 20,
+      cacheWrite: 100,
+      cacheRead: 1000,
+      calls: 2,
+      maxContext: 1110
+    })
+    expect(row!.models.map((m) => [m.provider, m.model, m.tokens, m.cacheRead])).toEqual([
+      ['claude', 'claude-opus-5-5', 130, 1000],
+      ['claude', 'claude-haiku-5-5', 30, 0]
+    ])
+    expect(row!.days[0]!.usage.cacheRead).toBe(1000)
+    expect(row!.context).toMatchObject([{ sessionId: 'a', calls: 2, max: 1110 }])
+    expect(report.total.byProvider).toMatchObject([{ provider: 'claude', tokens: 160 }])
+    expect(report.total.byModel).toHaveLength(2)
+    expect(report.total.usage.weighted).toBeGreaterThan(0)
+  })
+})
+
+describe('worklogReport legacy shape', () => {
+  it('keeps the original keys and values exactly beside the added ones', () => {
+    const report = worklogReport(board, { from: '2026-10-12', to: '2026-10-15' }, sources, NOW)
+    expect({ tokens: report.total.tokens, sessions: report.total.sessions }).toEqual({
+      tokens: 675,
+      sessions: 3
+    })
+    expect(Object.keys(report).sort()).toEqual(['from', 'tasks', 'to', 'total'])
+    const task = report.tasks[1]!
+    const { taskId, title, project, tokens, sessions } = task
+    expect({ taskId, title, project, tokens, sessions }).toEqual({
+      taskId: 'TASK-1',
+      title: 'Title TASK-1',
+      project: 'styr',
+      tokens: 175,
+      sessions: 2
+    })
+    expect(task.days.map(({ day, tokens, sessions }) => ({ day, tokens, sessions }))).toEqual([
+      { day: '2026-10-13', tokens: 100, sessions: 1 },
+      { day: '2026-10-14', tokens: 75, sessions: 2 }
+    ])
+    // Added keys only: nothing legacy is missing or renamed.
+    expect(Object.keys(task).sort()).toEqual(
+      [
+        'context',
+        'days',
+        'models',
+        'project',
+        'sessions',
+        'taskId',
+        'title',
+        'tokens',
+        'usage'
+      ].sort()
+    )
+    expect(Object.keys(report.total).sort()).toEqual(
+      ['byModel', 'byProvider', 'sessions', 'tokens', 'usage'].sort()
+    )
+  })
 })
 
 describe('worklogReport', () => {
   it('reports tokens and sessions per task per day, with totals', () => {
     const report = worklogReport(board, { from: '2026-10-12', to: '2026-10-15' }, sources, NOW)
     expect(report.tasks.map((t) => t.taskId)).toEqual(['TASK-2', 'TASK-1'])
-    expect(report.tasks[1]).toEqual({
+    expect(report.tasks[1]).toMatchObject({
       taskId: 'TASK-1',
       title: 'Title TASK-1',
       project: 'styr',
@@ -57,13 +155,13 @@ describe('worklogReport', () => {
       ]
     })
     expect(report.tasks[0]!.project).toBe('No project')
-    expect(report.total).toEqual({ tokens: 675, sessions: 3 })
+    expect(report.total).toMatchObject({ tokens: 675, sessions: 3 })
   })
 
   it('treats `to` as inclusive and leaves out days outside the span', () => {
     const report = worklogReport(board, { from: '2026-10-13', to: '2026-10-13' }, sources, NOW)
     expect(report.tasks).toHaveLength(1)
-    expect(report.total).toEqual({ tokens: 100, sessions: 1 })
+    expect(report.total).toMatchObject({ tokens: 100, sessions: 1 })
   })
 
   it('filters by task id and by project', () => {
@@ -110,7 +208,7 @@ describe('worklogReport', () => {
     )
     const none = worklogReport(board, { ...span, project: 'nope' }, sources, NOW)
     expect(none.tasks).toEqual([])
-    expect(none.total).toEqual({ tokens: 0, sessions: 0 })
+    expect(none.total).toMatchObject({ tokens: 0, sessions: 0 })
   })
 
   it('accepts a `to` in the future', () => {
@@ -125,17 +223,13 @@ describe('worklogReport', () => {
       spread,
       { from: '2026-10-12', to: '2026-10-15' },
       ports({
-        x: [
-          { at: at(12, 9), tokens: 1 },
-          { at: at(13, 9), tokens: 2 },
-          { at: at(14, 9), tokens: 3 }
-        ]
+        x: [call(at(12, 9), 1), call(at(13, 9), 2), call(at(14, 9), 3)]
       }),
       NOW
     )
     expect(report.tasks[0]!.sessions).toBe(1)
     expect(report.tasks[0]!.days.map((d) => d.sessions)).toEqual([1, 1, 1])
-    expect(report.total).toEqual({ tokens: 6, sessions: 1 })
+    expect(report.total).toMatchObject({ tokens: 6, sessions: 1 })
   })
 
   it('counts a session without a transcript on its start day with no tokens', () => {
@@ -145,7 +239,7 @@ describe('worklogReport', () => {
       })
     ]
     const report = worklogReport(gone, { from: '2026-10-12', to: '2026-10-15' }, ports({}), NOW)
-    expect(report.tasks[0]!.days).toEqual([{ day: '2026-10-13', tokens: 0, sessions: 1 }])
-    expect(report.total).toEqual({ tokens: 0, sessions: 1 })
+    expect(report.tasks[0]!.days).toMatchObject([{ day: '2026-10-13', tokens: 0, sessions: 1 }])
+    expect(report.total).toMatchObject({ tokens: 0, sessions: 1 })
   })
 })

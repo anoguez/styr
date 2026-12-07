@@ -160,17 +160,64 @@ describe('codexTranscriptUsage', () => {
       }
     })
 
-  it('turns the running totals into calls, leaving cached input out', () => {
+  it('turns the running totals into calls, leaving cached input out of the headline', () => {
     const text = [
+      '{"timestamp":"2026-10-13T08:59:00Z","type":"turn_context","payload":{"model":"gpt-5.5"}}',
       count('2026-10-13T09:00:00Z', 9000, 7000, 100),
       count('2026-10-13T09:00:01Z', 9000, 7000, 100),
       '{"timestamp":"2026-10-13T09:00:30Z","type":"event_msg","payload":{"type":"token_count","info":null}}',
       count('2026-10-13T09:01:00Z', 22000, 15000, 300)
     ].join('\n')
     expect(codexTranscriptUsage(text)).toEqual([
-      { at: Date.parse('2026-10-13T09:00:00Z'), tokens: 2100 },
-      { at: Date.parse('2026-10-13T09:01:00Z'), tokens: 5200 }
+      {
+        at: Date.parse('2026-10-13T09:00:00Z'),
+        tokens: 2100,
+        model: 'gpt-5.5',
+        input: 2000,
+        output: 100,
+        cacheWrite: 0,
+        cacheRead: 7000
+      },
+      {
+        at: Date.parse('2026-10-13T09:01:00Z'),
+        tokens: 5200,
+        model: 'gpt-5.5',
+        input: 5000,
+        output: 200,
+        cacheWrite: 0,
+        cacheRead: 8000
+      }
     ])
+  })
+  it('emits no call while only cached input grows, and counts it in the next call', () => {
+    // 9000 input of which 7000 cached; then 2000 more input, all cached: nothing new to pay for.
+    const text = [
+      count('2026-10-13T09:00:00Z', 9000, 7000, 100),
+      count('2026-10-13T09:00:10Z', 11000, 9000, 100),
+      count('2026-10-13T09:01:00Z', 12000, 9500, 150)
+    ].join('\n')
+    const calls = codexTranscriptUsage(text)
+    expect(calls).toHaveLength(2)
+    expect(calls[1]).toMatchObject({ tokens: 550, input: 500, output: 50, cacheRead: 2500 })
+  })
+
+  it('never goes negative or disagrees with tokens when the running total drops', () => {
+    const text = [
+      count('2026-10-13T09:00:00Z', 9000, 7000, 100),
+      // Compaction: the totals fall.
+      count('2026-10-13T09:00:30Z', 3000, 2000, 50),
+      count('2026-10-13T09:01:00Z', 5000, 2500, 90)
+    ].join('\n')
+    const calls = codexTranscriptUsage(text)
+    expect(calls).toHaveLength(2)
+    for (const call of calls) {
+      expect(call.input).toBeGreaterThanOrEqual(0)
+      expect(call.output).toBeGreaterThanOrEqual(0)
+      expect(call.cacheRead).toBeGreaterThanOrEqual(0)
+      expect(call.input + call.output).toBe(call.tokens)
+    }
+    // Measured from the lower baseline: 1500 + 40 more.
+    expect(calls[1]).toMatchObject({ tokens: 1540, input: 1500, output: 40, cacheRead: 500 })
   })
 })
 

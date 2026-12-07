@@ -554,7 +554,8 @@ like the Inbox:
 
 - `core/worklogSources.ts` (node) reads each of a task's `sessions` through its provider:
   `AgentProvider.transcriptPath` finds the transcript and `AgentProvider.transcriptUsageReader`
-  parses it into model calls (`TranscriptUsage`: time, tokens, message id). `transcriptSources`
+  parses it into model calls (`TranscriptUsage`: time, tokens, message id, model and the four
+  token kinds). `transcriptSources`
   keeps each transcript read in memory between loads: its path is looked up once (finding a Claude
   transcript scans every folder under `~/.claude/projects`), and since a transcript only grows, a
   later load parses just the complete lines added past the stored byte offset; a file shorter than
@@ -572,19 +573,40 @@ like the Inbox:
   threads (guardian reviews, spawned agents, and theirs) are separate rollouts found by the
   `parent_thread_id` in their first `session_meta` line; only the date folders from the parent's
   onward are walked, and each file's first line is read once per process.
-- Tokens are input + output + cache writes; cache reads are left out, or every long conversation
-  would read as millions of tokens. Claude Code writes one assistant message as several records
-  sharing a `message.id`, so a message counts once. Codex reports running totals in `token_count`
-  events (cached input inside `input_tokens`), so each call is what the total grew by.
+- The headline **Tokens** are input + output + cache writes; cache reads are left out of it, or
+  every long conversation would read as millions of tokens. They are not dropped: each call keeps
+  `input`, `output`, `cacheWrite`, `cacheRead` and its `model`, and `collectWorklog` carries them
+  per session-day (`WorklogSessionDay.usage`: one `WorklogModelUsage` per model, with calls and the
+  largest context) and per session (`WorklogTask.context`). Claude Code writes one assistant
+  message as several records sharing a `message.id`, so a message counts once (the record with the
+  largest usage gives every kind; the model is the message's `model`, `<synthetic>` ignored).
+  Codex reports running totals in `token_count` events (cached input inside `input_tokens`), so
+  each call is what the total grew by: `input` is the uncached part, `cacheRead` the cached part,
+  the model is the latest `turn_context` line's. **Not available from Codex: cache writes** (always 0) and, before the first `turn_context`, the model (`unknown`).
+- **Context growth.** A call's context is `input + cacheRead + cacheWrite`. Each session keeps its
+  per-call series (time order, subagents merged in), thinned to 48 points that keep the peaks
+  (`thinPoints`), and each session-day its largest. The Worklog's "Top tasks this period" card draws
+  the largest session of each task as a sparkline with its peak context.
+- **Weighted usage is an estimate.** `core/usageWeights.ts` is the one table: weights per token
+  kind (relative to an input token, from public API price ratios) times a model weight (Haiku /
+  Sonnet / Opus class; unknown models 1). The providers do not publish what their subscription
+  limits really count, so the screen labels it "Weighted (est.)", shows it next to the raw counts
+  and never in place of them; tune the table there, nowhere else.
 - `core/worklog.ts` (pure, renderer-safe) does the rest: `worklogFrame` lays out the day/week/month
   columns and the span to fetch, `buildWorklog` counts tokens and distinct sessions into them (a
   session spanning two days is one session in a week), and `worklogTable` + `formatTable` produce
-  the copied TSV and the exported CSV, with exact token counts.
+  the copied TSV and the exported CSV, with exact token counts and, after Sessions and Tokens, the
+  exact input / output / cache write / cache read counts, the largest context and the weighted
+  estimate. The table groups by task, project, model or provider (`WorklogGroupBy`; model and
+  provider lines are `byModel` / `byProvider`, counted from the same session-day usage, so each
+  grouping sums to the same headline Tokens; a session that used two models counts once in each).
 - `useWorklog` refetches whenever the board's tasks change, so today's numbers grow as agents work.
 
 - **MCP `get_worklog`** (`src/mcp/index.ts`, logic in `core/worklogReport.ts`) returns the same
   numbers as plain data: per task per day tokens and distinct sessions, a total per task and an
-  overall total, from `collectWorklog` over `diskWorklogSources` (so tokens count as above). Read-only
+  overall total, from `collectWorklog` over `diskWorklogSources` (so tokens count as above). Added,
+  never replacing: `usage` (exact kinds, `calls`, `maxContext`, `weighted`) on each task, day and the
+  total, `models` and `context` per task, and `byModel` / `byProvider` in `total`. Read-only
   and on demand; `from`/`to` are local days (`to` inclusive, default the last 7 days), at most 92,
   optional `project` ("No project" included) and `taskId`. It does **not** follow
   `experimental.worklog`: that flag hides a view, and the tool only reads files. It works from the

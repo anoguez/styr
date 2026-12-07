@@ -7,7 +7,39 @@
  * Days are local calendar days, keyed `YYYY-MM-DD`. Weeks start on Monday; weekday indexes are
  * Monday-first (0 = Monday).
  */
-import type { WorklogPeriod, WorklogSessionDay, WorklogTask } from './types.js'
+import type {
+  TokenKinds,
+  WorklogContext,
+  WorklogPeriod,
+  WorklogSessionDay,
+  WorklogTask
+} from './types.js'
+import { weightedUsage } from './usageWeights.js'
+
+export type WorklogGroupBy = 'task' | 'project' | 'model' | 'provider'
+
+/** Exact token counts by kind, with the estimate and the biggest context seen. */
+export interface UsageTotals extends TokenKinds {
+  calls: number
+  /** Estimated weighted usage (`usageWeights.ts`): an estimate, never a limit. */
+  weighted: number
+  /** The largest context one call carried: input + cache read + cache write. */
+  maxContext: number
+}
+
+export function emptyUsage(): UsageTotals {
+  return { input: 0, output: 0, cacheWrite: 0, cacheRead: 0, calls: 0, weighted: 0, maxContext: 0 }
+}
+
+function addUsage(into: UsageTotals, from: UsageTotals): void {
+  into.input += from.input
+  into.output += from.output
+  into.cacheWrite += from.cacheWrite
+  into.cacheRead += from.cacheRead
+  into.calls += from.calls
+  into.weighted += from.weighted
+  into.maxContext = Math.max(into.maxContext, from.maxContext)
+}
 
 /** The label for tasks without a `project`. */
 export const NO_PROJECT = 'No project'
@@ -183,6 +215,20 @@ export interface WorklogRow {
   tokens: number
   /** Distinct sessions over the period. */
   sessions: number
+  usage: UsageTotals
+  /** Context growth of the task's sessions that ran in the period. */
+  context: WorklogContext[]
+}
+
+/** The period's use by one model or provider. */
+export interface WorklogUsageGroup {
+  key: string
+  /** The provider, for a model group. */
+  provider?: string
+  cells: number[]
+  tokens: number
+  sessions: number
+  usage: UsageTotals
 }
 
 export interface WorklogProjectGroup {
@@ -190,6 +236,7 @@ export interface WorklogProjectGroup {
   cells: number[]
   tokens: number
   sessions: number
+  usage: UsageTotals
   rows: WorklogRow[]
 }
 
@@ -202,8 +249,37 @@ export interface Worklog extends Omit<WorklogFrame, 'buckets' | 'chart'> {
   groups: WorklogProjectGroup[]
   tokens: number
   sessions: number
+  usage: UsageTotals
+  /** The period's use per model, most tokens first. */
+  byModel: WorklogUsageGroup[]
+  /** The period's use per provider, most tokens first. */
+  byProvider: WorklogUsageGroup[]
+  /** The tasks that used the most tokens, at most `TOP_TASKS`. */
+  topTasks: WorklogRow[]
   /** The period's day with the most tokens, if any were used. */
   busiest?: { day: string; tokens: number }
+}
+
+export const TOP_TASKS = 5
+
+/** One session-day's usage lines added up, weighted per model. */
+export function usageOfDay(entry: WorklogSessionDay): UsageTotals {
+  const total = emptyUsage()
+  for (const line of entry.usage ?? []) {
+    total.input += line.input
+    total.output += line.output
+    total.cacheWrite += line.cacheWrite
+    total.cacheRead += line.cacheRead
+    total.calls += line.calls
+    total.weighted += weightedUsage(line.model, line)
+  }
+  total.maxContext = entry.maxContext ?? 0
+  return total
+}
+
+/** The headline tokens of a usage: input + output + cache writes, cache reads left out. */
+export function headlineTokens(usage: TokenKinds): number {
+  return usage.input + usage.output + usage.cacheWrite
 }
 
 /** Tokens and session ids within a set of days. */
@@ -256,16 +332,26 @@ export function buildWorklog(
 
   const periodDays = buckets.flatMap((bucket) => bucket.days)
   const inPeriod = new Set(periodDays)
+  const bucketOf = new Map<string, number>()
+  buckets.forEach((bucket, index) => bucket.days.forEach((day) => bucketOf.set(day, index)))
   const rows = tasks
     .map((task): WorklogRow => {
       const cells = buckets.map((bucket) => countIn(task.sessions, new Set(bucket.days)).tokens)
+      const usage = emptyUsage()
+      for (const entry of task.sessions) {
+        if (!inPeriod.has(entry.day)) continue
+        addUsage(usage, usageOfDay(entry))
+      }
+      const ids = countIn(task.sessions, inPeriod).ids
       return {
         taskId: task.taskId,
         title: task.title,
         project: projectOf(task),
         cells,
         tokens: cells.reduce((sum, tokens) => sum + tokens, 0),
-        sessions: countIn(task.sessions, inPeriod).ids.size
+        sessions: ids.size,
+        usage,
+        context: (task.context ?? []).filter((entry) => ids.has(entry.sessionId))
       }
     })
     .filter((row) => row.sessions > 0)
@@ -280,14 +366,70 @@ export function buildWorklog(
       cells: buckets.map(() => 0),
       tokens: 0,
       sessions: 0,
+      usage: emptyUsage(),
       rows: []
     }
     group.rows.push(row)
     group.cells = group.cells.map((tokens, index) => tokens + row.cells[index]!)
     group.tokens += row.tokens
     group.sessions += row.sessions
+    addUsage(group.usage, row.usage)
     groups.set(row.project, group)
   }
+
+  // Per model and per provider: each session-day's usage lines, counted into the period's buckets.
+  const byModel = new Map<string, WorklogUsageGroup & { ids: Set<string> }>()
+  const byProvider = new Map<string, WorklogUsageGroup & { ids: Set<string> }>()
+  const into = (
+    map: Map<string, WorklogUsageGroup & { ids: Set<string> }>,
+    key: string,
+    provider: string | undefined,
+    entry: WorklogSessionDay,
+    line: UsageTotals
+  ): void => {
+    const group = map.get(key) ?? {
+      key,
+      provider,
+      cells: buckets.map(() => 0),
+      tokens: 0,
+      sessions: 0,
+      usage: emptyUsage(),
+      ids: new Set<string>()
+    }
+    const tokens = headlineTokens(line)
+    group.cells[bucketOf.get(entry.day)!]! += tokens
+    group.tokens += tokens
+    group.ids.add(entry.sessionId)
+    addUsage(group.usage, line)
+    map.set(key, group)
+  }
+  for (const task of tasks) {
+    for (const entry of task.sessions) {
+      if (!inPeriod.has(entry.day)) continue
+      for (const line of entry.usage ?? []) {
+        const totals: UsageTotals = {
+          input: line.input,
+          output: line.output,
+          cacheWrite: line.cacheWrite,
+          cacheRead: line.cacheRead,
+          calls: line.calls,
+          weighted: weightedUsage(line.model, line),
+          maxContext: line.maxContext
+        }
+        into(byModel, line.model, line.provider, entry, totals)
+        into(byProvider, line.provider, undefined, entry, totals)
+      }
+    }
+  }
+  const finish = (
+    map: Map<string, WorklogUsageGroup & { ids: Set<string> }>
+  ): WorklogUsageGroup[] =>
+    [...map.values()]
+      .map(({ ids, ...group }) => ({ ...group, sessions: ids.size }))
+      .sort((a, b) => b.tokens - a.tokens || a.key.localeCompare(b.key))
+
+  const usage = emptyUsage()
+  for (const row of rows) addUsage(usage, row.usage)
 
   let busiest: Worklog['busiest']
   for (const day of periodDays) {
@@ -308,6 +450,10 @@ export function buildWorklog(
     ),
     tokens: rows.reduce((sum, row) => sum + row.tokens, 0),
     sessions: rows.reduce((sum, row) => sum + row.sessions, 0),
+    usage,
+    byModel: finish(byModel),
+    byProvider: finish(byProvider),
+    topTasks: rows.slice(0, TOP_TASKS),
     busiest
   }
 }
@@ -327,42 +473,102 @@ export function dayLabel(day: string): string {
   return `${DOW[weekdayOf(day)]} ${shortDate(day)}`
 }
 
+/** The usage columns the table, the TSV and the CSV share, after Sessions and Tokens. */
+export const USAGE_COLUMNS = [
+  'Input',
+  'Output',
+  'Cache write',
+  'Cache read',
+  'Max context',
+  'Weighted (est.)'
+] as const
+
+/** Exact counts for the usage columns; the estimate is rounded to a whole number. */
+export function usageCells(usage: UsageTotals): string[] {
+  return [
+    usage.input,
+    usage.output,
+    usage.cacheWrite,
+    usage.cacheRead,
+    usage.maxContext,
+    Math.round(usage.weighted)
+  ].map(String)
+}
+
 /**
  * The table as rows of cells for copying or export: exact token counts per column, then the
- * period's sessions and tokens, with a header and a Total line.
+ * period's sessions and tokens (input + output + cache writes), the same period's exact counts per
+ * token kind, the largest context and the weighted estimate, with a header and a Total line. A
+ * model or provider grouping puts its name in the first column.
  */
-export function worklogTable(worklog: Worklog, groupBy: 'task' | 'project'): string[][] {
+export function worklogTable(worklog: Worklog, groupBy: WorklogGroupBy): string[][] {
   const cells = (tokens: number[]): string[] => tokens.map((value) => (value ? String(value) : ''))
-  const taskLine = (row: WorklogRow, indent = ''): string[] => [
-    indent + row.taskId,
-    row.title,
-    row.project,
-    ...cells(row.cells),
-    String(row.sessions),
-    String(row.tokens)
+  const line = (
+    first: string,
+    title: string,
+    project: string,
+    perBucket: number[],
+    sessions: number,
+    tokens: number,
+    usage: UsageTotals
+  ): string[] => [
+    first,
+    title,
+    project,
+    ...cells(perBucket),
+    String(sessions),
+    String(tokens),
+    ...usageCells(usage)
   ]
+  const taskLine = (row: WorklogRow, indent = ''): string[] =>
+    line(
+      indent + row.taskId,
+      row.title,
+      row.project,
+      row.cells,
+      row.sessions,
+      row.tokens,
+      row.usage
+    )
+  const usageGroupLine = (group: WorklogUsageGroup): string[] =>
+    line(
+      group.key,
+      '',
+      group.provider ?? '',
+      group.cells,
+      group.sessions,
+      group.tokens,
+      group.usage
+    )
   const body =
     groupBy === 'project'
       ? worklog.groups.flatMap((group) => [
-          [
+          line(
             group.project,
             '',
             group.project,
-            ...cells(group.cells),
-            String(group.sessions),
-            String(group.tokens)
-          ],
+            group.cells,
+            group.sessions,
+            group.tokens,
+            group.usage
+          ),
           ...group.rows.map((row) => taskLine(row, '  '))
         ])
-      : worklog.rows.map((row) => taskLine(row))
+      : groupBy === 'model'
+        ? worklog.byModel.map(usageGroupLine)
+        : groupBy === 'provider'
+          ? worklog.byProvider.map(usageGroupLine)
+          : worklog.rows.map((row) => taskLine(row))
+  const first = groupBy === 'model' ? 'Model' : groupBy === 'provider' ? 'Provider' : 'Task'
   return [
     [
-      'Task',
+      first,
       'Title',
-      'Project',
+      groupBy === 'model' ? 'Provider' : 'Project',
       ...worklog.buckets.map((bucket) => `${bucket.label} ${bucket.sub}`.trim()),
       'Sessions',
-      'Tokens'
+      'Tokens',
+      ...USAGE_COLUMNS
     ],
     ...body,
     [
@@ -371,7 +577,8 @@ export function worklogTable(worklog: Worklog, groupBy: 'task' | 'project'): str
       '',
       ...worklog.buckets.map((bucket) => String(bucket.tokens)),
       String(worklog.sessions),
-      String(worklog.tokens)
+      String(worklog.tokens),
+      ...usageCells(worklog.usage)
     ]
   ]
 }

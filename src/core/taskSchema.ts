@@ -908,7 +908,35 @@ export const remoteWorklogSchema = z.object({
       taskId: short,
       title: line,
       project: line.optional(),
-      sessions: list(z.object({ day: short, sessionId: short, tokens: finite }))
+      sessions: list(
+        z.object({
+          day: short,
+          sessionId: short,
+          tokens: finite,
+          usage: list(
+            z.object({
+              provider: short,
+              model: line,
+              input: finite,
+              output: finite,
+              cacheWrite: finite,
+              cacheRead: finite,
+              calls: finite,
+              maxContext: finite
+            })
+          ).optional(),
+          maxContext: finite.optional()
+        })
+      ),
+      context: list(
+        z.object({
+          sessionId: short,
+          provider: short,
+          calls: finite,
+          max: finite,
+          points: list(finite)
+        })
+      ).optional()
     })
   )
 })
