@@ -162,7 +162,10 @@ export function createAgentsService(ports: AgentsServicePorts) {
     const session = terminals.findSessionByTask(record.taskId, workspaceId)
     const done = answered.get(monitorKey(workspaceId, record.taskId))
     const conversation = session ? ports.conversation(session.id) : null
-    const status = settleAgentWait(record, conversation, done)
+    // A monitor lives and dies with its session's process: a record read with no terminal behind
+    // it (the app restarted, the session was closed) cannot still be watching anything.
+    const { background: _stale, ...bare } = record
+    const status = settleAgentWait(session ? record : bare, conversation, done)
     const live = withoutAnswered(conversation, done)
     if (!session || status.state !== 'waiting' || !(live?.question || live?.approval)) {
       return { status }

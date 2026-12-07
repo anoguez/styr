@@ -302,6 +302,15 @@ describe('notifyAgentsChanged', () => {
     expect(h.sent[0]!.payload).toEqual([{ ...status(), branch: 'main' }])
   })
 
+  it('drops a watcher when no terminal backs the agent, keeps it while one does', () => {
+    const watching = status({ state: 'idle', background: { running: 3, kinds: ['monitor'] } })
+    h.statuses = [watching]
+    h.sessions = []
+    expect(service.agentStatuses()[0]!.background).toBeUndefined()
+    h.sessions = [{ id: 's1', taskId: 'TASK-1', workspaceId: 'default' } as TerminalSessionInfo]
+    expect(service.agentStatuses()[0]!.background).toEqual({ running: 3, kinds: ['monitor'] })
+  })
+
   it('gives the tray the active agents named by workspace, then the background ones', () => {
     h.background = [status({ state: 'waiting', workspaceId: 'beta', workspaceName: 'Beta' })]
     service.notifyAgentsChanged()

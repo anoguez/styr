@@ -95,6 +95,7 @@ them (your global hooks keep working). The hooks write one JSON file per task in
 | `UserPromptSubmit`, `PreToolUse` | Working                                                                       |
 | `Notification`                   | **Waiting on you** — Claude needs input or a permission                       |
 | `Stop`                           | Finished (captures Claude's last message)                                     |
+| `SessionEnd`                     | Stopped — Claude exited, even if the terminal stays open                      |
 | terminal exits                   | Stopped                                                                       |
 
 A resumed session sits at **Ready** until you actually send something — opening a session is not

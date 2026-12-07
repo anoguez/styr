@@ -150,7 +150,14 @@ const NOTIFICATION_MATCHER = 'permission_prompt|elicitation_dialog'
 export function buildHookSettings(settings: Settings, taskId: string): string {
   const dir = agentsDir(settings)
   const subagents = subagentsDir(settings, taskId)
-  const events = ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'Notification', 'Stop']
+  const events = [
+    'SessionStart',
+    'UserPromptSubmit',
+    'PreToolUse',
+    'Notification',
+    'Stop',
+    'SessionEnd'
+  ]
   const command = (text: string): { type: string; command: string } => ({
     type: 'command',
     command: text

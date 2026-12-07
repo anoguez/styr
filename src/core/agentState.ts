@@ -223,6 +223,8 @@ export const EVENT_STATE: Record<string, AgentState> = {
   PreToolUse: 'working',
   Notification: 'waiting',
   Stop: 'idle',
+  // Claude Code's own exit (`/exit`, a resume into another session): the pty may outlive it.
+  SessionEnd: 'exited',
   TerminalExit: 'exited'
 }
 
