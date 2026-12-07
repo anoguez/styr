@@ -70,9 +70,14 @@ function TaskLine({ row, tokens }: { row: WorklogRow; tokens: number }): ReactNo
  */
 export function WorklogTopTasks({ worklog }: { worklog: Worklog }): ReactNode {
   return (
-    <section className="flex min-w-0 flex-[1_1_100%] flex-col gap-2.5 rounded-xl border border-edge bg-panel/80 px-4 py-3.5">
+    <section
+      aria-labelledby="worklog-top-tasks"
+      className="flex min-w-0 flex-[1_1_100%] flex-col gap-2.5 rounded-xl border border-edge bg-panel/80 px-4 py-3.5"
+    >
       <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h2 className="m-0 text-[12.5px] font-semibold text-ink">Top tasks this period</h2>
+        <h2 id="worklog-top-tasks" className="m-0 text-[12.5px] font-semibold text-ink">
+          Top tasks this period
+        </h2>
         <span className="text-[11.5px] text-faint">
           Tokens, and the largest context a call carried (line: context per call)
         </span>
