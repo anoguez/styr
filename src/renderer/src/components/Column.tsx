@@ -56,7 +56,7 @@ export function Column({
     <section
       data-column={status}
       tabIndex={-1}
-      className="flex min-h-0 w-full flex-col outline-none"
+      className="flex min-h-0 w-full flex-col rounded-md outline-none focus:outline-2 focus:outline-offset-2 focus:outline-accent"
     >
       <header className="flex items-center gap-2 px-1 pb-2.5">
         <span aria-hidden className="size-[7px] rounded-full" style={{ backgroundColor: accent }} />

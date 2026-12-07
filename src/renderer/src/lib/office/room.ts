@@ -384,8 +384,8 @@ export function drawAmbience(px: Px, f: number): void {
   px('#6cc07f', 118 + sway, 144, 3, 1)
   // cat curled on the rug, bottom right
   const breath = f % 8 < 4 ? 0 : 1
-  const x = 84
-  const y = 162
+  const x = 44
+  const y = 166
   px(K, x - 1, y - 1 - breath, 15, 9 + breath)
   px('#e0a458', x, y - breath, 13, 7 + breath)
   px('#f0c27a', x + 1, y - breath, 11, 1)
@@ -408,7 +408,7 @@ export function drawAmbience(px: Px, f: number): void {
   }
 }
 
-/** Seconds-of-frames a finish cue and a board slide last. */
+/** Frames a finish cue and a board slide last. */
 export const CUE_FRAMES = 24
 export const SLIDE_FRAMES = 4
 

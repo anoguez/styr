@@ -212,15 +212,17 @@ describe('the Office scene', () => {
       )
     )
 
-  it('under reduced motion a card still slides, on a short loop that stops by itself', () => {
+  it('under reduced motion the cards jump: no slide and no loop', () => {
     reduced = true
     mountBoard([2, 1, 0, 1])
-    expect(frames.size).toBe(0)
     mountBoard([1, 2, 0, 1])
-    expect(frames.size).toBe(1) // the slide is playing
-    let now = 1000
-    for (let i = 0; i < 20 && frames.size > 0; i++) tick((now += 170))
-    expect(frames.size).toBe(0) // done: nothing keeps running
+    expect(frames.size).toBe(0)
+    // the wall is in a cached layer: it holds the new counts at once, and no note is in flight
+    const notes = [...contexts.values()]
+      .flatMap((c) => c.rects)
+      .filter((r) => r.c === '#5f8df7' && r.w === 17 && r.h === 7)
+    expect(notes.some((r) => r.x === 217 && r.y === 25)).toBe(true)
+    expect(notes.every((r) => r.x === 217)).toBe(true)
   })
 
   it('opens the board at a column when its place on the wall board is clicked', () => {

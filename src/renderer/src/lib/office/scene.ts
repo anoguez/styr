@@ -478,6 +478,8 @@ export class OfficeScene {
   } | null = null
   /** The frame the finish cue began, or undefined when none is ringing. */
   private cueAt: number | undefined
+  /** The agent that rang the cue: under reduced motion it stays up while they are Done. */
+  private cueFor: string | undefined
 
   constructor(
     private readonly g: Ctx2D,
@@ -559,22 +561,11 @@ export class OfficeScene {
   }
 
   /**
-   * Whether a board slide or the finish cue is still playing at `frame`. Under reduced motion the
-   * loop is not running; the caller keeps it on only while this is true, so it stops by itself.
-   */
-  busy(frame: number): boolean {
-    const f = Math.floor(frame)
-    return (
-      (this.slide !== null && f - this.slide.start < SLIDE_FRAMES) ||
-      (this.cueAt !== undefined && f - this.cueAt < CUE_FRAMES)
-    )
-  }
-
-  /**
    * The whiteboard's card motion and the finish cue, from the model diff and the frame: no timer.
    * One task moving column to column (the counts of two columns trade one) slides a note; anything
-   * else (a first draw, a workspace switch, an archive) just redraws. The slide plays under
-   * reduced motion too: it is short and says what changed.
+   * else (a first draw, a workspace switch, an archive) just redraws. Under reduced motion
+   * (`still`) cards jump with no slide, and the cue is one static bell that stays while the agent
+   * that triggered it is Done.
    */
   private trackBoard(model: SceneModel, f: number): void {
     if (f < this.lastFrame) {
@@ -583,7 +574,8 @@ export class OfficeScene {
     }
     const prev = this.lastBoard
     const before = this.lastStates
-    if (prev && !model.board.every((n, i) => n === prev[i])) {
+    if (model.still) this.slide = null
+    else if (prev && !model.board.every((n, i) => n === prev[i])) {
       const down = model.board.findIndex((n, i) => n < prev[i]!)
       const up = model.board.findIndex((n, i) => n > prev[i]!)
       const diff = model.board.reduce((sum, n, i) => sum + Math.abs(n - prev[i]!), 0)
@@ -600,12 +592,16 @@ export class OfficeScene {
     const states = new Map(model.seated.map((a) => [a.agentId, a.state]))
     if (model.finishCue && before) {
       for (const [id, state] of states) {
-        if (state === 'done' && before.get(id) !== 'done') this.cueAt = f
+        if (state === 'done' && before.get(id) !== 'done') {
+          this.cueAt = f
+          this.cueFor = id
+        }
       }
     }
-    if (!model.finishCue || (this.cueAt !== undefined && f - this.cueAt >= CUE_FRAMES)) {
-      this.cueAt = undefined
-    }
+    if (!model.finishCue) this.cueAt = undefined
+    else if (model.still) {
+      if (this.cueFor === undefined || states.get(this.cueFor) !== 'done') this.cueAt = undefined
+    } else if (this.cueAt !== undefined && f - this.cueAt >= CUE_FRAMES) this.cueAt = undefined
     this.lastBoard = model.board
     this.lastStates = states
     this.lastFrame = f
@@ -793,7 +789,7 @@ export class OfficeScene {
     drawAmbience(px, f)
     const { slide } = this
     if (slide) drawSlidingNote(px, slide.from, slide.to, (f - slide.start + 1) / SLIDE_FRAMES)
-    if (this.cueAt !== undefined) drawFinishCue(px, f - this.cueAt)
+    if (this.cueAt !== undefined) drawFinishCue(px, model.still ? 0 : f - this.cueAt)
   }
 }
 
