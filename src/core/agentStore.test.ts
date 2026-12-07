@@ -50,6 +50,21 @@ describe('readAgentStatus background tasks', () => {
     expect(readAgentStatus(settings, 'TASK-0001')?.background).toBeUndefined()
   })
 
+  it('drops it when Claude Code itself ends, while its terminal stays open', () => {
+    write('Stop', { background_tasks: [{ status: 'running', type: 'monitor' }] })
+    write('SessionEnd', { reason: 'other' })
+    const status = readAgentStatus(settings, 'TASK-0001')
+    expect(status?.state).toBe('exited')
+    expect(status?.background).toBeUndefined()
+  })
+
+  it('counts only running tasks, not stopped, killed or failed ones', () => {
+    write('Stop', {
+      background_tasks: [{ status: 'stopped' }, { status: 'killed' }, { status: 'failed' }]
+    })
+    expect(readAgentStatus(settings, 'TASK-0001')?.background).toBeUndefined()
+  })
+
   it('has no field for a record that carries none, as a Codex stop does', () => {
     write('Stop', { session_id: 'thread-1' })
     expect(readAgentStatus(settings, 'TASK-0001')?.background).toBeUndefined()
@@ -99,6 +114,11 @@ describe('buildHookSettings', () => {
     const { hooks } = JSON.parse(buildHookSettings(settings, 'TASK-0001'))
     expect(hooks.Notification[0].matcher).toBe('permission_prompt|elicitation_dialog')
     expect(hooks.Stop[0].matcher).toBeUndefined()
+  })
+
+  it('hooks SessionEnd so a session that exits leaves no watcher behind', () => {
+    const { hooks } = JSON.parse(buildHookSettings(settings, 'TASK-0001'))
+    expect(hooks.SessionEnd).toHaveLength(1)
   })
 })
 

@@ -184,6 +184,11 @@ state stays `idle`. Only the label and tone change (`agentStateLabel`, `agentSta
 1 monitor" — and `agentTone`), so Dispatch slots, counts, the tray, the Inbox, archive and Done means
 landed all see an idle agent, and a working turn with background tasks is still Working. The
 server's `whenIdle` upgrade (`runningAgents`) also treats it as idle: a restart only loses a watcher.
+A monitor lives and dies with its session's process, so two things end Watching without a later
+`Stop`: the `SessionEnd` hook (Claude Code exited while its terminal stayed open; `EVENT_STATE` reads it
+as `exited`), and `agentsService.settle` stripping `background` from a record with no live terminal
+behind it (the app restarted, the session closed). Both are derived on read — no timer. Only the
+`running` status counts (`backgroundOf`), so a task reported stopped/killed never does.
 `background` is optional on the wire (`remoteAgentStatusSchema`), so an older server works.
 
 `shownAgentState` is the label the views use: an idle agent on an In Review task with Dispatch off
