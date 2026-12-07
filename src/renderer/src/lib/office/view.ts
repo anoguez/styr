@@ -53,3 +53,25 @@ export function boardLabel(board: readonly number[]): string {
     ', '
   )
 }
+
+/**
+ * The desk an arrow key moves to, among `count` desks: left/up go back, right/down go forward,
+ * Home and End jump. It stops at the ends rather than wrapping. Undefined for any other key.
+ */
+export function nextDesk(count: number, index: number, key: string): number | undefined {
+  if (count <= 0) return undefined
+  switch (key) {
+    case 'ArrowLeft':
+    case 'ArrowUp':
+      return Math.max(0, index - 1)
+    case 'ArrowRight':
+    case 'ArrowDown':
+      return Math.min(count - 1, index + 1)
+    case 'Home':
+      return 0
+    case 'End':
+      return count - 1
+    default:
+      return undefined
+  }
+}

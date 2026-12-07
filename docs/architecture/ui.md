@@ -647,6 +647,14 @@ nothing and shows no number that is not in the task files or the agent statuses.
   Stop = close the tab, Review diff, Move to Done, Resume chat, Open task, Start now). Where the
   design shows one the host cannot do (Allow once, Remove from queue) the panel offers Open task
   instead. The footer is the app's own status bar.
+- **Acting from the room.** The room is a control surface, with no new channel: every gesture runs
+  an existing `OfficeActionId` through `runOfficeAction`. An agent waiting on the owner (with a task)
+  has a real "!" bubble button over the drawn one (`hasAskBubble`, `bubbleArea`) that picks them; a
+  waiting agent's primary action is **Open terminal** (the chat is where the question is answered),
+  then Review diff when there is a diff, else Open task. On a desk button: click picks,
+  double-click or Enter opens the chat (`terminal`), a primary-modifier click (`isPrimaryClick`, the platform's `setPrimaryModifier`) opens the task (`deskAction`); a modifier double-click does nothing extra.
+  Arrow keys, Home and End move focus between desks (`nextDesk`, no wrap); Esc clears the pick from anywhere in the view (a document listener in `Office`),
+  which falls back to the first agent. Residents are not buttons and offer no actions.
 - **The pixel scene** (`lib/office/`, pure, no React) is a port of the owner's 16-bit design
   (`styr-office-16bit.dc.html`): a 384×216 scene of `fillRect`s with 1px dark outlines, 3-tone
   ramps and dithered shadows, scaled by CSS with `image-rendering: pixelated` to the free area

@@ -65,6 +65,12 @@ export function deskArea(index: number): Area {
   return { x: dx - 4, y: top - 44, w: 64, h: 70 }
 }
 
+/** The "!" speech bubble over a seated head (drawn at `top - 39`, 13 wide, 11 high with its tail). */
+export function bubbleArea(index: number): Area {
+  const [dx, top] = deskOrigin(index)
+  return { x: dx + 16 - 7, y: top - 41, w: 15, h: 14 }
+}
+
 /**
  * Where a person on a break stands (the sprite's centre x): the coffee machine, then the fridge.
  * A third leaves just the jacket on their chair. The feet are at `BREAK_FEET`.
