@@ -78,7 +78,6 @@ const tick = (now: number): void =>
 
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
-  localStorage.setItem('styr:officeBannerDismissed', '1')
   contexts = new Map()
   frames = new Map()
   nextFrame = 1

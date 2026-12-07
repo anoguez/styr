@@ -599,8 +599,7 @@ keeps its colour across periods. Tasks without a `project` group under "No proje
 
 Experimental, behind `experimental.office` (an app-level switch, never synced to workspaces or
 phones): off, the tab, the palette entry and `⌃4` are gone, and a remembered Office view shows the
-board (`effectiveView` in `lib/appShell.ts`, also for the Worklog). A LAB banner explains it and is
-dismissed once for the app (`styr:officeBannerDismissed` in `localStorage`).
+board (`effectiveView` in `lib/appShell.ts`, also for the Worklog). There is no banner in the view.
 
 The view shows the board's agents as a team. It is derived, like the Inbox grouping: it writes
 nothing and shows no number that is not in the task files or the agent statuses.

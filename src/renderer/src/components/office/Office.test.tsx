@@ -181,25 +181,17 @@ describe('Office', () => {
     expect(host.textContent).toContain('No agents yet')
   })
 
-  it('shows the LAB banner until dismissed, once for the whole app', () => {
-    const mount = (): void =>
-      render(
-        createElement(Office, {
-          office: data(castOf()),
-          diffTaskIds: new Set<string>(),
-          onAction: vi.fn()
-        })
-      )
-    mount()
-    expect(host.textContent).toContain('Office is an experimental view')
-    expect(host.textContent).toContain('Turn it off in Settings › Experimental.')
-    click(byLabel('Dismiss'))
-    expect(host.textContent).not.toContain('Office is an experimental view')
-    expect(localStorage.getItem('styr:officeBannerDismissed')).toBe('1')
-    act(() => root.unmount())
-    root = createRoot(host)
-    mount()
-    expect(host.textContent).not.toContain('Office is an experimental view')
+  it('has no LAB banner and no Studio card', () => {
+    render(
+      createElement(Office, {
+        office: data(castOf(agent('T1', 'working'))),
+        diffTaskIds: new Set<string>(),
+        onAction: vi.fn()
+      })
+    )
+    expect(host.textContent).not.toContain('experimental view')
+    expect(byLabel('Dismiss')).toBeNull()
+    expect(host.textContent).not.toContain('Shipped today')
   })
 })
 
