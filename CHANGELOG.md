@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.54.0](https://github.com/anoguez/styr/compare/v0.53.0...v0.54.0) (2026-12-07)
+
+
+### Features
+
+* **office:** act on agents from the room ([#333](https://github.com/anoguez/styr/issues/333)) ([794b797](https://github.com/anoguez/styr/commit/794b7974c9f3417456bfd487ebe7dc7a4f66d84c))
+* **office:** board slides cards, real daylight, cat and plant, finish cue ([#336](https://github.com/anoguez/styr/issues/336)) ([5a6c229](https://github.com/anoguez/styr/commit/5a6c2293ccb4f127aa64e07fa49c011940adc899))
+* **office:** drop the Studio card and fit the scene to the free area ([#330](https://github.com/anoguez/styr/issues/330)) ([93cf3ab](https://github.com/anoguez/styr/commit/93cf3ab3feda3a5c365eff3da011e4394d58e6f3))
+* **office:** richer state animations: typing glow, blocked, done celebration, idle stretch ([#334](https://github.com/anoguez/styr/issues/334)) ([33d8229](https://github.com/anoguez/styr/commit/33d82291fae90715ceb1f496641ae7d34f603063))
+* **office:** team-size setting and resident agents who stay around the office ([#332](https://github.com/anoguez/styr/issues/332)) ([1a87ac1](https://github.com/anoguez/styr/commit/1a87ac15aa7637ddb9e5e74b2ba9aab6c43b3cc7))
+* **worklog:** usage by model and token kind, grouping, context growth ([#335](https://github.com/anoguez/styr/issues/335)) ([0fb9359](https://github.com/anoguez/styr/commit/0fb935976280be7a3b783604a5b5af7cb2044c75))
+
+
+### Bug Fixes
+
+* **agents:** clear Watching when the session's process is gone ([#339](https://github.com/anoguez/styr/issues/339)) ([2ff6101](https://github.com/anoguez/styr/commit/2ff610184a4378c5beca1fe0f7f2619d16f1d096))
+* **e2e:** scope the Worklog task-title assertions to the table row and the Top tasks card ([#337](https://github.com/anoguez/styr/issues/337)) ([5e6fc4b](https://github.com/anoguez/styr/commit/5e6fc4b6b3aae7020fa5a783450a60a9d3315b36))
+* **office:** keep the selection marker off the window frame ([#338](https://github.com/anoguez/styr/issues/338)) ([f5368b4](https://github.com/anoguez/styr/commit/f5368b4c50edc0af3e348703cd73a2bd4326cac7))
+
 ## [0.53.0](https://github.com/anoguez/styr/compare/v0.52.0...v0.53.0) (2026-12-06)
 
 
