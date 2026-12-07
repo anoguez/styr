@@ -189,6 +189,36 @@ describe('codexTranscriptUsage', () => {
       }
     ])
   })
+  it('emits no call while only cached input grows, and counts it in the next call', () => {
+    // 9000 input of which 7000 cached; then 2000 more input, all cached: nothing new to pay for.
+    const text = [
+      count('2026-10-13T09:00:00Z', 9000, 7000, 100),
+      count('2026-10-13T09:00:10Z', 11000, 9000, 100),
+      count('2026-10-13T09:01:00Z', 12000, 9500, 150)
+    ].join('\n')
+    const calls = codexTranscriptUsage(text)
+    expect(calls).toHaveLength(2)
+    expect(calls[1]).toMatchObject({ tokens: 550, input: 500, output: 50, cacheRead: 2500 })
+  })
+
+  it('never goes negative or disagrees with tokens when the running total drops', () => {
+    const text = [
+      count('2026-10-13T09:00:00Z', 9000, 7000, 100),
+      // Compaction: the totals fall.
+      count('2026-10-13T09:00:30Z', 3000, 2000, 50),
+      count('2026-10-13T09:01:00Z', 5000, 2500, 90)
+    ].join('\n')
+    const calls = codexTranscriptUsage(text)
+    expect(calls).toHaveLength(2)
+    for (const call of calls) {
+      expect(call.input).toBeGreaterThanOrEqual(0)
+      expect(call.output).toBeGreaterThanOrEqual(0)
+      expect(call.cacheRead).toBeGreaterThanOrEqual(0)
+      expect(call.input + call.output).toBe(call.tokens)
+    }
+    // Measured from the lower baseline: 1500 + 40 more.
+    expect(calls[1]).toMatchObject({ tokens: 1540, input: 1500, output: 40, cacheRead: 500 })
+  })
 })
 
 describe('codexSubagentTranscripts', () => {

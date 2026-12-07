@@ -144,6 +144,9 @@ describe('collectWorklog', () => {
     expect(thin).toHaveLength(20)
     expect(Math.max(...thin)).toBe(9999)
     expect(thinPoints([1, 2, 3], 20)).toEqual([1, 2, 3])
+    // Spreading this many arguments would throw a RangeError.
+    const huge = Array.from({ length: 300_000 }, (_, index) => index)
+    expect(Math.max(...thinPoints(huge))).toBe(299_999)
   })
 
   it('counts a session whose transcript is gone on the day it started', () => {

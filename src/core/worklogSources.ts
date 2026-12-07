@@ -32,6 +32,13 @@ export function contextOf(call: TranscriptUsage): number {
   return call.input + call.cacheRead + call.cacheWrite
 }
 
+/** The largest of `values[start, end)`; a loop, since spreading a long array throws RangeError. */
+function maxOf(values: readonly number[], start = 0, end = values.length): number {
+  let max = -Infinity
+  for (let index = start; index < end; index++) if (values[index]! > max) max = values[index]!
+  return max
+}
+
 /** `values` thinned to at most `limit` points, each the largest of its chunk so peaks stay. */
 export function thinPoints(values: readonly number[], limit: number = CONTEXT_POINTS): number[] {
   if (values.length <= limit) return [...values]
@@ -39,7 +46,7 @@ export function thinPoints(values: readonly number[], limit: number = CONTEXT_PO
   for (let index = 0; index < limit; index++) {
     const start = Math.floor((index * values.length) / limit)
     const end = Math.floor(((index + 1) * values.length) / limit)
-    out.push(Math.max(...values.slice(start, Math.max(end, start + 1))))
+    out.push(maxOf(values, start, Math.max(end, start + 1)))
   }
   return out
 }
@@ -123,7 +130,7 @@ export function collectWorklog(
             sessionId: session.id,
             provider: session.provider,
             calls: series.length,
-            max: Math.max(...series),
+            max: maxOf(series),
             points: thinPoints(series)
           })
         }

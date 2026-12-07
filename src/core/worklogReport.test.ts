@@ -98,6 +98,47 @@ describe('worklogReport token kinds', () => {
   })
 })
 
+describe('worklogReport legacy shape', () => {
+  it('keeps the original keys and values exactly beside the added ones', () => {
+    const report = worklogReport(board, { from: '2026-10-12', to: '2026-10-15' }, sources, NOW)
+    expect({ tokens: report.total.tokens, sessions: report.total.sessions }).toEqual({
+      tokens: 675,
+      sessions: 3
+    })
+    expect(Object.keys(report).sort()).toEqual(['from', 'tasks', 'to', 'total'])
+    const task = report.tasks[1]!
+    const { taskId, title, project, tokens, sessions } = task
+    expect({ taskId, title, project, tokens, sessions }).toEqual({
+      taskId: 'TASK-1',
+      title: 'Title TASK-1',
+      project: 'styr',
+      tokens: 175,
+      sessions: 2
+    })
+    expect(task.days.map(({ day, tokens, sessions }) => ({ day, tokens, sessions }))).toEqual([
+      { day: '2026-10-13', tokens: 100, sessions: 1 },
+      { day: '2026-10-14', tokens: 75, sessions: 2 }
+    ])
+    // Added keys only: nothing legacy is missing or renamed.
+    expect(Object.keys(task).sort()).toEqual(
+      [
+        'context',
+        'days',
+        'models',
+        'project',
+        'sessions',
+        'taskId',
+        'title',
+        'tokens',
+        'usage'
+      ].sort()
+    )
+    expect(Object.keys(report.total).sort()).toEqual(
+      ['byModel', 'byProvider', 'sessions', 'tokens', 'usage'].sort()
+    )
+  })
+})
+
 describe('worklogReport', () => {
   it('reports tokens and sessions per task per day, with totals', () => {
     const report = worklogReport(board, { from: '2026-10-12', to: '2026-10-15' }, sources, NOW)

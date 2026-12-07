@@ -193,6 +193,8 @@ export function codexUsageReader(): TranscriptUsageReader {
         cacheRead: cached
       }
       const running = now.input + now.output
+      // The total fell (a compaction): what grows from here is measured from the lower baseline.
+      if (running < total) emitted = now
       if (running > total) {
         const call: TranscriptUsage = {
           at,
