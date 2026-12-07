@@ -239,8 +239,14 @@ test("the Worklog lists a task's agent sessions in the period", async () => {
   await expect(column(page, 'In Progress').getByText('Worked on')).toBeVisible()
 
   await page.getByRole('tab', { name: 'Worklog' }).click()
-  // The table's row for the task carries its title as a tooltip; a task without sessions has none.
-  await expect(page.getByTitle('Worked on', { exact: true })).toBeVisible()
+  // The task's title is a tooltip twice: on its table row and on its line in the "Top tasks" card
+  // (a region). Assert each one on its own; a task without sessions appears in neither.
+  const topTasks = page.getByRole('region', { name: 'Top tasks this period' })
+  await expect(topTasks.getByTitle('Worked on', { exact: true })).toBeVisible()
+  const tableRow = page
+    .getByTitle('Worked on', { exact: true })
+    .and(page.locator(':not([aria-labelledby="worklog-top-tasks"] *)'))
+  await expect(tableRow).toBeVisible()
   await expect(page.getByTitle('Has changes', { exact: true })).toHaveCount(0)
   await page.getByRole('tab', { name: /^Board/ }).click()
   await expect(column(page, 'In Progress').getByText('Worked on')).toBeVisible()
