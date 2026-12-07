@@ -4,10 +4,11 @@
  * derived on each call and never stored. Tokens are what `collectWorklog` reads; leaving cache reads
  * out happens in the providers' transcript readers (tested there), not here.
  */
-import type { Task, WorklogContext } from './types.js'
+import type { AgentProviderId } from './providers/types.js'
+import type { Task, WorklogContext, WorklogOther, WorklogTask } from './types.js'
 import { weightedUsage } from './usageWeights.js'
 import { addDays, dayKey, emptyUsage, NO_PROJECT, usageOfDay, type UsageTotals } from './worklog.js'
-import { collectWorklog, type WorklogSourcePorts } from './worklogSources.js'
+import { collectOther, collectWorklog, type WorklogSourcePorts } from './worklogSources.js'
 
 /** The longest span one call reads, in days. */
 export const MAX_WORKLOG_DAYS = 92
@@ -52,10 +53,26 @@ export interface WorklogReportTask {
   context: WorklogContext[]
 }
 
+/** Sessions in no task, found by working folder in the workspace's repositories. */
+export interface WorklogReportOther extends Omit<
+  WorklogReportTask,
+  'taskId' | 'title' | 'project'
+> {
+  /** One entry per working folder and provider, with the same usage shape. */
+  folders: (Omit<WorklogReportTask, 'taskId' | 'title' | 'project'> & {
+    folder: string
+    provider: string
+    /** Best effort: a task id for a task's own worktree, else `Chat`. */
+    label: string
+  })[]
+}
+
 export interface WorklogReport {
   from: string
   to: string
   tasks: WorklogReportTask[]
+  /** Added: sessions in no task. Absent when `includeOther` is false. Counted into `total`. */
+  other?: WorklogReportOther
   total: {
     tokens: number
     sessions: number
@@ -75,6 +92,8 @@ export interface WorklogReportQuery {
   to?: string
   project?: string
   taskId?: string
+  /** Count sessions in no task (default true). Not combined with `taskId`. */
+  includeOther?: boolean
 }
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/
@@ -98,7 +117,11 @@ export function worklogReport(
   tasks: readonly Task[],
   query: WorklogReportQuery,
   sources: WorklogSourcePorts,
-  now: number = Date.now()
+  now: number = Date.now(),
+  /** Repositories besides the tasks' own where sessions in no task are looked for. */
+  repos: readonly string[] = [],
+  /** Providers whose transcripts Other sessions may come from (the enabled ones). Default: all. */
+  providers?: readonly AgentProviderId[]
 ): WorklogReport {
   const to = query.to ?? dayKey(now)
   if (!isDay(to)) throw new Error(`to must be a day like 2026-10-13, got "${to}"`)
@@ -116,7 +139,30 @@ export function worklogReport(
       (!query.taskId || task.id === query.taskId) &&
       (!project || (task.project?.trim() || NO_PROJECT) === project)
   )
-  const worked = collectWorklog(wanted, startOf(from), startOf(addDays(to, 1)), sources)
+  const spanFrom = startOf(from)
+  const spanTo = startOf(addDays(to, 1))
+  const worked = collectWorklog(wanted, spanFrom, spanTo, sources)
+  // Sessions in no task have no project: they come with "No project" or with no filter at all.
+  const withOther =
+    query.includeOther !== false && !query.taskId && (!project || project === NO_PROJECT)
+  const others: WorklogOther[] = withOther
+    ? collectOther(
+        tasks,
+        [
+          ...new Set([
+            ...repos,
+            ...tasks.flatMap((task) => [
+              task.repoPath,
+              ...(task.extraRepos ?? []).map((extra) => extra.repoPath)
+            ])
+          ])
+        ].filter((repo): repo is string => Boolean(repo)),
+        spanFrom,
+        spanTo,
+        sources,
+        providers
+      )
+    : []
 
   const modelRows = (
     lines: Map<string, WorklogReportModel>,
@@ -154,7 +200,8 @@ export function worklogReport(
   const overallProviders = new Map<string, WorklogReportModel>()
   const overall = emptyUsage()
 
-  const rows = worked.map((task): WorklogReportTask => {
+  /** One task's (or folder's) row; `count` adds it to the report's overall figures. */
+  const reportOf = (task: WorklogTask, count: boolean): WorklogReportTask => {
     const byDay = new Map<string, { tokens: number; ids: Set<string>; usage: UsageTotals }>()
     const models = new Map<string, WorklogReportModel>()
     const usage = emptyUsage()
@@ -169,7 +216,7 @@ export function worklogReport(
       day.tokens += entry.tokens
       day.ids.add(entry.sessionId)
       const entryUsage = usageOfDay(entry)
-      for (const target of [day.usage, usage, overall]) {
+      for (const target of count ? [day.usage, usage, overall] : [day.usage, usage]) {
         target.input += entryUsage.input
         target.output += entryUsage.output
         target.cacheWrite += entryUsage.cacheWrite
@@ -180,6 +227,7 @@ export function worklogReport(
       }
       for (const line of entry.usage ?? []) {
         modelRows(models, `${line.provider}\u0000${line.model}`, line.provider, line.model, line)
+        if (!count) continue
         modelRows(
           overallModels,
           `${line.provider}\u0000${line.model}`,
@@ -211,17 +259,45 @@ export function worklogReport(
       models: [...models.values()].sort(byTokens),
       context: task.context ?? []
     }
-  })
+  }
+  const rows = worked.map((task) => reportOf(task, true))
   rows.sort(
     (a, b) => b.tokens - a.tokens || b.sessions - a.sessions || a.taskId.localeCompare(b.taskId)
   )
+  let other: WorklogReportOther | undefined
+  if (withOther) {
+    const pseudo = (entry: WorklogOther): WorklogTask => ({
+      taskId: '',
+      title: entry.folder,
+      sessions: entry.sessions,
+      context: entry.context
+    })
+    const whole = reportOf(
+      {
+        taskId: '',
+        title: '',
+        sessions: others.flatMap((entry) => entry.sessions),
+        context: others.flatMap((entry) => entry.context ?? [])
+      },
+      true
+    )
+    const { taskId: _a, title: _b, project: _c, ...aggregate } = whole
+    other = {
+      ...aggregate,
+      folders: others.map((entry) => {
+        const { taskId: _d, title: _e, project: _f, ...rest } = reportOf(pseudo(entry), false)
+        return { folder: entry.folder, provider: entry.provider, label: entry.label, ...rest }
+      })
+    }
+  }
   return {
     from,
     to,
     tasks: rows,
+    ...(other ? { other } : {}),
     total: {
-      tokens: rows.reduce((sum, row) => sum + row.tokens, 0),
-      sessions: rows.reduce((sum, row) => sum + row.sessions, 0),
+      tokens: rows.reduce((sum, row) => sum + row.tokens, 0) + (other?.tokens ?? 0),
+      sessions: rows.reduce((sum, row) => sum + row.sessions, 0) + (other?.sessions ?? 0),
       usage: overall,
       byModel: [...overallModels.values()].sort(byTokens),
       byProvider: [...overallProviders.values()].sort(byTokens)

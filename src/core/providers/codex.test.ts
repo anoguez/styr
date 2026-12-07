@@ -3,7 +3,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { syntaxFor } from '../shell.js'
-import { codexCommand, codexSubagentTranscripts, codexTranscriptUsage } from './codex.js'
+import {
+  codexCommand,
+  codexListTranscripts,
+  codexSubagentTranscripts,
+  codexTranscriptUsage
+} from './codex.js'
 
 const settings = { codexCommand: 'codex', codexApprovalReviewer: 'user' as const }
 
@@ -306,5 +311,24 @@ describe('codexCommand extra directories', () => {
     expect(
       codexCommand(settings, { ...base, resume: false, forkFrom: 'src', extraDirs: ['/w/c'] })
     ).toContain(`codex fork --remote unix:// --cd '/w/api' --add-dir '/w/c'`)
+  })
+})
+
+describe('codexListTranscripts', () => {
+  const home = mkdtempSync(join(tmpdir(), 'styr-codex-list-'))
+  const day = join(home, '.codex', 'sessions', '2026', '10', '13')
+  const rollout = (id: string, cwd: string, parent?: string): void => {
+    mkdirSync(day, { recursive: true })
+    const meta = { type: 'session_meta', payload: { id, cwd, parent_thread_id: parent } }
+    writeFileSync(join(day, `rollout-${id}.jsonl`), JSON.stringify(meta) + '\n')
+  }
+
+  it('lists threads by session_meta.cwd, leaving child threads to their parent', () => {
+    rollout('t1', '/work/styr')
+    rollout('t2', '/work/other')
+    rollout('t3', '/work/styr', 't1')
+    const found = codexListTranscripts((cwd) => cwd === '/work/styr', 0, home)
+    expect(found.map((entry) => [entry.sessionId, entry.cwd])).toEqual([['t1', '/work/styr']])
+    expect(codexListTranscripts(() => true, Date.now() + 3_600_000, home)).toEqual([])
   })
 })

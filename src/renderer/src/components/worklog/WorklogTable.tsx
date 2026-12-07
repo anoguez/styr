@@ -1,10 +1,13 @@
 import type { CSSProperties, ReactNode } from 'react'
 import {
+  folderLabel,
   formatTokens,
+  OTHER_SESSIONS,
   type UsageTotals,
   type Worklog,
   type WorklogBucket,
   type WorklogGroupBy,
+  type WorklogHint,
   type WorklogRow,
   type WorklogUsageGroup
 } from '@core/worklog.js'
@@ -43,8 +46,26 @@ interface Line {
   tokens: number
   sessions: number
   usage: UsageTotals
-  group?: { open: boolean; count: number; toggle: () => void }
+  group?: { open: boolean; count: number; noun: string; toggle: () => void }
   nested?: boolean
+  /** A working folder of Other sessions: its full path, and the best-effort label. */
+  folder?: { path: string; label: string }
+  hints?: WorklogHint[]
+}
+
+/** The key of the Other sessions row in the `collapsed` set: present means open, it starts closed. */
+export const OTHER_OPEN_KEY = 'other-sessions'
+
+/** A hint as a small badge: the text says what, the tooltip says why. */
+export function HintBadge({ hint }: { hint: WorklogHint }): ReactNode {
+  return (
+    <span
+      title={hint.detail}
+      className="inline-flex h-[18px] shrink-0 items-center rounded-md bg-raised px-1.5 text-[10.5px] text-pri-high"
+    >
+      {hint.label}
+    </span>
+  )
 }
 
 function UsageCell({ value, strong }: { value: number; strong?: boolean }): ReactNode {
@@ -65,11 +86,15 @@ export function WorklogTable({
   groupBy,
   collapsed,
   onToggleGroup,
-  colorOf
+  colorOf,
+  repos
 }: {
   worklog: Worklog
   groupBy: WorklogGroupBy
+  /** Collapsed projects; for Other sessions (`OTHER_OPEN_KEY`) the set holds it while it is open. */
   collapsed: ReadonlySet<string>
+  /** Repository paths, to show an Other sessions folder relative to its repository. */
+  repos: readonly string[]
   onToggleGroup: (project: string) => void
   colorOf: (project: string) => string
 }): ReactNode {
@@ -83,8 +108,10 @@ export function WorklogTable({
 
   const taskLine = (row: WorklogRow, nested = false): Line => ({
     key: row.taskId,
-    id: row.taskId,
-    title: row.title,
+    id: row.other ? row.other.provider : row.taskId,
+    title: row.other ? folderLabel(row.other.folder, repos) : row.title,
+    ...(row.other ? { folder: { path: row.other.folder, label: row.other.label } } : {}),
+    hints: row.hints,
     color: colorOf(row.project),
     cells: row.cells,
     tokens: row.tokens,
@@ -102,6 +129,30 @@ export function WorklogTable({
     sessions: group.sessions,
     usage: group.usage
   })
+  const otherLines = (): Line[] => {
+    const other = worklog.other
+    if (!other) return []
+    const open = collapsed.has(OTHER_OPEN_KEY)
+    return [
+      {
+        key: OTHER_OPEN_KEY,
+        id: '',
+        title: OTHER_SESSIONS,
+        color: 'var(--color-faint)',
+        cells: other.cells,
+        tokens: other.tokens,
+        sessions: other.sessions,
+        usage: other.usage,
+        group: {
+          open,
+          count: other.rows.length,
+          noun: other.rows.length === 1 ? 'folder' : 'folders',
+          toggle: () => onToggleGroup(OTHER_OPEN_KEY)
+        }
+      },
+      ...(open ? other.rows.map((row) => taskLine(row, true)) : [])
+    ]
+  }
   const lines: Line[] =
     groupBy === 'project'
       ? worklog.groups.flatMap((group) => {
@@ -115,7 +166,12 @@ export function WorklogTable({
             tokens: group.tokens,
             sessions: group.sessions,
             usage: group.usage,
-            group: { open, count: group.rows.length, toggle: () => onToggleGroup(group.project) }
+            group: {
+              open,
+              count: group.rows.length,
+              noun: group.rows.length === 1 ? 'task' : 'tasks',
+              toggle: () => onToggleGroup(group.project)
+            }
           }
           return [head, ...(open ? group.rows.map((row) => taskLine(row, true)) : [])]
         })
@@ -123,7 +179,7 @@ export function WorklogTable({
         ? worklog.byModel.map(usageLine)
         : groupBy === 'provider'
           ? worklog.byProvider.map(usageLine)
-          : worklog.rows.map((row) => taskLine(row))
+          : [...worklog.rows.map((row) => taskLine(row)), ...otherLines()]
 
   return (
     <div className="overflow-x-auto">
@@ -214,14 +270,22 @@ export function WorklogTable({
                   <span className="shrink-0 font-mono text-[10.5px] text-faint">{line.id}</span>
                 ) : null}
                 <span
-                  title={line.title}
+                  title={line.folder ? line.folder.path : line.title}
                   className={`min-w-0 truncate text-ink ${line.group ? 'font-semibold' : ''}`}
                 >
                   {line.title}
                 </span>
+                {line.folder ? (
+                  <span className="inline-flex h-[18px] shrink-0 items-center rounded-md bg-raised px-1.5 text-[10.5px] text-dim">
+                    {line.folder.label}
+                  </span>
+                ) : null}
+                {line.hints?.map((hint) => (
+                  <HintBadge key={hint.kind} hint={hint} />
+                ))}
                 {line.group ? (
                   <span className="inline-flex h-[18px] shrink-0 items-center rounded-md bg-raised px-1.5 font-mono text-[10.5px] text-dim">
-                    {line.group.count} {line.group.count === 1 ? 'task' : 'tasks'}
+                    {line.group.count} {line.group.noun}
                   </span>
                 ) : null}
               </span>

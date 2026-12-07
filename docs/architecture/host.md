@@ -107,7 +107,10 @@ src/core/  (types, schemas, taskStore, pure rules)
   keeps each listing for `FILE_LIST_TTL_MS`, checked on the next call: no timer. Its ports are the
   settings, the index, `list`, `exists` and the clock (`diskFileSearchPorts`).
 - `worklogService.ts`: `worklog:load`, the Worklog for a span, yielding between tasks through
-  `yieldTurn` (`nextTurn` for real). Its ports are the index, the transcripts (`diskWorklogSources`) and `yieldTurn`.
+  `yieldTurn` (`nextTurn` for real). Its ports are the index, `repos()` (the settings' default
+  repository, besides the ones the tasks name), the transcripts (`diskWorklogSources`, which also
+  lists sessions by working folder: `listSessions`) and `yieldTurn`. It returns `{tasks, other}`: after
+  the tasks, `walkOther` finds the sessions in no task and yields before each transcript it reads.
 - `inboxService.ts`: the `inbox:*` channels (see `tasks.md`, Inbox on the host): the Inbox with
   the triage every client shares, and `inbox:all` across workspaces. Its ports are the index, the
   agents service's `agentInbox` and `settleBackground`, the Orchestrate plan, the git service's

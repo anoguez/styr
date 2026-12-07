@@ -1,4 +1,12 @@
-import { existsSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import {
+  closeSync,
+  existsSync,
+  openSync,
+  readSync,
+  readdirSync,
+  statSync,
+  writeFileSync
+} from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join, sep } from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -6,7 +14,12 @@ import { SUBAGENT_EVENTS } from '../agentState.js'
 import { agentsDir, subagentsDir, supportDir } from '../agentStore.js'
 import type { Settings } from '../types.js'
 import { parseMcpGet } from './mcpGet.js'
-import type { AgentProvider, TranscriptUsage, TranscriptUsageReader } from './types.js'
+import type {
+  AgentProvider,
+  ListedTranscript,
+  TranscriptUsage,
+  TranscriptUsageReader
+} from './types.js'
 
 /**
  * Claude Code writes transcripts to ~/.claude/projects/<encoded-cwd>/<session-id>.jsonl.
@@ -36,6 +49,83 @@ function subagentTranscripts(sessionId: string, transcript: string): string[] {
   } catch {
     return []
   }
+}
+
+/** Each transcript's working folder, by file: the first record that names one never changes. */
+const transcriptFolders = new Map<string, string | null>()
+
+/** The `cwd` in the first records of a transcript (its head, 64 KiB at most); null when none. */
+function transcriptFolder(file: string): string | null {
+  const known = transcriptFolders.get(file)
+  if (known !== undefined) return known
+  let folder: string | null = null
+  try {
+    const descriptor = openSync(file, 'r')
+    try {
+      const chunk = Buffer.alloc(64 * 1024)
+      const got = readSync(descriptor, chunk, 0, chunk.length, 0)
+      for (const line of chunk.subarray(0, got).toString('utf8').split('\n')) {
+        if (!line.includes('"cwd"')) continue
+        try {
+          const cwd = (JSON.parse(line) as { cwd?: unknown }).cwd
+          if (typeof cwd === 'string' && cwd) {
+            folder = cwd
+            break
+          }
+        } catch {
+          // A line cut at the chunk's end, or not a record.
+        }
+      }
+    } finally {
+      closeSync(descriptor)
+    }
+  } catch {
+    return null
+  }
+  if (folder) transcriptFolders.set(file, folder)
+  return folder
+}
+
+/**
+ * The conversations in `~/.claude/projects/<encoded cwd>/` whose recorded `cwd` `accept` takes and
+ * whose transcript was written at or after `sinceMs`. The folder name is not trusted to decode;
+ * only files touched in the span are opened, and each one's `cwd` is read once per process.
+ */
+function listTranscripts(
+  accept: (cwd: string) => boolean,
+  sinceMs: number,
+  root = homedir()
+): ListedTranscript[] {
+  const projects = join(root, '.claude', 'projects')
+  const found: ListedTranscript[] = []
+  let dirs: string[]
+  try {
+    dirs = readdirSync(projects)
+  } catch {
+    return []
+  }
+  for (const dir of dirs) {
+    let names: string[]
+    try {
+      names = readdirSync(join(projects, dir))
+    } catch {
+      continue
+    }
+    for (const name of names) {
+      if (!name.endsWith('.jsonl')) continue
+      const file = join(projects, dir, name)
+      let mtimeMs: number
+      try {
+        mtimeMs = statSync(file).mtimeMs
+      } catch {
+        continue
+      }
+      if (mtimeMs < sinceMs) continue
+      const cwd = transcriptFolder(file)
+      if (cwd && accept(cwd)) found.push({ sessionId: name.slice(0, -6), file, cwd, mtimeMs })
+    }
+  }
+  return found
 }
 
 /** The model Claude Code names on messages it wrote itself (no model call behind them). */
@@ -231,6 +321,7 @@ export const claudeProvider: AgentProvider = {
   sessionExists: (sessionId, homeRoot) => findTranscript(sessionId, homeRoot) !== undefined,
   transcriptPath: findTranscript,
   subagentTranscripts,
+  listTranscripts,
   transcriptUsageReader: claudeUsageReader,
 
   sessionTime(sessionId, homeRoot) {

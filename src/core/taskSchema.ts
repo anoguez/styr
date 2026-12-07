@@ -902,43 +902,57 @@ export const remoteInboxOverviewSchema = z.object({
   unread: count
 })
 
+const worklogSessions = list(
+  z.object({
+    day: short,
+    sessionId: short,
+    tokens: finite,
+    usage: list(
+      z.object({
+        provider: short,
+        model: line,
+        input: finite,
+        output: finite,
+        cacheWrite: finite,
+        cacheRead: finite,
+        calls: finite,
+        maxContext: finite
+      })
+    ).optional(),
+    maxContext: finite.optional()
+  })
+)
+
+const worklogContext = list(
+  z.object({
+    sessionId: short,
+    provider: short,
+    calls: finite,
+    max: finite,
+    points: list(finite)
+  })
+).optional()
+
 export const remoteWorklogSchema = z.object({
   tasks: list(
     z.object({
       taskId: short,
       title: line,
       project: line.optional(),
-      sessions: list(
-        z.object({
-          day: short,
-          sessionId: short,
-          tokens: finite,
-          usage: list(
-            z.object({
-              provider: short,
-              model: line,
-              input: finite,
-              output: finite,
-              cacheWrite: finite,
-              cacheRead: finite,
-              calls: finite,
-              maxContext: finite
-            })
-          ).optional(),
-          maxContext: finite.optional()
-        })
-      ),
-      context: list(
-        z.object({
-          sessionId: short,
-          provider: short,
-          calls: finite,
-          max: finite,
-          points: list(finite)
-        })
-      ).optional()
+      model: short.optional(),
+      sessions: worklogSessions,
+      context: worklogContext
     })
-  )
+  ),
+  other: list(
+    z.object({
+      folder: remotePathSchema,
+      provider: short,
+      label: line,
+      sessions: worklogSessions,
+      context: worklogContext
+    })
+  ).optional()
 })
 
 export const remoteCliStatusSchema = z.discriminatedUnion('state', [

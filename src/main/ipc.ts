@@ -309,6 +309,8 @@ const agentFiles = createAgentFiles({
 
 const worklogService = createWorklogService({
   query: () => queryTasks(),
+  repos: () => [loadSettings().defaultRepoPath],
+  enabledProviders: () => loadSettings().enabledProviders,
   sources: diskWorklogSources,
   yieldTurn: nextTurn
 })

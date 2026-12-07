@@ -379,7 +379,10 @@ export default function App(): ReactNode {
                   {loading ? (
                     <p className="p-6 text-dim">Loading board…</p>
                   ) : view === 'worklog' ? (
-                    <Worklog tasks={allTasks} />
+                    <Worklog
+                      tasks={allTasks}
+                      enabledProviders={settings?.enabledProviders ?? ['claude']}
+                    />
                   ) : view === 'office' ? (
                     <Office
                       office={office}
