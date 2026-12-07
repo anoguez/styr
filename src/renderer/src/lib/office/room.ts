@@ -58,7 +58,7 @@ const SKY_NIGHT = ['#0b1638', '#0f1d48', '#142659', '#1b3270'] as const
 const SKY_DAY = ['#3f7fcf', '#5a95dc', '#78ade6', '#9cc6f0'] as const
 
 /** Carpet, wallpaper and the window with its banded sky: everything behind the furniture. */
-export function drawBack(px: Px, night: boolean): void {
+export function drawBack(px: Px, night: boolean, progress = 0.5): void {
   // floor: carpet tiles with bevel highlights
   for (let y = 57; y < 216; y += 16) {
     for (let x = 0; x < 384; x += 16) {
@@ -92,16 +92,20 @@ export function drawBack(px: Px, night: boolean): void {
     px(sky[b]!, 15, 9 + b * 8, 60, 8)
     if (b) dither(px, sky[b - 1]!, 15, 9 + b * 8, 60, 1)
   }
+  // The sun or the moon crosses the window with the real hour (`skyProgress`), left to right.
+  const p = Math.min(1, Math.max(0, progress))
+  const sx = Math.round(17 + p * 44)
+  const sy = Math.round(26 - 14 * (1 - (2 * p - 1) ** 2))
   if (night) {
-    px(K, 60, 12, 9, 9)
-    px('#f4f1c9', 61, 13, 7, 7)
-    px('#d8d29a', 64, 13, 4, 7)
-    px(sky[0]!, 64, 12, 5, 5)
-    px(sky[0]!, 66, 14, 3, 3)
+    px(K, sx, sy, 9, 9)
+    px('#f4f1c9', sx + 1, sy + 1, 7, 7)
+    px('#d8d29a', sx + 4, sy + 1, 4, 7)
+    px(sky[0]!, sx + 4, sy, 5, 5)
+    px(sky[0]!, sx + 6, sy + 2, 3, 3)
   } else {
-    px(K, 60, 12, 9, 9)
-    px('#ffe27a', 61, 13, 7, 7)
-    px('#fff2b0', 62, 14, 3, 2)
+    px(K, sx, sy, 9, 9)
+    px('#ffe27a', sx + 1, sy + 1, 7, 7)
+    px('#fff2b0', sx + 2, sy + 2, 3, 2)
   }
 }
 
@@ -145,6 +149,44 @@ export function drawSkyMotion(px: Px, night: boolean, f: number): void {
   px(K, 10, 45, 70, 1)
 }
 
+/** One sticky note, its top-left corner at `x`, `y`. */
+function drawNote(px: Px, x: number, y: number, c: string): void {
+  px('rgba(11,15,26,0.25)', x + 1, y + 1, 18, 8)
+  px(K, x - 1, y - 1, 19, 9)
+  px(c, x, y, 17, 7)
+  px(shade(c, 0.4), x, y, 17, 1)
+  px(shade(c, -0.45), x + 2, y + 3, 10, 1)
+  px(shade(c, -0.45), x + 2, y + 5, 6, 1)
+  px(shade(c, -0.25), x + 15, y + 5, 2, 2)
+}
+
+/** The slot (0..NOTE_SLOTS-1) a column's `count`-th task, counted from 1, is drawn in. */
+export function noteSlot(count: number): number {
+  return Math.min(Math.max(count, 1), NOTE_SLOTS) - 1
+}
+
+/** A note on its way between two columns: `t` is 0 at the source slot, 1 at the destination. */
+export function drawSlidingNote(
+  px: Px,
+  from: { column: number; slot: number },
+  to: { column: number; slot: number },
+  t: number
+): void {
+  const at = (c: { column: number; slot: number }): [number, number] => [
+    191 + c.column * 26,
+    15 + c.slot * 10
+  ]
+  const [x0, y0] = at(from)
+  const [x1, y1] = at(to)
+  const e = t * t * (3 - 2 * t)
+  drawNote(
+    px,
+    Math.round(x0 + (x1 - x0) * e),
+    Math.round(y0 + (y1 - y0) * e),
+    COLUMN_COLORS[TASK_STATUSES[t < 0.5 ? from.column : to.column]!]
+  )
+}
+
 /** The whiteboard: the board's four columns in its order, a note per task, "+N" when they overflow. */
 function drawWhiteboard(px: Px, board: Board): void {
   box(px, 184, 5, 112, 44, '#4e3423')
@@ -158,16 +200,7 @@ function drawWhiteboard(px: Px, board: Board): void {
     px(c, x, 9, 24, 2)
     if (i) px('#c3ccd5', x - 2, 9, 1, 36)
     const { notes, more } = boardNotes(board[i]!)
-    for (let k = 0; k < notes; k++) {
-      const ny = 15 + k * 10
-      px('rgba(11,15,26,0.25)', x + 4, ny + 1, 18, 8)
-      px(K, x + 2, ny - 1, 19, 9)
-      px(c, x + 3, ny, 17, 7)
-      px(shade(c, 0.4), x + 3, ny, 17, 1)
-      px(shade(c, -0.45), x + 5, ny + 3, 10, 1)
-      px(shade(c, -0.45), x + 5, ny + 5, 6, 1)
-      px(shade(c, -0.25), x + 18, ny + 5, 2, 2)
-    }
+    for (let k = 0; k < notes; k++) drawNote(px, x + 3, 15 + k * 10, c)
     if (more > 0) {
       // the last slot: a dark plate with the real number left over, in the column's colour
       const text = overflowText(more)
@@ -335,5 +368,71 @@ export function drawSteam(px: Px, f: number): void {
   if (f % 6 < 4) {
     px('rgba(234,237,240,0.6)', 15, 57 - (f % 3), 1, 2)
     px('rgba(234,237,240,0.4)', 16, 54 - (f % 2), 1, 2)
+  }
+}
+
+/**
+ * Ambience, drawn over the cached room on the 6 fps clock (so no timer): the tall plant's top leaf
+ * rustles, and a small cat sleeps on the rug's corner, breathing, its tail flicking and now and
+ * then a "z" rising. `f = 0` (reduced motion) is the still frame.
+ */
+export function drawAmbience(px: Px, f: number): void {
+  // plant: the top leaf nudges a pixel to the side every few frames
+  const sway = f % 12 < 6 ? 0 : 1
+  px(K, 116 + sway, 143, 10, 2)
+  px('#3f8f5a', 117 + sway, 144, 7, 1)
+  px('#6cc07f', 118 + sway, 144, 3, 1)
+  // cat curled on the rug, bottom right
+  const breath = f % 8 < 4 ? 0 : 1
+  const x = 44
+  const y = 166
+  px(K, x - 1, y - 1 - breath, 15, 9 + breath)
+  px('#e0a458', x, y - breath, 13, 7 + breath)
+  px('#f0c27a', x + 1, y - breath, 11, 1)
+  px('#a8743a', x + 3, y + 2, 2, 4)
+  px('#a8743a', x + 7, y + 2, 2, 4)
+  // head with ears and shut eyes
+  px(K, x + 9, y - 3 - breath, 6, 5)
+  px('#e0a458', x + 10, y - 2 - breath, 4, 3)
+  px(K, x + 10, y - 4 - breath, 1, 1)
+  px(K, x + 13, y - 4 - breath, 1, 1)
+  px(K, x + 11, y - 1 - breath, 1, 1)
+  px(K, x + 13, y - 1 - breath, 1, 1)
+  // tail: flicks up every few seconds
+  const flick = f % 18 < 3
+  px(K, x - 3, y + (flick ? 1 : 4), 3, 2)
+  px('#a8743a', x - 2, y + (flick ? 2 : 5), 2, 1)
+  if (f % 24 >= 12) {
+    const rise = Math.floor((f % 24) / 4) - 3
+    px('#eaedf0', x + 12 + rise, y - 8 - rise, 2, 1)
+  }
+}
+
+/** Frames a finish cue and a board slide last. */
+export const CUE_FRAMES = 24
+export const SLIDE_FRAMES = 4
+
+/**
+ * The finish cue: a small golden bell above the door that rings (swings) and a few sparkles that
+ * rise and fade; `age` counts frames since the cue began. Silent.
+ */
+export function drawFinishCue(px: Px, age: number): void {
+  if (age < 0 || age >= CUE_FRAMES) return
+  const x = 152 + (age % 4 < 2 ? -1 : 1)
+  px(K, x - 1, 14, 10, 9)
+  px('#f9f871', x, 15, 8, 6)
+  px('#fff9b0', x + 1, 15, 3, 2)
+  px('#c9a227', x, 20, 8, 1)
+  px(K, x + 3, 23, 3, 2)
+  px('#f9f871', x + 3, 23, 2, 1)
+  const fade = age > CUE_FRAMES - 6
+  for (let i = 0; i < 4; i++) {
+    if (fade && i % 2) continue
+    const rise = (age + i * 3) % 12
+    const sx = 144 + i * 7
+    const sy = 30 - rise
+    px('#fff9b0', sx, sy, 1, 1)
+    px('#f9f871', sx - 1, sy, 3, 1)
+    px('#f9f871', sx, sy - 1, 1, 3)
   }
 }

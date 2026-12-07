@@ -53,7 +53,11 @@ export function Column({
   const accent = COLUMN_ACCENT[status]
 
   return (
-    <section className="flex min-h-0 w-full flex-col">
+    <section
+      data-column={status}
+      tabIndex={-1}
+      className="flex min-h-0 w-full flex-col rounded-md outline-none focus:outline-2 focus:outline-offset-2 focus:outline-accent"
+    >
       <header className="flex items-center gap-2 px-1 pb-2.5">
         <span aria-hidden className="size-[7px] rounded-full" style={{ backgroundColor: accent }} />
         <h2 className="text-[12px] font-semibold tracking-[-0.005em] text-ink">

@@ -1,8 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import { OFFICE_STATES, type OfficeState } from '@core/office.js'
 import { overflowText } from './digits.js'
-import { BREAK_FEET, coffeeX, deskOrigin, lookFor, walkerAt } from './layout.js'
-import { SIGN_AT } from './room.js'
+import {
+  BREAK_FEET,
+  bubbleArea,
+  coffeeArea,
+  coffeeX,
+  deskArea,
+  deskOrigin,
+  lookFor,
+  RESIDENT_SPOTS,
+  walkerAt
+} from './layout.js'
+import { drawAmbience, SIGN_AT, SLIDE_FRAMES } from './room.js'
 import {
   boardNotes,
   CHEER_FRAMES,
@@ -12,6 +22,7 @@ import {
   seedOf,
   STRETCH_FRAMES,
   stretching,
+  makePx,
   markerAt,
   OfficeScene,
   SCENE_H,
@@ -99,11 +110,11 @@ describe('the scene', () => {
   it('shows the day sky and sun in the day, never the night sky', () => {
     const g = render(model([], { night: false }))
     expect(g.covers('#3f7fcf', 20, 12)).toBe(true)
-    expect(has(g, '#ffe27a', 61, 13, 7, 7)).toBe(true) // sun
+    expect(has(g, '#ffe27a', 40, 13, 7, 7)).toBe(true) // sun, at the middle of its arc
     expect(g.of('#0b1638').filter((r) => r.y < 45)).toHaveLength(0)
     expect(g.of('#ffffff').some((r) => r.w === 18 && r.h === 4)).toBe(true) // a cloud
     const night = render(model([]))
-    expect(has(night, '#f4f1c9', 61, 13, 7, 7)).toBe(true) // moon
+    expect(has(night, '#f4f1c9', 40, 13, 7, 7)).toBe(true) // moon
     expect(night.of('#ffe27a')).toHaveLength(0)
   })
 
@@ -355,14 +366,15 @@ describe('the scene', () => {
       for (const f of [0, 1, 5, 23, 60]) {
         const g = render(model([agent('T1', state), agent('T2', state)], { selectedId: 'T2' }), f)
         expect(g.rects.length).toBeGreaterThan(100)
-        expect(render(model([agent('T1', state)]), f).rects).toEqual(
-          render(model([agent('T1', state)]), f).rects
-        )
+        // drawing is a pure function of the model and the frame. Strings and one `every` per
+        // render, not a deep `toEqual` and two `expect`s per rect: ~6000 rects a render made this
+        // test the slowest in the file.
+        const solo = model([agent('T1', state)])
+        expect(
+          JSON.stringify(render(solo, f).rects) === JSON.stringify(render(solo, f).rects)
+        ).toBe(true)
         // everything lands on the 384×216 canvas
-        for (const r of g.rects) {
-          expect(r.x + r.w).toBeGreaterThan(0)
-          expect(r.y + r.h).toBeGreaterThan(0)
-        }
+        expect(g.rects.every((r) => r.x + r.w > 0 && r.y + r.h > 0)).toBe(true)
       }
     }
   })
@@ -528,5 +540,153 @@ describe('looks', () => {
     expect(lookFor('TASK-0001', 'claude').shirt).toBe('#e0a458')
     expect(lookFor('TASK-0001', 'codex').shirt).toBe('#5f8df7')
     expect(lookFor('TASK-0001', 'claude').skin).toBe(lookFor('TASK-0001', 'codex').skin)
+  })
+})
+
+describe('the wall board in motion, the daylight, the ambience and the finish cue', () => {
+  /** The whiteboard notes of one colour (17x7 fills). */
+  const notes = (g: RecordingCtx, c: string): Rect[] =>
+    g.of(c).filter((r) => r.w === 17 && r.h === 7)
+
+  /** Notes drawn off the column grid: x not on a column's resting x (217 - 26 * n + ...). */
+  const resting = (r: Rect): boolean => [191, 217, 243, 269].includes(r.x)
+  const flying = (g: RecordingCtx): Rect[] =>
+    ['#f1f1e6', '#5f8df7', '#f9f871', '#00c6c0']
+      .flatMap((c) => notes(g, c))
+      .filter((r) => !resting(r))
+
+  it('slides a note when one task moves between columns, and settles on the new counts', () => {
+    const g = new RecordingCtx()
+    const scene = new OfficeScene(g)
+    scene.draw(model([], { board: [2, 1, 0, 3] }), 0)
+    expect(flying(g)).toHaveLength(0)
+    g.rects = []
+    scene.draw(model([], { board: [1, 2, 0, 3] }), 1)
+    // one note rests in the destination column; the other is in flight, still in its first colour
+    expect(notes(g, '#5f8df7')).toHaveLength(1)
+    expect(flying(g)).toHaveLength(1)
+    g.rects = []
+    scene.draw(model([], { board: [1, 2, 0, 3] }), 1 + SLIDE_FRAMES)
+    expect(flying(g)).toHaveLength(0)
+    expect(notes(g, '#5f8df7').map((r) => [r.x, r.y])).toEqual([
+      [217, 15],
+      [217, 25]
+    ])
+  })
+
+  it('does not slide on the first draw, or when counts change by more than one move', () => {
+    const g = new RecordingCtx()
+    const scene = new OfficeScene(g)
+    scene.draw(model([], { board: [2, 1, 0, 3] }), 0)
+    for (const [f, board] of [
+      [1, [3, 1, 0, 3]], // a task was added
+      [2, [0, 1, 2, 3]] // two moved at once
+    ] as const) {
+      g.rects = []
+      scene.draw(model([], { board }), f)
+      expect(flying(g)).toHaveLength(0)
+    }
+  })
+
+  it('under reduced motion the cards jump: no slide, the new counts at once', () => {
+    const g = new RecordingCtx()
+    const scene = new OfficeScene(g)
+    scene.draw(model([], { board: [2, 1, 0, 3], still: true }), 0)
+    g.rects = []
+    scene.draw(model([], { board: [1, 2, 0, 3], still: true }), 0)
+    expect(flying(g)).toHaveLength(0)
+    expect(notes(g, '#5f8df7')).toHaveLength(2)
+  })
+
+  it('moves the sun and the moon across the window with the real hour', () => {
+    const at = (p: number, night: boolean): number => {
+      const g = render(model([], { night, skyProgress: p }))
+      return g.of(night ? '#f4f1c9' : '#ffe27a').find((r) => r.w === 7 && r.h === 7)!.x
+    }
+    expect(at(0, false)).toBeLessThan(at(0.5, false))
+    expect(at(0.5, false)).toBeLessThan(at(1, false))
+    expect(at(0, true)).toBeLessThan(at(1, true))
+  })
+
+  it('repaints the cached room when the sun moves', () => {
+    const back = recordingLayer()
+    const front = recordingLayer()
+    const layers = [back, front]
+    const scene = new OfficeScene(new RecordingCtx(), () => layers.shift() ?? null)
+    scene.draw(model([], { skyProgress: 0.25 }), 0)
+    const first = back.ctx.rects.length
+    scene.draw(model([], { skyProgress: 0.25 }), 1)
+    expect(back.ctx.rects.length).toBe(first)
+    scene.draw(model([], { skyProgress: 0.75 }), 2)
+    expect(back.ctx.rects.length).toBeGreaterThan(first)
+  })
+
+  it('idle-animates the cat and the plant on the frame clock', () => {
+    const region = (f: number, x0: number, y0: number, x1: number, y1: number): string =>
+      JSON.stringify(
+        render(model([]), f).rects.filter((r) => r.x >= x0 && r.x < x1 && r.y >= y0 && r.y < y1)
+      )
+    expect(region(0, 38, 158, 62, 174)).not.toBe(region(4, 38, 158, 62, 174)) // the cat breathes
+    expect(region(0, 114, 142, 130, 147)).not.toBe(region(6, 114, 142, 130, 147)) // the leaf nudges
+  })
+
+  it('keeps the pet and the plant off every place a person stands or clicks', () => {
+    const g = new RecordingCtx()
+    for (let f = 0; f < 72; f++) drawAmbience(makePx(g), f)
+    const areas = [
+      ...RESIDENT_SPOTS.map(([x, y]) => ({ x: x - 8, y: y - 30, w: 16, h: 31 })), // a person
+      ...[0, 1, 2, 3, 4, 5].flatMap((i) => [deskArea(i), bubbleArea(i)]),
+      ...[0, 1, 2]
+        .map((slot) => coffeeX(slot))
+        .filter((x) => x !== undefined)
+        .map((x) => coffeeArea(x!))
+    ]
+    const hit = (r: Rect, a: { x: number; y: number; w: number; h: number }): boolean =>
+      r.x < a.x + a.w && r.x + r.w > a.x && r.y < a.y + a.h && r.y + r.h > a.y
+    // the leaf is a decoration of the tall plant, which stands beside the desks, so it is only
+    // held off the standing spots; the cat is held off everything
+    const cat = g.rects.filter((r) => r.x < 70)
+    for (const r of cat) for (const a of areas) expect(hit(r, a)).toBe(false)
+    for (const r of g.rects)
+      for (const [x, y] of RESIDENT_SPOTS) {
+        expect(hit(r, { x: x - 8, y: y - 30, w: 16, h: 31 })).toBe(false)
+      }
+  })
+
+  it('rings the finish cue once when an agent newly finishes, only when asked', () => {
+    const run = (finishCue: boolean): { scene: OfficeScene; g: RecordingCtx } => {
+      const g = new RecordingCtx()
+      const scene = new OfficeScene(g)
+      scene.draw(model([agent('A', 'working')], { finishCue }), 0)
+      g.rects = []
+      scene.draw(model([agent('A', 'done')], { finishCue }), 1)
+      return { scene, g }
+    }
+    const on = run(true)
+    expect(on.g.of('#c9a227').length).toBeGreaterThan(0) // the bell
+    const off = run(false)
+    expect(off.g.of('#c9a227')).toHaveLength(0)
+    // an agent already done when the scene first sees it does not ring
+    const g = new RecordingCtx()
+    new OfficeScene(g).draw(model([agent('A', 'done')], { finishCue: true }), 0)
+    expect(g.of('#c9a227')).toHaveLength(0)
+  })
+
+  it('under reduced motion the cue is one static bell, kept while that agent is done', () => {
+    const g = new RecordingCtx()
+    const scene = new OfficeScene(g)
+    const still = (state: OfficeState): SceneModel =>
+      model([agent('A', state)], { finishCue: true, still: true })
+    scene.draw(still('working'), 0)
+    g.rects = []
+    scene.draw(still('done'), 0)
+    const bell = JSON.stringify(g.of('#c9a227'))
+    expect(g.of('#c9a227').length).toBeGreaterThan(0)
+    g.rects = []
+    scene.draw(still('done'), 0) // a redraw (a selection change) keeps it, in the same place
+    expect(JSON.stringify(g.of('#c9a227'))).toBe(bell)
+    g.rects = []
+    scene.draw(still('working'), 0)
+    expect(g.of('#c9a227')).toHaveLength(0)
   })
 })

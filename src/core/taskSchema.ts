@@ -330,6 +330,7 @@ export const settingsSchema = z.object({
       worklog: z.boolean().default(false),
       office: z.boolean().default(false),
       officeAgents: z.preprocess(clampOfficeAgents, z.number()).default(DEFAULT_OFFICE_AGENTS),
+      officeFinishCue: z.boolean().default(false),
       remoteWorkspaces: z.boolean().default(false)
     })
     .default({
@@ -338,6 +339,7 @@ export const settingsSchema = z.object({
       worklog: false,
       office: false,
       officeAgents: DEFAULT_OFFICE_AGENTS,
+      officeFinishCue: false,
       remoteWorkspaces: false
     }),
   taskDefaults: z

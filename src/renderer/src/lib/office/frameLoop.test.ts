@@ -48,3 +48,19 @@ describe('frame loop', () => {
     expect(frames).toEqual([0, 0])
   })
 })
+
+describe('frame loop stopped from its own callback', () => {
+  it('does not schedule another frame', () => {
+    const p = ports()
+    const frames: number[] = []
+    const loop = createFrameLoop(p, (f) => {
+      frames.push(f)
+      if (f === 1) loop.stop()
+    })
+    loop.start()
+    for (let ms = 1000; ms <= 1500 && p.pending.size > 0; ms += 100) p.step(ms)
+    expect(frames).toEqual([0, 1])
+    expect(p.pending.size).toBe(0)
+    expect(loop.running).toBe(false)
+  })
+})

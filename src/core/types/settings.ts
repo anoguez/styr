@@ -281,6 +281,8 @@ export interface ExperimentalSettings {
    * app-level too (global, never per workspace).
    */
   officeAgents: number
+  /** A small in-room cue (a bell and sparkles) when an agent finishes. Read only while `office` is on. */
+  officeFinishCue: boolean
   /**
    * Workspaces that live on another machine and are reached over `ssh` (`docs/architecture/
    * remote.md`). Off, remote workspaces stay listed but never connect.

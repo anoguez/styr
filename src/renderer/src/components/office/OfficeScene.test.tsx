@@ -196,4 +196,68 @@ describe('the Office scene', () => {
     // the wall is painted into a cached layer: a canvas of its own
     expect([...contexts.values()].some((c) => c.covers('#14293f', 132, 16))).toBe(true)
   })
+
+  const mountBoard = (
+    board: OfficeData['board'],
+    extra: Partial<Parameters<typeof Office>[0]> = {}
+  ): void =>
+    act(() =>
+      root.render(
+        createElement(Office, {
+          office: { ...data(castOf(agent('T1', 'working'))), board },
+          diffTaskIds: new Set<string>(),
+          onAction: vi.fn(),
+          ...extra
+        })
+      )
+    )
+
+  it('under reduced motion the cards jump: no slide and no loop', () => {
+    reduced = true
+    mountBoard([2, 1, 0, 1])
+    mountBoard([1, 2, 0, 1])
+    expect(frames.size).toBe(0)
+    // the wall is in a cached layer: it holds the new counts at once, and no note is in flight
+    const notes = [...contexts.values()]
+      .flatMap((c) => c.rects)
+      .filter((r) => r.c === '#5f8df7' && r.w === 17 && r.h === 7)
+    expect(notes.some((r) => r.x === 217 && r.y === 25)).toBe(true)
+    expect(notes.every((r) => r.x === 217)).toBe(true)
+  })
+
+  it('opens the board at a column when its place on the wall board is clicked', () => {
+    const onOpenColumn = vi.fn()
+    mountBoard([1, 1, 1, 1], { onOpenColumn })
+    const columns = [...host.querySelectorAll<HTMLElement>('button[data-board-column]')]
+    expect(columns.map((b) => b.dataset.boardColumn)).toEqual([
+      'backlog',
+      'in_progress',
+      'in_review',
+      'done'
+    ])
+    expect(columns[2]!.getAttribute('aria-label')).toBe('Show In Review on the board (1)')
+    click(columns[2])
+    expect(onOpenColumn).toHaveBeenCalledWith('in_review')
+  })
+
+  it('rings the finish cue only with the setting on', () => {
+    const run = (finishCue: boolean): boolean => {
+      const render = (state: OfficeState): void =>
+        act(() =>
+          root.render(
+            createElement(Office, {
+              office: data(castOf(agent('T1', state))),
+              diffTaskIds: new Set<string>(),
+              finishCue,
+              onAction: vi.fn()
+            })
+          )
+        )
+      render('working')
+      render('done')
+      return sceneCtx().covers('#c9a227', 156, 20)
+    }
+    expect(run(false)).toBe(false)
+    expect(run(true)).toBe(true)
+  })
 })

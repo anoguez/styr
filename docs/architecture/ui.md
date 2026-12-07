@@ -700,8 +700,9 @@ nothing and shows no number that is not in the task files or the agent statuses.
   In Progress, In Review, Done; `boardCounts`, archived left out), a note per task in its column's
   colour. Three notes fit; a longer column draws two and a "+N" (the real number left over) in the
   third slot (`boardNotes`), never a silent clamp. The design's moving note, and its note counts,
-  are decoration and are not drawn. Nothing on the board is animated, and the canvas's label spells
-  the counts out (`boardLabel`). The poster, the menu board, the mug and the whiteboard tray are
+  are decoration and are not drawn. The canvas's label spells the counts out (`boardLabel`). Each column is a real button over the
+  wall (`boardColumnArea`, `onOpenColumn`): it opens the board and scrolls to and focuses that
+  column (`data-column`, `columnJump` in `App`). The poster, the menu board, the mug and the whiteboard tray are
   decoration; nothing with a number or a name is made up.
 - **Resident wander** (`layout.ts`, `scene.ts`): `residentAt(index, frame)` is a pure function of
   the resident and the 6 fps frame, so it needs no timer and no state: they hold one of
@@ -727,6 +728,24 @@ nothing and shows no number that is not in the task files or the agent statuses.
   `STRETCH_FRAMES`, staggered per agent by `seedOf`. Under reduced motion (`SceneModel.still`) nobody
   walks and a finished agent stays at the desk in its first (cheering) frame. Each state's frame is
   tested in `scene.test.ts` (`the state animations`).
+- **Board motion, daylight, ambience, finish cue** (`scene.ts` `trackBoard`, `room.ts`), all from
+  the model diff and the frame, no timer.
+  - Board: when the counts of exactly two columns trade one (a task changed status) a note slides
+    between the columns for `SLIDE_FRAMES`; the cached layer meanwhile shows the destination one
+    short (`shownBoard`). An added, archived or bulk change just redraws. **Under reduced motion
+    cards jump with no slide**, and no extra loop runs.
+  - Daylight: the sun or moon crosses the window with the real local hour (`skyProgress`, in
+    twelfths, so the cached room redraws a dozen times a day). It is read whenever the cast is
+    derived (events, the view opening, the window shown), never on an interval.
+  - Ambience (`drawAmbience`): a cat sleeps on the rug and the tall plant's leaf rustles. Frame 0 is
+    the still pose. Keep both off `RESIDENT_SPOTS` and the desk, bubble and coffee areas (tested).
+  - Finish cue (`experimental.officeFinishCue`, off, Settings under Office): a silent bell on the
+    wall for `CUE_FRAMES` when an agent newly reaches Done (never for one already Done on first
+    sight). Under reduced motion it is one static bell, kept while that agent stays Done. No sound,
+    no audio asset. The existing notifications (`main/tray.ts`) only cover agents that need you, so
+    the cue does not extend them.
+  - A wall column is a button (`boardColumnArea`, `onOpenColumn`): it opens the board and scrolls
+    to and focuses that column (`data-column`, `columnJump` in `App`).
 - **CRT scanlines** are a CSS overlay (`.of-scanlines`, `pointer-events: none`, one dark line per
   scene pixel from `--of-scale`), not part of the canvas; it is dropped under
   `prefers-reduced-motion`, `prefers-contrast: more` and forced colours.

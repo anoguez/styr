@@ -427,6 +427,17 @@ export function deskLabel(agent: Pick<OfficeAgent, 'taskId' | 'state' | 'title'>
     : `${agent.title}, ${OFFICE_STATE_LABELS[agent.state]}`
 }
 
+/**
+ * How far the sun (by day, 06:00 to 19:00) or the moon (by night, 19:00 to 06:00) has crossed the
+ * window, 0 to 1, in steps of a twelfth so the room redraws a dozen times a day, not every minute.
+ * Pure of the local clock; read when the cast changes, like `timeOfDay`.
+ */
+export function skyProgress(now: Date): number {
+  const h = now.getHours() + now.getMinutes() / 60
+  const p = timeOfDay(now) === 'day' ? (h - 6) / 13 : ((h - 19 + 24) % 24) / 11
+  return Math.round(Math.min(1, Math.max(0, p)) * 12) / 12
+}
+
 /** Night from 19:00 to 05:59 local time, otherwise day. Read when the view opens and on changes. */
 export function timeOfDay(now: Date): 'day' | 'night' {
   const hour = now.getHours()

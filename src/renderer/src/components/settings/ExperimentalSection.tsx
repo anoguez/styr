@@ -66,6 +66,16 @@ export function ExperimentalSection({ draft, patch }: SectionProps): ReactNode {
             />
           </div>
         ) : null}
+        {draft.experimental.office ? (
+          <SwitchRow
+            label="Office: finish cue"
+            hint="A small bell and sparkles in the room when an agent finishes. Silent: no sound."
+            checked={draft.experimental.officeFinishCue}
+            onChange={(officeFinishCue) =>
+              patch({ experimental: { ...draft.experimental, officeFinishCue } })
+            }
+          />
+        ) : null}
         <SwitchRow
           label="Remote workspaces"
           hint="Boards that live on another machine running styr serve, reached over ssh, so agents and Auto-run keep going while this computer is closed. Adds a Remote page. Off, remote workspaces stay listed but never connect."

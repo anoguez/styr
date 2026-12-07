@@ -7,6 +7,7 @@ import {
   localDay,
   officeStateOf,
   spanLabel,
+  skyProgress,
   timeOfDay,
   type OfficeInput
 } from './office.js'
@@ -485,5 +486,20 @@ describe('helpers', () => {
   })
   it('names the local day', () => {
     expect(localDay(new Date(2026, 0, 5, 23, 59))).toBe('2026-01-05')
+  })
+})
+
+describe('skyProgress', () => {
+  const at = (h: number, m = 0): number => skyProgress(new Date(2026, 5, 1, h, m))
+  it('crosses the window from morning to evening, and again by night', () => {
+    expect(at(6)).toBe(0)
+    expect(at(12, 30)).toBeCloseTo(0.5, 1)
+    expect(at(18, 59)).toBe(1)
+    expect(at(19)).toBe(0)
+    expect(at(0)).toBeGreaterThan(at(19))
+    expect(at(5, 59)).toBe(1)
+  })
+  it('moves in twelfths, so the room redraws a dozen times a day', () => {
+    expect(at(9) * 12).toBe(Math.round(at(9) * 12))
   })
 })
