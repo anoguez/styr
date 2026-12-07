@@ -21,6 +21,7 @@ describe('worklogService', () => {
     const service = createWorklogService({
       query: () => [task('TASK-1'), task('TASK-2', { sessions: [] })],
       repos: () => [],
+      enabledProviders: () => ['claude', 'codex'],
       sources: {
         sessionUsage: (provider, id) => {
           calls.push(`usage ${provider} ${id}`)
@@ -41,6 +42,7 @@ describe('worklogService', () => {
     const service = createWorklogService({
       query: () => [],
       repos: () => [],
+      enabledProviders: () => ['claude', 'codex'],
       sources: { sessionUsage: () => undefined },
       yieldTurn: async () => {}
     })
@@ -74,6 +76,7 @@ describe('worklogService other sessions', () => {
         task('TASK-1', { repoPath: '/w/a', extraRepos: [{ repoPath: '/w/b' }] } as Partial<Task>)
       ],
       repos: () => ['/w/default'],
+      enabledProviders: () => ['claude', 'codex'],
       sources: {
         sessionUsage: (_provider, id) => {
           events.push(`read ${id}`)
@@ -106,9 +109,33 @@ describe('worklogService other sessions', () => {
     const service = createWorklogService({
       query: () => [],
       repos: () => ['/w'],
+      enabledProviders: () => ['claude', 'codex'],
       sources: { sessionUsage: () => undefined },
       yieldTurn: async () => {}
     })
     expect((await service.load(0, 1)).other).toEqual([])
+  })
+
+  it('looks only in the providers the user has enabled', async () => {
+    const read: string[] = []
+    const service = createWorklogService({
+      query: () => [],
+      repos: () => ['/w'],
+      enabledProviders: () => ['claude'],
+      sources: {
+        sessionUsage: (provider, id) => {
+          read.push(`${provider}:${id}`)
+          return [call(5)]
+        },
+        listSessions: () => [
+          found('c1', '/w'),
+          { ...found('x1', '/w'), provider: 'codex' as const }
+        ]
+      },
+      yieldTurn: async () => {}
+    })
+    const { other } = await service.load(DAY - 3_600_000, DAY + 86_400_000)
+    expect(other!.map((entry) => entry.provider)).toEqual(['claude'])
+    expect(read).toEqual(['claude:c1'])
   })
 })

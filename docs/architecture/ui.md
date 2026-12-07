@@ -608,7 +608,8 @@ like the Inbox:
   their session. `repoScope` (`worklogSources.ts`) accepts a folder that is one of the workspace's
   repositories (task `repoPath`s, extra repos, the settings' default repo) or lies under its Styr
   worktree folder (`<repo>.worktrees/` or `<repo>/.styr/worktrees/`): nothing else on the machine
-  is read. `collectOther` (`walkOther`, the same thing one transcript at a time so the service can
+  is read, and only in the providers the user has enabled (`enabledProviders`; the service port and
+  the MCP tool pass it). `collectOther` (`walkOther`, the same thing one transcript at a time so the service can
   yield) reads them through the same `transcriptSources` readers, one `WorklogOther` per folder and
   provider, splitting calls by their own time. **Tasks win**: a session a task lists is skipped, and
   so is any message id a task session carries (a chat forked from it). The label is best effort and
@@ -619,7 +620,7 @@ like the Inbox:
   the folders sit under "No project". "Include other sessions" is view state (default on) that just
   stops passing `others`; the host always sends them. In the export an `Other sessions` row is
   followed by one row per folder (the folder in the Title column).
-- **Weekly burn-down** (`core/weeklyBurn.ts`, `WorklogBurnDown`), independent of the period: the
+- **Weekly burn-down** (`core/weeklyBurn.ts`, `WorklogBurnDown`), independent of the period and shown only while Claude is an enabled provider: the
   account's `seven_day` window from `usage:claude` (`burnWindow`, via `currentWindow`; always the
   latest reading, nothing cached or typed in) spans `resetsAt - 7d` → `resetsAt`, shown as the local
   days it touches (8 when the reset is not at midnight). It reads its own `worklog:load` for that

@@ -126,8 +126,11 @@ function summaryCards(worklog: WorklogModel): SummaryCard[] {
  * tasks' transcripts. Every number is derived on the fly (`core/worklog.ts`).
  */
 export function Worklog({
-  tasks
+  tasks,
+  enabledProviders
 }: {
+  /** The providers the user has enabled; the weekly burn-down is shown for those with a window. */
+  enabledProviders: readonly ('claude' | 'codex')[]
   /** Every task on the board, archived included. A new array whenever they change, which refetches. */
   tasks: readonly Task[]
 }): ReactNode {
@@ -286,7 +289,7 @@ export function Worklog({
             ))}
           </div>
 
-          <WorklogBurnDown burn={burn} />
+          {enabledProviders.includes('claude') ? <WorklogBurnDown burn={burn} /> : null}
 
           <div className="flex flex-wrap gap-2">
             <WorklogChart worklog={worklog} projects={projects} colorOf={colorOf} />

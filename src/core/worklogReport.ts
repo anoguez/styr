@@ -4,6 +4,7 @@
  * derived on each call and never stored. Tokens are what `collectWorklog` reads; leaving cache reads
  * out happens in the providers' transcript readers (tested there), not here.
  */
+import type { AgentProviderId } from './providers/types.js'
 import type { Task, WorklogContext, WorklogOther, WorklogTask } from './types.js'
 import { weightedUsage } from './usageWeights.js'
 import { addDays, dayKey, emptyUsage, NO_PROJECT, usageOfDay, type UsageTotals } from './worklog.js'
@@ -118,7 +119,9 @@ export function worklogReport(
   sources: WorklogSourcePorts,
   now: number = Date.now(),
   /** Repositories besides the tasks' own where sessions in no task are looked for. */
-  repos: readonly string[] = []
+  repos: readonly string[] = [],
+  /** Providers whose transcripts Other sessions may come from (the enabled ones). Default: all. */
+  providers?: readonly AgentProviderId[]
 ): WorklogReport {
   const to = query.to ?? dayKey(now)
   if (!isDay(to)) throw new Error(`to must be a day like 2026-10-13, got "${to}"`)
@@ -156,7 +159,8 @@ export function worklogReport(
         ].filter((repo): repo is string => Boolean(repo)),
         spanFrom,
         spanTo,
-        sources
+        sources,
+        providers
       )
     : []
 

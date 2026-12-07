@@ -116,9 +116,14 @@ server.registerTool(
   async (query) => {
     try {
       return json(
-        worklogReport(listTasks(), query, diskWorklogSources, Date.now(), [
-          loadSettings().defaultRepoPath
-        ])
+        worklogReport(
+          listTasks(),
+          query,
+          diskWorklogSources,
+          Date.now(),
+          [loadSettings().defaultRepoPath],
+          loadSettings().enabledProviders
+        )
       )
     } catch (error) {
       return json({ error: error instanceof Error ? error.message : String(error) })

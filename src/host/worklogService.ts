@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { Task, WorklogData, WorklogTask } from '@core/types.js'
+import type { AgentProviderId } from '@core/providers/types.js'
 import { collectWorklog, walkOther, type WorklogSourcePorts } from '@core/worklogSources.js'
 
 export interface WorklogServicePorts {
@@ -12,6 +13,8 @@ export interface WorklogServicePorts {
    * name: the settings' default repository.
    */
   repos(): string[]
+  /** The providers the user has enabled: Other sessions are looked for in theirs only. */
+  enabledProviders(): AgentProviderId[]
   /** Lets IPC, the watcher and the terminals run between two tasks' transcript reads. */
   yieldTurn(): Promise<void>
 }
@@ -42,7 +45,14 @@ export function createWorklogService(ports: WorklogServicePorts) {
         ])
       ])
     ].filter((repo): repo is string => Boolean(repo))
-    const steps = walkOther(board, repos, span.from, span.to, ports.sources)
+    const steps = walkOther(
+      board,
+      repos,
+      span.from,
+      span.to,
+      ports.sources,
+      ports.enabledProviders()
+    )
     let step = steps.next()
     while (!step.done) {
       await ports.yieldTurn()

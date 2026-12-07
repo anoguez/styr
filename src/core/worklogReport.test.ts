@@ -290,4 +290,15 @@ describe('worklogReport other sessions', () => {
     const report = worklogReport([], span, withOther(transcripts), NOW, ['/w/styr'])
     expect(report.other).toMatchObject({ tokens: 40 })
   })
+
+  it('leaves out providers that are not enabled', () => {
+    const sources: WorklogSourcePorts = {
+      sessionUsage: () => [call(at(13, 10), 40)],
+      listSessions: () => [
+        { provider: 'codex', sessionId: 'x', file: '/x', cwd: '/w/styr', mtimeMs: 1 }
+      ]
+    }
+    const report = worklogReport(repoBoard, span, sources, NOW, [], ['claude'])
+    expect(report.other).toMatchObject({ tokens: 0, folders: [] })
+  })
 })

@@ -248,9 +248,10 @@ export function collectOther(
   repos: readonly string[],
   from: number,
   to: number,
-  ports: WorklogSourcePorts
+  ports: WorklogSourcePorts,
+  providers?: readonly AgentProviderId[]
 ): WorklogOther[] {
-  const steps = walkOther(tasks, repos, from, to, ports)
+  const steps = walkOther(tasks, repos, from, to, ports, providers)
   for (;;) {
     const step = steps.next()
     if (step.done) return step.value
@@ -263,13 +264,16 @@ export function* walkOther(
   repos: readonly string[],
   from: number,
   to: number,
-  ports: WorklogSourcePorts
+  ports: WorklogSourcePorts,
+  /** Only these providers' transcripts are looked at: the ones the user has enabled. Default: all. */
+  providers?: readonly AgentProviderId[]
 ): Generator<void, WorklogOther[]> {
   if (!ports.listSessions) return []
   const scope = repoScope(repos)
   const listed = new Set(tasks.flatMap((task) => task.sessions.map((s) => `${s.provider}:${s.id}`)))
   const found = ports
     .listSessions(scope.accept, from)
+    .filter((session) => !providers || providers.includes(session.provider))
     .filter((session) => !listed.has(`${session.provider}:${session.sessionId}`))
     .sort((a, b) => a.mtimeMs - b.mtimeMs || a.sessionId.localeCompare(b.sessionId))
   if (found.length === 0) return []
