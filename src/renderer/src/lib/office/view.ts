@@ -3,15 +3,14 @@ import { TASK_STATUSES, TASK_STATUS_LABELS } from '@core/types.js'
 import { SCENE_H, SCENE_W } from './scene.js'
 
 /**
- * The scale of the scene for a box, keeping its aspect ratio: a whole number where one fits (crisp
- * pixels), otherwise the largest fit (below 1 the scene shrinks, still `pixelated`).
+ * The scale of the scene for a box, keeping its aspect ratio: the largest fit, so it fills the free
+ * area (the canvas is `pixelated`, so a fraction stays crisp enough). Never below 0.25; an
+ * unmeasured box (no layout yet) is drawn at 1x rather than collapsed.
  */
 export function sceneScale(width: number, height: number): number {
   const fit = Math.min((width - 8) / SCENE_W, (height - 8) / SCENE_H)
-  // An unmeasured box (no layout yet) is drawn at 1x rather than collapsed.
   if (!Number.isFinite(fit) || width <= 0 || height <= 0) return 1
-  const whole = Math.floor(fit)
-  return whole >= 1 ? whole : Math.max(0.25, fit)
+  return Math.max(0.25, Math.floor(fit * 100) / 100)
 }
 
 const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten']

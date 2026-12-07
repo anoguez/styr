@@ -12,6 +12,9 @@ import { Office } from './Office.js'
 import { OfficeRoster } from './OfficeRoster.js'
 import { OfficeStage } from './OfficeStage.js'
 import { OfficeTicker } from './OfficeTicker.js'
+import { deskArea } from '../../lib/office/layout.js'
+import { SCENE_H, SCENE_W } from '../../lib/office/scene.js'
+import { sceneScale } from '../../lib/office/view.js'
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean
@@ -208,6 +211,40 @@ describe('OfficeStage', () => {
         canvasRef: createRef<HTMLCanvasElement>()
       })
     )
+
+  it('keeps the desk buttons on the scene at every stage size, and shortens tags when small', () => {
+    const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+    try {
+      const at = (width: number, height: number): HTMLButtonElement[] => {
+        rect.mockReturnValue({ width, height } as DOMRect)
+        act(() => root.unmount())
+        root = createRoot(host)
+        stage(castOf(agent('TASK-0012', 'working'), agent('TASK-0013', 'working')), undefined)
+        return [...host.querySelectorAll('button')]
+      }
+      for (const [w, h] of [
+        [900, 400],
+        [1280, 700],
+        [2560, 1300]
+      ] as const) {
+        const scale = sceneScale(w, h)
+        const buttons = at(w, h)
+        buttons.forEach((button, i) => {
+          const area = deskArea(i)
+          expect(parseFloat(button.style.left)).toBeCloseTo(area.x * scale, 5)
+          expect(parseFloat(button.style.top)).toBeCloseTo(area.y * scale, 5)
+          expect(parseFloat(button.style.width)).toBeCloseTo(area.w * scale, 5)
+        })
+        const box = host.querySelector('.of-pixel-box') as HTMLElement
+        expect(parseFloat(box.style.width)).toBeCloseTo(SCENE_W * scale, 5)
+        expect(parseFloat(box.style.height)).toBeCloseTo(SCENE_H * scale, 5)
+        // under 2x the tag is the last four characters, so it does not clip over the desk
+        expect(buttons[0]!.textContent).toBe(scale < 2 ? '0012' : 'TASK-0012')
+      }
+    } finally {
+      rect.mockRestore()
+    }
+  })
 
   it('seats six agents as desk buttons with an accessible name, and names the counts on the canvas', () => {
     const agents = Array.from({ length: 8 }, (_, i) =>

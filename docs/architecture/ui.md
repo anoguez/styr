@@ -640,9 +640,9 @@ nothing and shows no number that is not in the task files or the agent statuses.
 - **The pixel scene** (`lib/office/`, pure, no React) is a port of the owner's 16-bit design
   (`styr-office-16bit.dc.html`): a 384×216 scene of `fillRect`s with 1px dark outlines, 3-tone
   ramps and dithered shadows, scaled by CSS with `image-rendering: pixelated` to the free area
-  (`sceneScale` = `floor(fit)` of `min((w-8)/384, (h-8)/216)` when that is at least 1, else the
-  fractional fit down to 0.25, from a `ResizeObserver` on the stage; the box is `content-box` so
-  the desk buttons stay aligned). `room.ts` is the room (carpet, wallpaper, window, whiteboard,
+  (`sceneScale` = `min((w-8)/384, (h-8)/216)`, a fraction, floored at 0.25, from a
+  `ResizeObserver` on the stage; the box is `content-box` and every button and the HUD use the same
+  scale, so they stay aligned; below 2x the desk tags show the last four characters of the id). `room.ts` is the room (carpet, wallpaper, window, whiteboard,
   clock, door, plants, kitchenette, fridge, rug, café table, sofa); `sprites.ts` the people as
   character grids with a palette ramp per look; `scene.ts` `OfficeScene` (one per canvas), the desks,
   bubbles, marker and `drawPortrait`; `layout.ts` the desk and break-spot positions the buttons
