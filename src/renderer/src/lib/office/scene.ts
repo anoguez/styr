@@ -5,6 +5,7 @@ import {
   coffeeX,
   deskOrigin,
   lookFor,
+  markerClear,
   pathFrames,
   pathFromDesk,
   pathToDesk,
@@ -412,7 +413,8 @@ export function drawBubble(px: Px, cx: number, y: number, kind: Pose, f: number)
 }
 
 /** The marker above the selected agent: a bobbing arrow with a dark outline. */
-export function drawMarker(px: Px, mx: number, my: number, f: number): void {
+export function drawMarker(px: Px, mx: number, markerY: number, f: number): void {
+  const my = markerClear(mx, markerY)
   const b = f % 6 < 3 ? 0 : 1
   px(K, mx - 5, my - 1 + b, 11, 1)
   px(K, mx - 5, my + b, 1, 2)

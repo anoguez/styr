@@ -749,6 +749,10 @@ nothing and shows no number that is not in the task files or the agent statuses.
 - **CRT scanlines** are a CSS overlay (`.of-scanlines`, `pointer-events: none`, one dark line per
   scene pixel from `--of-scale`), not part of the canvas; it is dropped under
   `prefers-reduced-motion`, `prefers-contrast: more` and forced colours.
+- **The window stays clear.** No one is drawn over the wall window (`WINDOW_FRAME` in `layout.ts`):
+  not the person on a clock-in, done or resident walk, nor the selection marker over them, which
+  `markerClear` drops below the sill when a walk along the row under the window would carry it
+  across. `walkClear.test.ts` checks every frame of those walks.
 - **Animation** is `useOfficeScene`: one `requestAnimationFrame` loop (`createFrameLoop`) that draws
   only when the 6 fps sprite clock moves on, running only while the Office view is mounted and
   `document.visibilityState` is visible, and cancelled on hide and unmount. Under

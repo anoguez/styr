@@ -260,6 +260,26 @@ export function residentAt(
   return { x: walked.x, y: walked.y, walking: walked.walking, dir: walked.dir, spot: to }
 }
 
+/** The wall window with its frame and sill (`drawBack`, `drawSkyMotion`): x 10..80, y 6..46. */
+export const WINDOW_FRAME: Area = { x: 10, y: 6, w: 70, h: 40 }
+
+/** The selection marker's rect when its top is at (`mx`, `my`): 11 wide, 7 high, 1 up when it bobs. */
+export function markerRect(mx: number, my: number): Area {
+  return { x: mx - 5, y: my - 1, w: 11, h: 8 }
+}
+
+/**
+ * Where the marker over a person is drawn: `my` as asked, but never over the window. A person
+ * walking the row under the window would otherwise carry the marker across its frame, so it
+ * drops below the sill and sits on their head instead.
+ */
+export function markerClear(mx: number, my: number): number {
+  const w = WINDOW_FRAME
+  const r = markerRect(mx, my)
+  const over = r.x < w.x + w.w && w.x < r.x + r.w && r.y < w.y + w.h && w.y < r.y + r.h
+  return over ? w.y + w.h + 2 : my
+}
+
 /** The clickable area over a person standing at (x, y). */
 export function personArea(x: number, y: number): Area {
   return { x: x - 10, y: y - 28, w: 20, h: 32 }
