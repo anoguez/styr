@@ -76,6 +76,24 @@ export interface SceneModel {
 /** A state a worker can be drawn in: the office's, plus an agent at rest (the portrait). */
 export type Pose = OfficeState | 'idle'
 
+/** Frames a finished agent cheers at the desk, and sips, before they walk to the coffee machine. */
+export const CHEER_FRAMES = 18
+export const DONE_WALK_AT = 30
+
+/** A number per agent that staggers their idle stretches, so a room does not stretch in unison. */
+export function seedOf(agentId: string): number {
+  let n = 0
+  for (let i = 0; i < agentId.length; i++) n = (n * 31 + agentId.charCodeAt(i)) % 997
+  return n
+}
+
+/** An idle agent leans back; every so often (a 60-frame beat, 10 s) they stretch for 8 frames. */
+export const IDLE_BEAT = 60
+export const STRETCH_FRAMES = 8
+export function stretching(f: number, seed: number): boolean {
+  return (f + seed) % IDLE_BEAT < STRETCH_FRAMES
+}
+
 const WATCH = '#98789e' // accent-soft, the tone Watching has elsewhere
 const WATCH_DIM = '#6c4f73'
 
@@ -139,6 +157,12 @@ export function drawDesk(px: Px, dx: number, top: number, state: DeskState, f: n
     }
     if (f % 2) px('#eaedf0', sx + 9, sy + 7, 2, 1)
     px('rgba(127,163,249,0.18)', dx + 30, top, 24, 4)
+    // the monitor glows: a halo around the frame that breathes with the typing
+    const halo = f % 4 < 2 ? 'rgba(127,163,249,0.28)' : 'rgba(127,163,249,0.14)'
+    px(halo, dx + 32, top - 20, 24, 1)
+    px(halo, dx + 32, top - 2, 24, 1)
+    px(halo, dx + 32, top - 19, 1, 17)
+    px(halo, dx + 55, top - 19, 1, 17)
   } else if (state === 'waiting') {
     if (f % 4 < 2) {
       px('#f9f871', sx + 6, sy + 1, 2, 5)
@@ -146,6 +170,12 @@ export function drawDesk(px: Px, dx: number, top: number, state: DeskState, f: n
     }
     px('#f9f871', sx, sy + 8, 4, 1)
     px('rgba(249,248,113,0.14)', dx + 30, top, 24, 4)
+  } else if (state === 'blocked') {
+    // stalled: dim lines, a red cursor that blinks, a faint red wash on the desk
+    px('#4a3a44', sx, sy + 1, 9, 1)
+    px('#4a3a44', sx, sy + 3, 5, 1)
+    if (f % 4 < 2) px('#d98080', sx + 6, sy + 3, 2, 2)
+    px('rgba(217,128,128,0.14)', dx + 30, top, 24, 4)
   } else if (state === 'done') {
     px('#00c6c0', sx + 3, sy + 4, 2, 2)
     px('#00c6c0', sx + 5, sy + 6, 2, 1)
@@ -194,29 +224,51 @@ function drawJacket(px: Px, cx: number, top: number): void {
 
 type Look = ReturnType<typeof lookFor>
 
-/** A person at a desk: arms raised where the state calls for them, then the head and shoulders. */
+/** The beat of a seated person: how long they have been in this state, and their idle stagger. */
+export interface Beat {
+  /** Frames since the state began (a finished agent's cheer counts from here). */
+  since?: number
+  seed?: number
+}
+
+/**
+ * A person at a desk: arms raised where the state calls for them, then the head and shoulders.
+ * Working types (see `drawHands`), waiting waves a raised arm, blocked frowns and sweats, done
+ * cheers for `CHEER_FRAMES`, and idle leans back and now and then stretches.
+ */
 export function drawSeated(
   px: Px,
   cx: number,
   top: number,
   look: Look,
   pose: Pose,
-  f: number
+  f: number,
+  beat: Beat = {}
 ): void {
   const pal = palFor(look)
-  const cheer = pose === 'done' && f % 30 < 8
-  if (pose === 'waiting' || cheer) {
+  const since = beat.since ?? 0
+  const cheer = pose === 'done' && since < CHEER_FRAMES
+  const stretch = pose === 'idle' && stretching(f, beat.seed ?? 0)
+  if (pose === 'waiting' || cheer || stretch) {
     spr(px, SPRITES.armUp, cx + 6 + (pose === 'waiting' && f % 4 >= 2 ? 1 : 0), top - 27, pal)
   }
-  if (cheer) spr(px, SPRITES.armUp, cx - 11, top - 27, pal)
+  if (cheer || stretch) spr(px, SPRITES.armUp, cx - 11, top - 27, pal)
+  const blink = f % 23 === 0 || stretch
   const rows =
-    f % 23 === 0
-      ? SPRITES.seatBlink
-      : pose === 'watching' && f % 12 < 6
-        ? SPRITES.seatGlance
-        : SPRITES.seat
-  spr(px, rows, cx - 8, top - 18, pal)
+    pose === 'blocked'
+      ? blink
+        ? SPRITES.seatFrownBlink
+        : SPRITES.seatFrown
+      : blink
+        ? SPRITES.seatBlink
+        : pose === 'watching' && f % 12 < 6
+          ? SPRITES.seatGlance
+          : SPRITES.seat
+  // idle leans back (a pixel lower); a stretch sits up tall again
+  const lean = pose === 'idle' && !stretch ? 1 : 0
+  spr(px, rows, cx - 8, top - 18 + lean, pal)
   if (pose === 'working' && f % 2) px('rgba(127,163,249,0.35)', cx + 2, top - 14, 3, 6)
+  if (pose === 'blocked' && f % 6 < 3) px('#7fd0ff', cx + 6, top - 20, 1, 2) // a drop of sweat
 }
 
 /** The hands (and the mug) in front of the desk, drawn after it. */
@@ -226,22 +278,26 @@ export function drawHands(
   top: number,
   look: Look,
   pose: Pose,
-  f: number
+  f: number,
+  beat: Beat = {}
 ): void {
   const pal = palFor(look)
+  const since = beat.since ?? 0
   if (pose === 'working') {
     spr(px, SPRITES.hand, cx - 7, top + 1 - (f % 2), pal)
     spr(px, SPRITES.hand, cx + 3, top + 1 - ((f + 1) % 2), pal)
   } else if (pose === 'waiting') {
     spr(px, SPRITES.hand, cx - 7, top + 1, pal)
   } else if (pose === 'done') {
-    if (f % 30 >= 8) {
+    if (since >= CHEER_FRAMES) {
       spr(px, SPRITES.hand, cx - 7, top + 1, pal)
       spr(px, SPRITES.mug, cx + 2, top - 1, pal)
       if (f % 8 < 5) px('rgba(234,237,240,0.55)', cx + 3, top - 4 - (f % 2), 1, 2)
     }
+  } else if (pose === 'idle' && stretching(f, beat.seed ?? 0)) {
+    // both arms are up: nothing on the desk
   } else {
-    // idle and watching: both hands rest on the desk, still
+    // idle, blocked and watching: both hands rest on the desk, still
     spr(px, SPRITES.hand, cx - 7, top + 1, pal)
     spr(px, SPRITES.hand, cx + 3, top + 1, pal)
   }
@@ -283,6 +339,7 @@ export function drawStanding(
 const BUBBLE_BG: Partial<Record<Pose, string>> = {
   working: '#eaedf0',
   waiting: '#f9f871',
+  blocked: '#d98080',
   watching: WATCH,
   done: '#00c6c0',
   break: '#e0a458'
@@ -313,6 +370,10 @@ export function drawBubble(px: Px, cx: number, y: number, kind: Pose, f: number)
   } else if (kind === 'waiting') {
     px(K, x + 5, y + 2, 2, 3)
     px(K, x + 5, y + 6, 2, 1)
+  } else if (kind === 'blocked') {
+    // "...": the dots arrive one by one
+    const n = 1 + (Math.floor(f / 3) % 3)
+    for (let i = 0; i < n; i++) px(K, x + 3 + i * 3, y + 4, 2, 2)
   } else if (kind === 'done') {
     px(K, x + 3, y + 4, 2, 1)
     px(K, x + 4, y + 5, 2, 1)
@@ -386,6 +447,8 @@ export class OfficeScene {
   private readonly walkIn = new Map<string, { path: Path; start: number }>()
   /** A resident walking from the desk the agent left to their spot, by resident id. */
   private readonly walkOut = new Map<string, { path: Path; start: number }>()
+  /** The frame each finished agent was first seen done: the cheer, then the walk, count from it. */
+  private readonly doneAt = new Map<string, number>()
 
   constructor(
     private readonly g: Ctx2D,
@@ -400,13 +463,14 @@ export class OfficeScene {
     const f = Math.max(0, Math.floor(frame))
     this.paintRoom(model, f)
     this.track(model, f)
+    const away = this.awayDone(model, f)
 
     const seated = model.seated
     let selected: SceneAgent | undefined
     for (const a of seated) if (a.agentId === model.selectedId) selected = a
 
     // Back row, then whoever is walking the aisle, then the front row.
-    for (let i = 0; i < 3; i++) this.station(model, i, f)
+    for (let i = 0; i < 3; i++) this.station(model, i, f, away)
     for (let i = 0; i < seated.length; i++) {
       const a = seated[i]!
       if (a.state !== 'arriving') continue
@@ -426,7 +490,14 @@ export class OfficeScene {
       const at = this.residentPoint(model, r, f)
       drawStanding(px, at.x, at.y, residentLook(r.agentId), f, at.walking, false, false)
     }
-    for (let i = 3; i < 6; i++) this.station(model, i, f)
+    // A finished agent on the way to, or at, the coffee machine.
+    for (const [id, at] of away) {
+      const a = seated.find((x) => x.agentId === id)!
+      const standing = !at.walking
+      drawStanding(px, at.x, at.y, lookFor(a.agentId, a.provider), f, at.walking, standing, false)
+      if (standing) drawBubble(px, at.x, 62, 'done', f)
+    }
+    for (let i = 3; i < 6; i++) this.station(model, i, f, away)
 
     // The ones on a break stand by the coffee machine, then the fridge.
     let slot = 0
@@ -439,7 +510,10 @@ export class OfficeScene {
     }
 
     const walking = selected ? this.walkIn.get(selected.agentId) : undefined
-    if (selected && walking) {
+    const leaving = selected ? away.get(selected.agentId) : undefined
+    if (selected && leaving) {
+      drawMarker(px, leaving.x, leaving.walking ? leaving.y - 34 : 53, f)
+    } else if (selected && walking) {
       const w = along(walking.path, f - walking.start)
       drawMarker(px, w.x, w.y - 34, f)
     } else if (selected) {
@@ -511,30 +585,81 @@ export class OfficeScene {
     for (const [id, walk] of this.walkOut) {
       if (!present.has(id) || f - walk.start >= pathFrames(walk.path)) this.walkOut.delete(id)
     }
+    // Finished agents: the clock of their cheer and walk starts when they are first seen done.
+    for (const a of model.seated) {
+      if (a.state === 'done' && !model.still) {
+        if (!this.doneAt.has(a.agentId) || (prev && f < prev.frame)) this.doneAt.set(a.agentId, f)
+      } else {
+        this.doneAt.delete(a.agentId)
+      }
+    }
     this.seen = { desks, residents: model.residents.length, frame: f }
   }
 
-  private station(model: SceneModel, i: number, f: number): void {
+  /**
+   * The finished agents who have left their desk for the coffee machine: after the cheer they walk
+   * there along the aisle (`pathFromDesk`), then stand with a mug. They take the spots the people on
+   * a break leave free; with none free, or under reduced motion, they stay at their desk.
+   */
+  private awayDone(
+    model: SceneModel,
+    f: number
+  ): Map<string, { x: number; y: number; walking: boolean }> {
+    const out = new Map<string, { x: number; y: number; walking: boolean }>()
+    if (model.still) return out
+    let slot = model.seated.filter((a) => a.state === 'break').length
+    model.seated.forEach((a, desk) => {
+      const since = this.doneAt.get(a.agentId)
+      if (a.state !== 'done' || since === undefined) return
+      const x = coffeeX(slot++)
+      const t = f - since - DONE_WALK_AT
+      if (x === undefined || t < 0) return
+      const path = pathFromDesk(desk, [x, BREAK_FEET])
+      out.set(
+        a.agentId,
+        t < pathFrames(path) ? along(path, t) : { x, y: BREAK_FEET, walking: false }
+      )
+    })
+    return out
+  }
+
+  /** How long an agent has been finished, in frames (0 when not, or under reduced motion). */
+  private sinceDone(a: SceneAgent, f: number): number {
+    const at = a.state === 'done' ? this.doneAt.get(a.agentId) : undefined
+    return at === undefined ? 0 : Math.max(0, f - at)
+  }
+
+  private station(
+    model: SceneModel,
+    i: number,
+    f: number,
+    away: ReadonlyMap<string, unknown>
+  ): void {
     const { px } = this
     const a = model.seated[i]
     const [dx, top] = deskOrigin(i)
     const cx = dx + 16
     drawChair(px, cx, top)
     const walking = a !== undefined && this.walkIn.has(a.agentId)
-    const sits = a && a.state !== 'break' && a.state !== 'arriving' && !walking ? a : undefined
+    const gone = a !== undefined && away.has(a.agentId)
+    const sits =
+      a && a.state !== 'break' && a.state !== 'arriving' && !walking && !gone ? a : undefined
     const look = sits ? lookFor(sits.agentId, sits.provider) : undefined
-    if (sits && look) drawSeated(px, cx, top, look, sits.state, f)
-    else if (a?.state === 'break') drawJacket(px, cx, top)
+    const beat: Beat | undefined = sits
+      ? { since: this.sinceDone(sits, f), seed: seedOf(sits.agentId) }
+      : undefined
+    if (sits && look) drawSeated(px, cx, top, look, sits.state, f, beat)
+    else if (a?.state === 'break' || gone) drawJacket(px, cx, top)
     const state: DeskState = sits
       ? sits.state
-      : a?.state === 'break'
+      : a?.state === 'break' || gone
         ? 'away'
         : a?.state === 'arriving' || walking
           ? 'reserved'
           : 'free'
     drawDesk(px, dx, top, state, f)
     if (sits && look) {
-      drawHands(px, cx, top, look, sits.state, f)
+      drawHands(px, cx, top, look, sits.state, f, beat)
       drawBubble(px, cx, top - 39, sits.state, f)
     }
   }
