@@ -147,6 +147,7 @@ describe('claudeTranscriptUsage', () => {
       timestamp,
       message: {
         id,
+        model: id === 'm2' ? '<synthetic>' : 'claude-sonnet-5-5',
         usage: {
           input_tokens: 2,
           cache_creation_input_tokens: 100,
@@ -156,7 +157,7 @@ describe('claudeTranscriptUsage', () => {
       }
     })
 
-  it('counts each message once, without cache reads', () => {
+  it('counts each message once, keeping the model and every token kind', () => {
     const text = [
       line('m1', '2026-10-13T09:00:00Z', 10),
       line('m1', '2026-10-13T09:00:02Z', 40),
@@ -165,8 +166,26 @@ describe('claudeTranscriptUsage', () => {
       line('m2', '2026-10-13T09:02:00Z', 8)
     ].join('\n')
     expect(claudeTranscriptUsage(text)).toEqual([
-      { at: Date.parse('2026-10-13T09:00:00Z'), tokens: 142, id: 'm1' },
-      { at: Date.parse('2026-10-13T09:02:00Z'), tokens: 110, id: 'm2' }
+      {
+        at: Date.parse('2026-10-13T09:00:00Z'),
+        tokens: 142,
+        id: 'm1',
+        model: 'claude-sonnet-5-5',
+        input: 2,
+        output: 40,
+        cacheWrite: 100,
+        cacheRead: 5000
+      },
+      // The headline leaves cache reads out; a synthetic model is not a model.
+      {
+        at: Date.parse('2026-10-13T09:02:00Z'),
+        tokens: 110,
+        id: 'm2',
+        input: 2,
+        output: 8,
+        cacheWrite: 100,
+        cacheRead: 5000
+      }
     ])
   })
 })

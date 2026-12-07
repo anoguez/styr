@@ -103,7 +103,7 @@ server.registerTool(
       'Read-only. Agent usage per task per day, as the Worklog view shows it: tokens (input + ' +
       'output + cache writes; cache reads are left out) and the number of sessions, with a total ' +
       'per task and overall. from/to are local days (YYYY-MM-DD, to inclusive); default is the ' +
-      'last 7 days; at most 92 days. Optionally limit to one project ("No project" for tasks ' +
+      'last 7 days; at most 92 days. Each task, day and the total also carry `usage` (exact input, output, cacheWrite, cacheRead, calls, maxContext, and `weighted`, a rough estimate that is not the real limit weights), tasks carry `models` and per-session `context` (tokens per call, thinned), and `total` has `byModel` and `byProvider`; `tokens` stays input + output + cache writes. Codex reports no cache writes. Optionally limit to one project ("No project" for tasks ' +
       'without one; an unknown project yields zeros) or one task (an unknown id is an error). Read from transcripts on demand, so it can take a moment.',
     inputSchema: {
       from: z.string().optional(),

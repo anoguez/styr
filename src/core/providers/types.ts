@@ -13,6 +13,13 @@ export interface TranscriptUsage {
    * in new work rather than in re-reading a conversation already cached.
    */
   tokens: number
+  /** The call's tokens by kind. `input` excludes cached input; the four add up to the whole call. */
+  input: number
+  output: number
+  cacheWrite: number
+  cacheRead: number
+  /** The model that made the call, when the transcript names it. */
+  model?: string
   /** The model message it belongs to, when the CLI names one; a fork repeats its parent's ids. */
   id?: string
 }

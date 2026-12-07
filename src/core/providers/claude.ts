@@ -38,13 +38,18 @@ function subagentTranscripts(sessionId: string, transcript: string): string[] {
   }
 }
 
+/** The model Claude Code names on messages it wrote itself (no model call behind them). */
+const SYNTHETIC_MODEL = '<synthetic>'
+
 interface ClaudeUsageRecord {
   timestamp?: string
   message?: {
     id?: string
+    model?: string
     usage?: {
       input_tokens?: number
       cache_creation_input_tokens?: number
+      cache_read_input_tokens?: number
       output_tokens?: number
     }
   }
@@ -70,17 +75,24 @@ export function claudeUsageReader(): TranscriptUsageReader {
       const usage = record.message?.usage
       const at = Date.parse(record.timestamp ?? '')
       if (!usage || !Number.isFinite(at)) continue
-      const tokens =
-        (usage.input_tokens ?? 0) +
-        (usage.cache_creation_input_tokens ?? 0) +
-        (usage.output_tokens ?? 0)
+      const input = usage.input_tokens ?? 0
+      const output = usage.output_tokens ?? 0
+      const cacheWrite = usage.cache_creation_input_tokens ?? 0
+      const cacheRead = usage.cache_read_input_tokens ?? 0
+      const tokens = input + cacheWrite + output
+      const model = record.message?.model
       const id = record.message?.id
       const seen = id ? byId.get(id) : undefined
       if (seen) {
-        seen.tokens = Math.max(seen.tokens, tokens)
+        // The record with the largest usage (the one a stream finished on) gives every kind.
+        if (tokens > seen.tokens) Object.assign(seen, { tokens, input, output, cacheWrite })
+        seen.cacheRead = Math.max(seen.cacheRead, cacheRead)
+        if (!seen.model && model && model !== SYNTHETIC_MODEL) seen.model = model
         continue
       }
-      const call: TranscriptUsage = id ? { at, tokens, id } : { at, tokens }
+      const call: TranscriptUsage = { at, tokens, input, output, cacheWrite, cacheRead }
+      if (id) call.id = id
+      if (model && model !== SYNTHETIC_MODEL) call.model = model
       if (id) byId.set(id, call)
       calls.push(call)
     }

@@ -9,6 +9,7 @@ import {
   worklogFrame,
   worklogTable
 } from './worklog.js'
+import { modelWeight, weightedUsage } from './usageWeights.js'
 
 const HOUR = 3_600_000
 /** Local time, so day boundaries hold whatever zone the tests run in. */
@@ -144,7 +145,7 @@ describe('worklogTable and formatTable', () => {
 
   it('lays out a header, a line per task with exact counts, and the Total line', () => {
     const rows = worklogTable(worklog, 'task')
-    expect(rows[0]).toEqual([
+    expect(rows[0]!.slice(0, 12)).toEqual([
       'Task',
       'Title',
       'Project',
@@ -158,7 +159,7 @@ describe('worklogTable and formatTable', () => {
       'Sessions',
       'Tokens'
     ])
-    expect(rows[1]).toEqual([
+    expect(rows[1]!.slice(0, 12)).toEqual([
       'TASK-1',
       'Title TASK-1',
       'styr',
@@ -172,7 +173,7 @@ describe('worklogTable and formatTable', () => {
       '1',
       '1200'
     ])
-    expect(rows[rows.length - 1]).toEqual([
+    expect(rows[rows.length - 1]!.slice(0, 12)).toEqual([
       '',
       'Total',
       '',
@@ -186,6 +187,19 @@ describe('worklogTable and formatTable', () => {
       '2',
       '1500'
     ])
+  })
+
+  it('adds exact usage columns, with an estimate, after Tokens', () => {
+    const rows = worklogTable(worklog, 'task')
+    expect(rows[0]!.slice(12)).toEqual([
+      'Input',
+      'Output',
+      'Cache write',
+      'Cache read',
+      'Max context',
+      'Weighted (est.)'
+    ])
+    expect(rows[1]!.slice(12)).toEqual(['0', '0', '0', '0', '0', '0'])
   })
 
   it('heads each project with its total when grouped by project', () => {
@@ -204,5 +218,101 @@ describe('dayKey', () => {
   it('names the local calendar day', () => {
     expect(dayKey(at(13, 0, 0))).toBe('2026-10-13')
     expect(dayKey(at(13, 23, 59))).toBe('2026-10-13')
+  })
+})
+
+describe('usage by model, provider and task', () => {
+  const day = (
+    sessionId: string,
+    lines: { provider: string; model: string; kinds: number[]; maxContext?: number }[]
+  ): WorklogSessionDay => {
+    const usage = lines.map((line) => ({
+      provider: line.provider,
+      model: line.model,
+      input: line.kinds[0]!,
+      output: line.kinds[1]!,
+      cacheWrite: line.kinds[2]!,
+      cacheRead: line.kinds[3]!,
+      calls: 1,
+      maxContext: line.maxContext ?? line.kinds[0]! + line.kinds[2]! + line.kinds[3]!
+    }))
+    return {
+      day: '2026-10-13',
+      sessionId,
+      tokens: usage.reduce((sum, line) => sum + line.input + line.output + line.cacheWrite, 0),
+      usage,
+      maxContext: Math.max(...usage.map((line) => line.maxContext))
+    }
+  }
+  const tasks = [
+    {
+      ...task('TASK-1', [
+        day('s1', [
+          { provider: 'claude', model: 'claude-opus-5-5', kinds: [10, 20, 100, 1000] },
+          { provider: 'claude', model: 'claude-haiku-5-5', kinds: [30, 5, 0, 200] }
+        ])
+      ]),
+      context: [{ sessionId: 's1', provider: 'claude', calls: 2, max: 1110, points: [230, 1110] }]
+    },
+    task('TASK-2', [
+      day('s2', [{ provider: 'codex', model: 'gpt-5.5', kinds: [500, 50, 0, 4000] }])
+    ])
+  ]
+  const worklog = buildWorklog(worklogFrame('week', 0, NOW), tasks, NOW)
+
+  it('keeps the headline tokens as input + output + cache writes', () => {
+    expect(worklog.tokens).toBe(130 + 35 + 550)
+    expect(worklog.usage).toMatchObject({
+      input: 540,
+      output: 75,
+      cacheWrite: 100,
+      cacheRead: 5200
+    })
+    expect(worklog.usage.maxContext).toBe(4500)
+  })
+
+  it('groups the same use by model and by provider, with a column per day', () => {
+    expect(worklog.byModel.map((group) => [group.key, group.tokens, group.sessions])).toEqual([
+      ['gpt-5.5', 550, 1],
+      ['claude-opus-5-5', 130, 1],
+      ['claude-haiku-5-5', 35, 1]
+    ])
+    expect(worklog.byProvider.map((group) => [group.key, group.tokens, group.sessions])).toEqual([
+      ['codex', 550, 1],
+      ['claude', 165, 1]
+    ])
+    expect(worklog.byModel[0]!.cells[1]).toBe(550)
+    expect(worklog.byProvider.reduce((sum, group) => sum + group.tokens, 0)).toBe(worklog.tokens)
+  })
+
+  it('lists the top tasks and their context growth', () => {
+    expect(worklog.topTasks.map((row) => row.taskId)).toEqual(['TASK-2', 'TASK-1'])
+    expect(worklog.rows[1]!.context).toEqual([
+      { sessionId: 's1', provider: 'claude', calls: 2, max: 1110, points: [230, 1110] }
+    ])
+    expect(worklog.rows[1]!.usage.maxContext).toBe(1110)
+  })
+
+  it('exports model and provider groupings with exact counts', () => {
+    const rows = worklogTable(worklog, 'model')
+    expect(rows[0]![0]).toBe('Model')
+    expect(rows[1]!.slice(0, 3)).toEqual(['gpt-5.5', '', 'codex'])
+    expect(rows[1]!.slice(10)).toEqual(['1', '550', '500', '50', '0', '4000', '4500', '1150'])
+    expect(worklogTable(worklog, 'provider').map((row) => row[0])).toEqual([
+      'Provider',
+      'codex',
+      'claude',
+      ''
+    ])
+  })
+
+  it('scores weighted usage per model and kind, next to the raw counts', () => {
+    // 500 input + 50 output * 5 + 4000 cache reads * 0.1, on a model with no special weight.
+    expect(
+      weightedUsage('gpt-5.5', { input: 500, output: 50, cacheWrite: 0, cacheRead: 4000 })
+    ).toBe(1150)
+    expect(modelWeight('claude-opus-5-5')).toBeGreaterThan(modelWeight('claude-sonnet-5-5'))
+    expect(modelWeight('claude-haiku-5-5')).toBeLessThan(modelWeight('claude-sonnet-5-5'))
+    expect(worklog.usage.weighted).toBeGreaterThan(0)
   })
 })

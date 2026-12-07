@@ -4,8 +4,9 @@
  * derived on each call and never stored. Tokens are what `collectWorklog` reads; leaving cache reads
  * out happens in the providers' transcript readers (tested there), not here.
  */
-import type { Task } from './types.js'
-import { addDays, dayKey, NO_PROJECT } from './worklog.js'
+import type { Task, WorklogContext } from './types.js'
+import { weightedUsage } from './usageWeights.js'
+import { addDays, dayKey, emptyUsage, NO_PROJECT, usageOfDay, type UsageTotals } from './worklog.js'
 import { collectWorklog, type WorklogSourcePorts } from './worklogSources.js'
 
 /** The longest span one call reads, in days. */
@@ -13,10 +14,26 @@ export const MAX_WORKLOG_DAYS = 92
 /** The span when `from` is left out: the last week, today included. */
 export const DEFAULT_WORKLOG_DAYS = 7
 
+/** Exact counts by token kind. `tokens` elsewhere is input + output + cacheWrite, cacheRead apart. */
+export interface WorklogReportUsage extends UsageTotals {
+  /** Estimated weighted usage: an estimate from `usageWeights.ts`, not a limit. */
+  weighted: number
+}
+
+/** One model's use, with `provider`. `model` is `unknown` when the transcript names none. */
+export interface WorklogReportModel extends WorklogReportUsage {
+  provider: string
+  model: string
+  /** Input + output + cache writes, as `tokens` counts. */
+  tokens: number
+}
+
 export interface WorklogReportDay {
   day: string
   tokens: number
   sessions: number
+  /** Added: the day's token kinds, largest context and weighted estimate. */
+  usage: WorklogReportUsage
 }
 
 export interface WorklogReportTask {
@@ -27,13 +44,28 @@ export interface WorklogReportTask {
   /** Distinct sessions over the span. */
   sessions: number
   days: WorklogReportDay[]
+  /** Added: the span's token kinds, largest context and weighted estimate. */
+  usage: WorklogReportUsage
+  /** Added: the span's use per model. */
+  models: WorklogReportModel[]
+  /** Added: context growth (tokens per call, thinned) of each session that made calls. */
+  context: WorklogContext[]
 }
 
 export interface WorklogReport {
   from: string
   to: string
   tasks: WorklogReportTask[]
-  total: { tokens: number; sessions: number }
+  total: {
+    tokens: number
+    sessions: number
+    /** Added: token kinds over every task. */
+    usage: WorklogReportUsage
+    /** Added: per model over every task, most tokens first. */
+    byModel: WorklogReportModel[]
+    /** Added: per provider over every task, most tokens first. */
+    byProvider: WorklogReportModel[]
+  }
 }
 
 export interface WorklogReportQuery {
@@ -86,14 +118,77 @@ export function worklogReport(
   )
   const worked = collectWorklog(wanted, startOf(from), startOf(addDays(to, 1)), sources)
 
+  const modelRows = (
+    lines: Map<string, WorklogReportModel>,
+    key: string,
+    provider: string,
+    model: string,
+    line: {
+      input: number
+      output: number
+      cacheWrite: number
+      cacheRead: number
+      calls: number
+      maxContext: number
+    }
+  ): void => {
+    const row = lines.get(key) ?? {
+      ...emptyUsage(),
+      provider,
+      model,
+      tokens: 0
+    }
+    row.input += line.input
+    row.output += line.output
+    row.cacheWrite += line.cacheWrite
+    row.cacheRead += line.cacheRead
+    row.calls += line.calls
+    row.maxContext = Math.max(row.maxContext, line.maxContext)
+    row.weighted += weightedUsage(model, line)
+    row.tokens += line.input + line.output + line.cacheWrite
+    lines.set(key, row)
+  }
+  const byTokens = (a: WorklogReportModel, b: WorklogReportModel): number =>
+    b.tokens - a.tokens || a.provider.localeCompare(b.provider) || a.model.localeCompare(b.model)
+  const overallModels = new Map<string, WorklogReportModel>()
+  const overallProviders = new Map<string, WorklogReportModel>()
+  const overall = emptyUsage()
+
   const rows = worked.map((task): WorklogReportTask => {
-    const byDay = new Map<string, { tokens: number; ids: Set<string> }>()
+    const byDay = new Map<string, { tokens: number; ids: Set<string>; usage: UsageTotals }>()
+    const models = new Map<string, WorklogReportModel>()
+    const usage = emptyUsage()
     const ids = new Set<string>()
     let tokens = 0
     for (const entry of task.sessions) {
-      const day = byDay.get(entry.day) ?? { tokens: 0, ids: new Set<string>() }
+      const day = byDay.get(entry.day) ?? {
+        tokens: 0,
+        ids: new Set<string>(),
+        usage: emptyUsage()
+      }
       day.tokens += entry.tokens
       day.ids.add(entry.sessionId)
+      const entryUsage = usageOfDay(entry)
+      for (const target of [day.usage, usage, overall]) {
+        target.input += entryUsage.input
+        target.output += entryUsage.output
+        target.cacheWrite += entryUsage.cacheWrite
+        target.cacheRead += entryUsage.cacheRead
+        target.calls += entryUsage.calls
+        target.weighted += entryUsage.weighted
+        target.maxContext = Math.max(target.maxContext, entryUsage.maxContext)
+      }
+      for (const line of entry.usage ?? []) {
+        modelRows(models, `${line.provider}\u0000${line.model}`, line.provider, line.model, line)
+        modelRows(
+          overallModels,
+          `${line.provider}\u0000${line.model}`,
+          line.provider,
+          line.model,
+          line
+        )
+        modelRows(overallProviders, line.provider, line.provider, '', line)
+      }
       byDay.set(entry.day, day)
       ids.add(entry.sessionId)
       tokens += entry.tokens
@@ -106,7 +201,15 @@ export function worklogReport(
       sessions: ids.size,
       days: [...byDay]
         .sort(([a], [b]) => a.localeCompare(b))
-        .map(([day, value]) => ({ day, tokens: value.tokens, sessions: value.ids.size }))
+        .map(([day, value]) => ({
+          day,
+          tokens: value.tokens,
+          sessions: value.ids.size,
+          usage: value.usage
+        })),
+      usage,
+      models: [...models.values()].sort(byTokens),
+      context: task.context ?? []
     }
   })
   rows.sort(
@@ -118,7 +221,10 @@ export function worklogReport(
     tasks: rows,
     total: {
       tokens: rows.reduce((sum, row) => sum + row.tokens, 0),
-      sessions: rows.reduce((sum, row) => sum + row.sessions, 0)
+      sessions: rows.reduce((sum, row) => sum + row.sessions, 0),
+      usage: overall,
+      byModel: [...overallModels.values()].sort(byTokens),
+      byProvider: [...overallProviders.values()].sort(byTokens)
     }
   }
 }
