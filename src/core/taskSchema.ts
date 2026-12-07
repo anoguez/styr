@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { AGENT_STATES, AGENT_WAITS } from './agentState.js'
+import { clampOfficeAgents, DEFAULT_OFFICE_AGENTS } from './officeSize.js'
 import { INBOX_GROUPS, INBOX_KINDS, PULL_REQUEST_STATES } from './inbox.js'
 import {
   ANSI_COLOURS,
@@ -328,6 +329,7 @@ export const settingsSchema = z.object({
       nativeTerminal: z.boolean().default(false),
       worklog: z.boolean().default(false),
       office: z.boolean().default(false),
+      officeAgents: z.preprocess(clampOfficeAgents, z.number()).default(DEFAULT_OFFICE_AGENTS),
       remoteWorkspaces: z.boolean().default(false)
     })
     .default({
@@ -335,6 +337,7 @@ export const settingsSchema = z.object({
       nativeTerminal: false,
       worklog: false,
       office: false,
+      officeAgents: DEFAULT_OFFICE_AGENTS,
       remoteWorkspaces: false
     }),
   taskDefaults: z

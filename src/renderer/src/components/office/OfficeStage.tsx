@@ -39,7 +39,8 @@ export function OfficeStage({
   onSelect,
   now,
   timeOfDay,
-  canvasRef
+  canvasRef,
+  onCanvasClick
 }: {
   cast: OfficeCast
   /** Tasks per board column, for the canvas's label. */
@@ -49,6 +50,8 @@ export function OfficeStage({
   now: Date
   timeOfDay: 'day' | 'night'
   canvasRef: RefObject<HTMLCanvasElement | null>
+  /** A click on the picture itself, in scene pixels: how a resident, who wanders, is picked. */
+  onCanvasClick?: (x: number, y: number) => void
 }): ReactNode {
   const fit = useRef<HTMLDivElement>(null)
   const [scale, setScale] = useState(3)
@@ -95,6 +98,14 @@ export function OfficeStage({
           aria-label={`${sceneLabel(cast)}. Wall board: ${boardLabel(board)}`}
           className="block size-full"
           style={{ imageRendering: 'pixelated' }}
+          onClick={(event) => {
+            const box = event.currentTarget.getBoundingClientRect()
+            if (box.width <= 0 || box.height <= 0) return
+            onCanvasClick?.(
+              ((event.clientX - box.left) / box.width) * SCENE_W,
+              ((event.clientY - box.top) / box.height) * SCENE_H
+            )
+          }}
         />
         <div aria-hidden className="of-scanlines" />
 
@@ -149,7 +160,8 @@ export function OfficeStage({
       </div>
       {cast.agents.length === 0 ? (
         <p className="pointer-events-none absolute inset-x-0 bottom-3 m-0 text-center text-[12px] text-dim">
-          Nobody is in the office yet. Start an agent on a task and it takes a desk here.
+          Quiet office: nobody is working. Start an agent on a task and one of the team takes a
+          desk.
         </p>
       ) : null}
     </div>

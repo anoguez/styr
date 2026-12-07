@@ -27,16 +27,24 @@ const PHRASE: Record<OfficeState, (n: number) => string> = {
 }
 
 /** The canvas's accessible name, from the real counts: "Pixel office: 3 agents: one waiting on you, …". */
-export function sceneLabel(cast: Pick<OfficeCast, 'agents' | 'overflow'>): string {
+export function sceneLabel(
+  cast: Pick<OfficeCast, 'agents' | 'overflow'> & Partial<Pick<OfficeCast, 'residents'>>
+): string {
   const total = cast.agents.length
-  if (total === 0) return 'Pixel office: nobody is here yet'
+  const off = cast.residents?.length ?? 0
+  const offDuty = off > 0 ? `, ${word(off)} off duty` : ''
+  if (total === 0) {
+    return off > 0
+      ? `Pixel office: nobody is working, ${word(off)} off duty`
+      : 'Pixel office: nobody is here yet'
+  }
   const counts = new Map<OfficeState, number>()
   for (const agent of cast.agents) counts.set(agent.state, (counts.get(agent.state) ?? 0) + 1)
   const parts = (Object.keys(PHRASE) as OfficeState[])
     .filter((state) => counts.has(state))
     .map((state) => PHRASE[state](counts.get(state)!))
   const more = cast.overflow > 0 ? `, ${word(cast.overflow)} without a desk` : ''
-  return `Pixel office: ${word(total)} agent${total === 1 ? '' : 's'}, ${parts.join(', ')}${more}`
+  return `Pixel office: ${word(total)} agent${total === 1 ? '' : 's'}, ${parts.join(', ')}${more}${offDuty}`
 }
 
 /** The wall board in words, in the board's own column order and names: "Backlog 2, In Progress 1, …". */

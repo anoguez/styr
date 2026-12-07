@@ -64,6 +64,8 @@ function agent(taskId: string, state: OfficeState, extra: Partial<OfficeAgent> =
 }
 const castOf = (...agents: OfficeAgent[]): OfficeCast => ({
   agents,
+  size: OFFICE_DESKS,
+  residents: [],
   seated: agents.slice(0, OFFICE_DESKS),
   overflow: Math.max(0, agents.length - OFFICE_DESKS)
 })
@@ -179,9 +181,9 @@ describe('Office', () => {
       })
     )
     expect(byLabel('Selected agent')).toBeNull()
-    expect(host.textContent).toContain('0 agents · 6 desks')
-    expect(host.textContent).toContain('Nobody is in the office yet')
-    expect(host.textContent).toContain('No agents yet')
+    expect(host.textContent).toContain('0 agents · 6 in the office')
+    expect(host.textContent).toContain('Quiet office')
+    expect(host.textContent).toContain('No agents working')
   })
 
   it('has no LAB banner and no Studio card', () => {
@@ -272,7 +274,7 @@ describe('OfficeStage', () => {
     expect(button.getAttribute('aria-pressed')).toBe('true')
     stage(castOf(), undefined)
     expect(host.querySelectorAll('button')).toHaveLength(0)
-    expect(host.textContent).toContain('Nobody is in the office yet')
+    expect(host.textContent).toContain('Quiet office')
   })
 })
 
@@ -280,6 +282,7 @@ describe('OfficeRoster', () => {
   it('shows an idle agent with no task and no task id', () => {
     render(
       createElement(OfficeRoster, {
+        residents: [],
         agents: [agent('T1', 'idle', { taskId: undefined, title: 'Claude' })],
         selectedId: undefined,
         onSelect: vi.fn()
@@ -294,7 +297,14 @@ describe('OfficeRoster', () => {
     const agents = Array.from({ length: 8 }, (_, i) =>
       agent(`T${i}`, i === 0 ? 'waiting' : 'working')
     )
-    render(createElement(OfficeRoster, { agents, selectedId: 'chat-T0', onSelect: vi.fn() }))
+    render(
+      createElement(OfficeRoster, {
+        residents: [],
+        agents,
+        selectedId: 'chat-T0',
+        onSelect: vi.fn()
+      })
+    )
     expect(host.querySelectorAll('button')).toHaveLength(8)
     expect(host.textContent).toContain('Needs you')
   })
@@ -360,6 +370,7 @@ describe('ExperimentalSection', () => {
         nativeTerminal: false,
         worklog: true,
         office: false,
+        officeAgents: 6,
         remoteWorkspaces: false
       }
     } as Settings
@@ -376,5 +387,91 @@ describe('ExperimentalSection', () => {
     expect(host.textContent).toContain('Adds an Office tab to the header.')
     click(toggle)
     expect(patch).toHaveBeenCalledWith({ experimental: { ...draft.experimental, office: true } })
+  })
+})
+
+describe('residents and the team size', () => {
+  const residents = (n: number): OfficeCast['residents'] =>
+    Array.from({ length: n }, (_, index) => ({
+      agentId: `resident:${index}`,
+      index,
+      title: `Teammate ${index + 1}`
+    }))
+  const quiet = (n: number): OfficeCast => ({ ...castOf(), size: n, residents: residents(n) })
+
+  it('shows the size picker only while Office is on, and clamps what it patches', () => {
+    vi.stubGlobal('api', {
+      terminal: {
+        engineAvailability: () => Promise.resolve({ present: false }),
+        engineEnvironment: () => Promise.resolve(null)
+      }
+    })
+    const patch = vi.fn()
+    const experimental = {
+      externalSources: false,
+      nativeTerminal: false,
+      worklog: false,
+      office: false,
+      officeAgents: 6,
+      remoteWorkspaces: false
+    }
+    render(createElement(ExperimentalSection, { draft: { experimental } as Settings, patch }))
+    expect(byLabel('Office: number of agents')).toBeNull()
+    render(
+      createElement(ExperimentalSection, {
+        draft: { experimental: { ...experimental, office: true, officeAgents: 99 } } as Settings,
+        patch
+      })
+    )
+    const group = byLabel('Office: number of agents')!
+    const options = [...group.querySelectorAll('[role="radio"]')]
+    expect(options.map((o) => o.textContent)).toEqual(['1', '2', '3', '4', '5', '6'])
+    expect(options[5]!.getAttribute('aria-checked')).toBe('true') // 99 reads as 6
+    click(options[2])
+    expect(patch).toHaveBeenCalledWith({
+      experimental: { ...experimental, office: true, officeAgents: 3 }
+    })
+  })
+
+  it('shows an Off duty note for a resident, with nothing to act on', () => {
+    const onAction = vi.fn()
+    render(
+      createElement(Office, {
+        office: data(quiet(3)),
+        diffTaskIds: new Set<string>(),
+        onAction
+      })
+    )
+    expect(byLabel('Selected agent')).toBeNull()
+    expect(byLabel('Selected resident')).toBeNull()
+    const entry = [...byLabel('Team')!.querySelectorAll('button')].find((b) =>
+      b.textContent?.includes('Teammate 2')
+    )!
+    click(entry)
+    const panel = byLabel('Selected resident')!
+    expect(panel.textContent).toContain('Off duty')
+    expect(panel.querySelectorAll('button')).toHaveLength(0)
+    expect(host.textContent).toContain('0 agents · 3 in the office')
+    expect(onAction).not.toHaveBeenCalled()
+  })
+
+  it('lists residents after the agents and names a quiet office in the canvas label', () => {
+    render(
+      createElement(Office, {
+        office: data({ ...castOf(agent('A', 'working')), size: 3, residents: residents(2) }),
+        diffTaskIds: new Set<string>(),
+        onAction: vi.fn()
+      })
+    )
+    const names = [...byLabel('Team')!.querySelectorAll('button')].map((b) => b.textContent)
+    expect(names).toHaveLength(3)
+    expect(names[0]).toContain('Title of A')
+    expect(names[2]).toContain('Teammate 2')
+    expect(host.textContent).toContain('1 agent · 3 in the office')
+    expect(host.querySelector('canvas[role="img"]')!.getAttribute('aria-label')).toContain(
+      'two off duty'
+    )
+    // No task: a resident is not an agent, so the panel keeps the real one selected.
+    expect(byLabel('Selected agent')!.textContent).toContain('Title of A')
   })
 })

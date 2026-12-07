@@ -143,12 +143,62 @@ describe('officeStateOf', () => {
 
 describe('buildOffice', () => {
   it('is empty with no agents at all', () => {
-    expect(buildOffice(input([task('A', { agentSession: undefined })]))).toEqual({
-      agents: [],
-      seated: [],
-      overflow: 0
+    for (const cast of [
+      buildOffice(input([task('A', { agentSession: undefined })])),
+      buildOffice(input([]))
+    ]) {
+      expect(cast.agents).toEqual([])
+      expect(cast.seated).toEqual([])
+      expect(cast.overflow).toBe(0)
+    }
+  })
+
+  describe('residents', () => {
+    const active = (n: number): Task[] =>
+      Array.from({ length: n }, (_, i) => task(`T${i}`, { agentSession: undefined })).map((t, i) =>
+        task(t.id, { agentSession: { provider: 'claude', id: `chat-${i}` } })
+      )
+    const live = (n: number): AgentStatus[] =>
+      Array.from({ length: n }, (_, i) => status(`T${i}`, 'working'))
+
+    it('fills a quiet office with the whole team, default 6, none at a desk', () => {
+      const cast = buildOffice(input([]))
+      expect(cast.size).toBe(6)
+      expect(cast.seated).toEqual([])
+      expect(cast.residents.map((r) => r.agentId)).toEqual(
+        [0, 1, 2, 3, 4, 5].map((i) => `resident:${i}`)
+      )
     })
-    expect(buildOffice(input([]))).toEqual({ agents: [], seated: [], overflow: 0 })
+
+    it('gives a desk to each real agent and keeps N people in all', () => {
+      const cast = buildOffice(input(active(2), { size: 4 }, live(2)))
+      expect(cast.seated).toHaveLength(2)
+      expect(cast.residents).toHaveLength(2)
+      expect(cast.agents).toHaveLength(2) // residents are never agents
+      expect(cast.seated.length + cast.residents.length).toBe(4)
+    })
+
+    it('hands the lowest resident ids to whoever stays, so looks are stable', () => {
+      const one = buildOffice(input(active(1), { size: 6 }, live(1)))
+      const none = buildOffice(input([], { size: 6 }))
+      expect(one.residents.map((r) => r.index)).toEqual([0, 1, 2, 3, 4])
+      expect(none.residents.slice(0, 5)).toEqual(one.residents)
+    })
+
+    it('has no residents when the agents fill the team, and overflows past it', () => {
+      const cast = buildOffice(input(active(5), { size: 3 }, live(5)))
+      expect(cast.residents).toEqual([])
+      expect(cast.seated).toHaveLength(3)
+      expect(cast.overflow).toBe(2)
+      expect(cast.agents).toHaveLength(5)
+    })
+
+    it('clamps a bad size to 1..6', () => {
+      expect(buildOffice(input([], { size: 0 })).size).toBe(1)
+      expect(buildOffice(input([], { size: 99 })).size).toBe(6)
+      expect(buildOffice(input([], { size: Number.NaN })).size).toBe(6)
+      expect(buildOffice(input([], { size: 2.6 })).size).toBe(3)
+    })
   })
 
   it('sorts by what needs the owner first', () => {

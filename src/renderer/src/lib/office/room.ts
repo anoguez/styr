@@ -4,7 +4,7 @@ import { K, shade, type Px } from './sprites.js'
 
 /**
  * The room of the 16-bit scene (the design's `draw`, up to the desks): carpet, wallpaper, window,
- * whiteboard, clock, plant, door, kitchenette, fridge, rug, café table, sofa. Two cached layers
+ * whiteboard, clock, plant, door, kitchenette, fridge, rug, café table, sofa, water cooler. Two cached layers
  * (`drawBack`, `drawFront`) hold what never moves; `drawSkyMotion` and `drawSteam` are the moving
  * parts. Only the whiteboard's notes and the "+N" sign are data, and both are the real counts.
  */
@@ -263,6 +263,13 @@ export function drawFront(px: Px, board: Board, overflow: number): void {
   px(K, 79, 68, 1, 8)
   px('#f9f871', 67, 53, 7, 6)
   px('#c9c84f', 68, 55, 5, 1)
+  // water cooler: a bottle on a cabinet, by the break area
+  box(px, 105, 72, 14, 20, '#c8ced6', '#e6eaef', '#9aa4b0')
+  px('#5f8df7', 109, 78, 2, 2)
+  px('#e06c75', 113, 78, 2, 2)
+  px(K, 108, 83, 8, 2)
+  box(px, 107, 54, 10, 18, '#7fb7c9', '#bfe3ee', '#4f8aa0')
+  px(K, 106, 52, 12, 3)
   // menu board on the wall
   box(px, 83, 10, 17, 16, '#14293f', null, '#0f2033')
   px('#eaedf0', 85, 13, 10, 1)

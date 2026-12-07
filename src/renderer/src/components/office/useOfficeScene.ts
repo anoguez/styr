@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import {
   drawPortrait,
   OfficeScene,
+  residentAtPoint,
   type Ctx2D,
   type SceneAgent,
   type SceneModel
@@ -47,11 +48,12 @@ export function useOfficeScene({
   sceneRef: RefObject<HTMLCanvasElement | null>
   portraitRef: RefObject<HTMLCanvasElement | null>
   model: SceneModel
-  portrait: SceneAgent | undefined
-}): void {
+  portrait: (Pick<SceneAgent, 'agentId'> & Partial<Pick<SceneAgent, 'provider'>>) | undefined
+}): { pick: (x: number, y: number) => string | undefined } {
   const reduced = useReducedMotion()
   const visible = useWindowVisible()
-  const latest = useRef({ model, portrait })
+  const withStill = useMemo(() => ({ ...model, still: reduced }), [model, reduced])
+  const latest = useRef({ model: withStill, portrait })
   const frame = useRef(0)
   const scene = useRef<OfficeScene | null>(null)
 
@@ -68,12 +70,12 @@ export function useOfficeScene({
   }
   const paintRef = useRef(paint)
   useEffect(() => {
-    latest.current = { model, portrait }
+    latest.current = { model: withStill, portrait }
     paintRef.current = paint
     // A new model (or pick) is drawn right away, in step with whichever frame the clock is on.
     if (visible) paint()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `paint` only reads refs
-  }, [model, portrait, visible])
+  }, [withStill, portrait, visible])
 
   useEffect(() => {
     // The canvas may be remounted by React: a new context needs a new scene.
@@ -94,4 +96,12 @@ export function useOfficeScene({
     loop.start()
     return () => loop.stop()
   }, [reduced, visible])
+
+  // The resident under a click, from the scene's own wander at the frame it is on.
+  const pick = useCallback(
+    (x: number, y: number): string | undefined =>
+      residentAtPoint(latest.current.model, frame.current, x, y)?.agentId,
+    []
+  )
+  return { pick }
 }

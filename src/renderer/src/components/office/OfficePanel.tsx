@@ -1,5 +1,10 @@
 import type { ReactNode, RefObject } from 'react'
-import { OFFICE_STATE_LABELS, type OfficeAgent } from '@core/office.js'
+import {
+  OFF_DUTY_NOTE,
+  OFFICE_STATE_LABELS,
+  type OfficeAgent,
+  type OfficeResident
+} from '@core/office.js'
 import {
   OFFICE_ACTION_LABELS,
   OFFICE_TONE,
@@ -94,6 +99,45 @@ export function OfficePanel({
           {OFFICE_ACTION_LABELS[secondary]}
         </Button>
       </div>
+    </section>
+  )
+}
+
+/** A resident: someone with no task, so a note and nothing to act on. */
+export function OfficeOffDutyPanel({
+  resident,
+  portraitRef
+}: {
+  resident: OfficeResident
+  portraitRef?: RefObject<HTMLCanvasElement | null>
+}): ReactNode {
+  return (
+    <section
+      aria-label="Selected resident"
+      className="flex flex-col gap-3 rounded-xl border border-edge-strong bg-surface p-3.5"
+    >
+      <div className="flex items-center gap-3">
+        <canvas
+          ref={portraitRef}
+          width={24}
+          height={24}
+          aria-hidden
+          className="size-12 shrink-0 rounded-[10px] border border-edge bg-chrome"
+          style={{ imageRendering: 'pixelated' }}
+        />
+        <div className="flex min-w-0 flex-col gap-1">
+          <span
+            className={`flex items-center gap-1.5 text-[12.5px] font-medium ${OFFICE_TONE.idle}`}
+          >
+            <span aria-hidden className="size-[7px] rounded-full bg-current" />
+            Off duty
+          </span>
+          <span className="text-[13px] font-semibold text-ink">{resident.title}</span>
+        </div>
+      </div>
+      <p className="m-0 rounded-lg border border-edge bg-chrome px-2.5 py-2 text-[12.5px] leading-[1.45] text-ink">
+        {OFF_DUTY_NOTE}
+      </p>
     </section>
   )
 }

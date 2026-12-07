@@ -26,6 +26,7 @@ function source(overrides: Partial<PaletteSource> = {}): PaletteSource {
       nativeTerminal: false,
       worklog: false,
       office: false,
+      officeAgents: 6,
       remoteWorkspaces: false
     },
     bindings: DEFAULT_SHORTCUTS,
@@ -70,6 +71,7 @@ describe('buildCommandEntries', () => {
           nativeTerminal: false,
           worklog: true,
           office: true,
+          officeAgents: 6,
           remoteWorkspaces: false
         }
       }),
@@ -189,6 +191,7 @@ describe('buildCommandEntries', () => {
           nativeTerminal: false,
           worklog: false,
           office: false,
+          officeAgents: 6,
           remoteWorkspaces: false
         }
       }),
@@ -221,6 +224,7 @@ describe('buildCommandEntries', () => {
             nativeTerminal: false,
             worklog: false,
             office: false,
+            officeAgents: 6,
             remoteWorkspaces: true
           }
         }),
