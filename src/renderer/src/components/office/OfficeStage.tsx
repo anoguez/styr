@@ -7,7 +7,7 @@ import {
   type RefObject
 } from 'react'
 import { deskLabel, type OfficeAgent, type OfficeCast } from '@core/office.js'
-import { OFFICE_TONE, hasAskBubble } from '../../lib/officeView.js'
+import { OFFICE_TONE, hasAskBubble, isPrimaryClick } from '../../lib/officeView.js'
 import { bubbleArea, coffeeArea, coffeeX, deskArea, type Area } from '../../lib/office/layout.js'
 import { SCENE_H, SCENE_W } from '../../lib/office/scene.js'
 import { boardLabel, nextDesk, sceneLabel, sceneScale } from '../../lib/office/view.js'
@@ -39,7 +39,6 @@ export function OfficeStage({
   onSelect,
   onOpenChat,
   onOpenTask,
-  onClear,
   now,
   timeOfDay,
   canvasRef,
@@ -52,10 +51,8 @@ export function OfficeStage({
   onSelect: (agentId: string) => void
   /** Double-click or Enter on an agent: their chat. */
   onOpenChat?: (agent: OfficeAgent) => void
-  /** A modifier-click (⌘ or Ctrl) on an agent: their task. */
+  /** A primary-modifier click on an agent: their task. */
   onOpenTask?: (agent: OfficeAgent) => void
-  /** Esc: clear the pick. */
-  onClear?: () => void
   now: Date
   timeOfDay: 'day' | 'night'
   canvasRef: RefObject<HTMLCanvasElement | null>
@@ -87,9 +84,6 @@ export function OfficeStage({
     <div
       ref={fit}
       className="relative grid min-h-0 min-w-0 flex-1 place-items-center overflow-hidden"
-      onKeyDown={(event) => {
-        if (event.key === 'Escape') onClear?.()
-      }}
     >
       <div
         className="of-pixel-box relative"
@@ -147,10 +141,12 @@ export function OfficeStage({
               aria-label={deskLabel(agent)}
               data-desk={index}
               onClick={(event) => {
-                if ((event.metaKey || event.ctrlKey) && agent.taskId) onOpenTask?.(agent)
+                if (isPrimaryClick(event) && agent.taskId) onOpenTask?.(agent)
                 else onSelect(agent.agentId)
               }}
-              onDoubleClick={() => onOpenChat?.(agent)}
+              onDoubleClick={(event) => {
+                if (!isPrimaryClick(event)) onOpenChat?.(agent)
+              }}
               onKeyDown={(event) => {
                 if (event.key === 'Enter') {
                   event.preventDefault()
@@ -195,7 +191,7 @@ export function OfficeStage({
             <button
               key={`ask-${agent.agentId}`}
               type="button"
-              aria-label={`${agent.taskId} is waiting on you: select to answer`}
+              aria-label={`Answer ${agent.title}`}
               onClick={() => onSelect(agent.agentId)}
               className="absolute z-[3] cursor-pointer border-0 bg-transparent p-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ink"
               style={{ left: px(area.x), top: px(area.y), width: px(area.w), height: px(area.h) }}

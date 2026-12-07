@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { deskAction, hasAskBubble, officeActions } from './officeView.js'
+import { setPrimaryModifier } from '@core/shortcuts.js'
+import { deskAction, isPrimaryClick, hasAskBubble, officeActions } from './officeView.js'
 
 describe('officeActions', () => {
   it('offers only the terminal for an agent with no task, even while it asks', () => {
@@ -39,5 +40,20 @@ describe('hasAskBubble', () => {
     expect(hasAskBubble({ state: 'waiting', taskId: 'T' })).toBe(true)
     expect(hasAskBubble({ state: 'waiting', taskId: undefined })).toBe(false)
     expect(hasAskBubble({ state: 'working', taskId: 'T' })).toBe(false)
+  })
+})
+
+describe('isPrimaryClick', () => {
+  it('follows the platform’s primary modifier', () => {
+    try {
+      setPrimaryModifier('meta')
+      expect(isPrimaryClick({ metaKey: true, ctrlKey: false })).toBe(true)
+      expect(isPrimaryClick({ metaKey: false, ctrlKey: true })).toBe(false)
+      setPrimaryModifier('ctrl')
+      expect(isPrimaryClick({ metaKey: false, ctrlKey: true })).toBe(true)
+      expect(isPrimaryClick({ metaKey: true, ctrlKey: false })).toBe(false)
+    } finally {
+      setPrimaryModifier('meta')
+    }
   })
 })

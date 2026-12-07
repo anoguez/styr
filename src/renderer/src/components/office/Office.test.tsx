@@ -14,6 +14,7 @@ import { OfficeStage } from './OfficeStage.js'
 import { OfficeTicker } from './OfficeTicker.js'
 import { deskArea } from '../../lib/office/layout.js'
 import { SCENE_H, SCENE_W } from '../../lib/office/scene.js'
+import { setPrimaryModifier } from '@core/shortcuts.js'
 import { sceneScale } from '../../lib/office/view.js'
 
 declare global {
@@ -312,36 +313,38 @@ describe('acting from the room', () => {
       ),
       { onSelect }
     )
-    const bubbles = [...host.querySelectorAll('button[aria-label$="select to answer"]')]
-    expect(bubbles.map((b) => b.getAttribute('aria-label'))).toEqual([
-      'A is waiting on you: select to answer'
-    ])
+    const bubbles = [...host.querySelectorAll('button[aria-label^="Answer "]')]
+    expect(bubbles.map((b) => b.getAttribute('aria-label'))).toEqual(['Answer Title of A'])
     click(bubbles[0])
     expect(onSelect).toHaveBeenCalledWith('chat-A')
   })
 
-  it('opens the chat on double-click and on Enter, and the task on a ⌘/Ctrl-click', () => {
+  it('opens the chat on double-click and on Enter, and the task on a primary-modifier click', () => {
     const onSelect = vi.fn()
     const onOpenChat = vi.fn()
     const onOpenTask = vi.fn()
+    setPrimaryModifier('meta')
     mount(castOf(agent('A', 'working')), { onSelect, onOpenChat, onOpenTask })
     act(() => {
       desk(0).dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
     })
     expect(onOpenChat).toHaveBeenCalledTimes(1)
+    act(() => {
+      desk(0).dispatchEvent(new MouseEvent('dblclick', { bubbles: true, metaKey: true }))
+    })
+    expect(onOpenChat).toHaveBeenCalledTimes(1)
     key(desk(0), 'Enter')
     expect(onOpenChat).toHaveBeenCalledTimes(2)
     act(() => {
-      desk(0).dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }))
+      desk(0).dispatchEvent(new MouseEvent('click', { bubbles: true, metaKey: true }))
     })
     expect(onOpenTask).toHaveBeenCalledWith(expect.objectContaining({ taskId: 'A' }))
     click(desk(0))
     expect(onSelect).toHaveBeenLastCalledWith('chat-A')
   })
 
-  it('moves focus between desks with the arrow keys and clears the pick with Esc', () => {
-    const onClear = vi.fn()
-    mount(castOf(agent('A', 'working'), agent('B', 'working'), agent('C', 'working')), { onClear })
+  it('moves focus between desks with the arrow keys', () => {
+    mount(castOf(agent('A', 'working'), agent('B', 'working'), agent('C', 'working')))
     desk(0).focus()
     key(desk(0), 'ArrowRight')
     expect(document.activeElement).toBe(desk(1))
@@ -349,8 +352,18 @@ describe('acting from the room', () => {
     expect(document.activeElement).toBe(desk(2))
     key(desk(2), 'ArrowLeft')
     expect(document.activeElement).toBe(desk(1))
-    key(desk(1), 'Escape')
-    expect(onClear).toHaveBeenCalled()
+  })
+
+  it('gives residents no button and no bubble', () => {
+    const cast = {
+      ...castOf(),
+      residents: [
+        { agentId: 'resident:0', title: 'Off duty' },
+        { agentId: 'resident:1', title: 'Off duty' }
+      ]
+    } as unknown as OfficeCast
+    mount(cast)
+    expect(host.querySelectorAll('button')).toHaveLength(0)
   })
 
   it('answers from the Office: the bubble selects the agent, whose primary action is the chat', () => {
@@ -365,7 +378,7 @@ describe('acting from the room', () => {
     // the most urgent agent is already picked; pick the other one, Esc drops the pick, back to the default
     click(desk(0))
     expect(byLabel('Selected agent')!.textContent).toContain('Title of A')
-    click(host.querySelector('button[aria-label^="B is waiting"]'))
+    click(host.querySelector('button[aria-label="Answer Title of B"]'))
     expect(byLabel('Selected agent')!.textContent).toContain('Title of B')
     click(buttonWith('Open terminal'))
     expect(onAction).toHaveBeenCalledWith('terminal', expect.objectContaining({ taskId: 'B' }))
@@ -373,7 +386,7 @@ describe('acting from the room', () => {
     expect(onAction).toHaveBeenLastCalledWith('terminal', expect.objectContaining({ taskId: 'A' }))
     click(desk(1))
     expect(byLabel('Selected agent')!.textContent).toContain('Title of B')
-    key(desk(1), 'Escape')
+    key(document.body, 'Escape') // focus outside the stage, as after a canvas click
     expect(byLabel('Selected agent')!.textContent).toContain('Title of A')
   })
 })

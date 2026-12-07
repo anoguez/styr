@@ -1,4 +1,5 @@
 import type { OfficeAgent, OfficeState } from '@core/office.js'
+import { usesControlAsPrimary } from '@core/shortcuts.js'
 
 /** One colour per office state, from the app's tokens (dark-safe, like `agentTone`). */
 export const OFFICE_TONE: Record<OfficeState, string> = {
@@ -76,4 +77,9 @@ export function deskAction(
 /** Whether an agent shows the "!" bubble the owner can click: sitting, waiting on them, with a task. */
 export function hasAskBubble(agent: Pick<OfficeAgent, 'state' | 'taskId'>): boolean {
   return agent.state === 'waiting' && Boolean(agent.taskId)
+}
+
+/** Whether a click carries the platform's primary modifier (the one `setPrimaryModifier` set), alone. */
+export function isPrimaryClick(event: Pick<MouseEvent, 'metaKey' | 'ctrlKey'>): boolean {
+  return usesControlAsPrimary() ? event.ctrlKey : event.metaKey
 }

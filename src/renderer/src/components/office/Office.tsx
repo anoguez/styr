@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { timeOfDay, type OfficeAgent } from '@core/office.js'
 import type { OfficeData } from '../../hooks/useOffice.js'
 import { deskAction, type OfficeActionId } from '../../lib/officeView.js'
@@ -31,6 +31,15 @@ export function Office({
     ? undefined
     : (cast.agents.find((agent) => agent.agentId === picked) ?? cast.agents[0])
   const selectedId = resident?.agentId ?? selected?.agentId
+
+  // Esc clears the pick wherever focus is, a canvas click included (it leaves focus outside the stage).
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape' && !event.defaultPrevented) setPicked(undefined)
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [])
 
   const night = timeOfDay(now) === 'night'
   const sceneRef = useRef<HTMLCanvasElement>(null)
@@ -66,7 +75,6 @@ export function Office({
             const action = deskAction(agent, 'task')
             if (action) onAction(action, agent)
           }}
-          onClear={() => setPicked(undefined)}
           onCanvasClick={(x, y) => {
             const id = pick(x, y)
             if (id) setPicked(id)
