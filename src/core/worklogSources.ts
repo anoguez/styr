@@ -10,12 +10,38 @@ import type {
   TranscriptUsage,
   TranscriptUsageReader
 } from './providers/types.js'
-import type { Task, WorklogSessionDay, WorklogTask } from './types.js'
+import type {
+  Task,
+  WorklogContext,
+  WorklogModelUsage,
+  WorklogSessionDay,
+  WorklogTask
+} from './types.js'
 import { dayKey } from './worklog.js'
 
 export interface WorklogSourcePorts {
   /** The model calls a conversation's transcript records; undefined once the transcript is gone. */
   sessionUsage(provider: AgentProviderId, sessionId: string): TranscriptUsage[] | undefined
+}
+
+/** How many points one session's context series keeps. */
+export const CONTEXT_POINTS = 48
+
+/** The tokens one call carried in its context window. */
+export function contextOf(call: TranscriptUsage): number {
+  return call.input + call.cacheRead + call.cacheWrite
+}
+
+/** `values` thinned to at most `limit` points, each the largest of its chunk so peaks stay. */
+export function thinPoints(values: readonly number[], limit: number = CONTEXT_POINTS): number[] {
+  if (values.length <= limit) return [...values]
+  const out: number[] = []
+  for (let index = 0; index < limit; index++) {
+    const start = Math.floor((index * values.length) / limit)
+    const end = Math.floor(((index + 1) * values.length) / limit)
+    out.push(Math.max(...values.slice(start, Math.max(end, start + 1))))
+  }
+  return out
 }
 
 /**
@@ -36,6 +62,7 @@ export function collectWorklog(
     .map((task) => {
       const seen = new Set<string>()
       const sessions: WorklogSessionDay[] = []
+      const context: WorklogContext[] = []
       for (const session of task.sessions) {
         const calls = ports.sessionUsage(session.provider, session.id)
         if (!calls) {
@@ -44,7 +71,11 @@ export function collectWorklog(
             sessions.push({ day: dayKey(started), sessionId: session.id, tokens: 0 })
           continue
         }
-        const byDay = new Map<string, number>()
+        const byDay = new Map<
+          string,
+          { tokens: number; maxContext: number; models: Map<string, WorklogModelUsage> }
+        >()
+        const contexts: { at: number; carried: number }[] = []
         for (const call of calls) {
           if (call.id) {
             if (seen.has(call.id)) continue
@@ -52,11 +83,52 @@ export function collectWorklog(
           }
           if (!within(call.at)) continue
           const day = dayKey(call.at)
-          byDay.set(day, (byDay.get(day) ?? 0) + call.tokens)
+          const entry = byDay.get(day) ?? { tokens: 0, maxContext: 0, models: new Map() }
+          byDay.set(day, entry)
+          entry.tokens += call.tokens
+          const carried = contextOf(call)
+          entry.maxContext = Math.max(entry.maxContext, carried)
+          contexts.push({ at: call.at, carried })
+          const model = call.model ?? 'unknown'
+          const usage = entry.models.get(model) ?? {
+            provider: session.provider,
+            model,
+            input: 0,
+            output: 0,
+            cacheWrite: 0,
+            cacheRead: 0,
+            calls: 0,
+            maxContext: 0
+          }
+          usage.input += call.input
+          usage.output += call.output
+          usage.cacheWrite += call.cacheWrite
+          usage.cacheRead += call.cacheRead
+          usage.calls += 1
+          usage.maxContext = Math.max(usage.maxContext, carried)
+          entry.models.set(model, usage)
         }
-        for (const [day, tokens] of byDay) sessions.push({ day, sessionId: session.id, tokens })
+        for (const [day, entry] of byDay)
+          sessions.push({
+            day,
+            sessionId: session.id,
+            tokens: entry.tokens,
+            usage: [...entry.models.values()].sort((a, b) => a.model.localeCompare(b.model)),
+            maxContext: entry.maxContext
+          })
+        if (contexts.length > 0) {
+          // Subagent calls are appended after the session's own: put them back in time order.
+          const series = contexts.sort((a, b) => a.at - b.at).map((entry) => entry.carried)
+          context.push({
+            sessionId: session.id,
+            provider: session.provider,
+            calls: series.length,
+            max: Math.max(...series),
+            points: thinPoints(series)
+          })
+        }
       }
-      return { taskId: task.id, title: task.title, project: task.project, sessions }
+      return { taskId: task.id, title: task.title, project: task.project, sessions, context }
     })
     .filter((task) => task.sessions.length > 0)
 }

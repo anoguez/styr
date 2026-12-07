@@ -133,25 +133,6 @@ export function ProjectBreakdown({
           ))}
         </div>
       )}
-      {worklog.rows.length > 0 ? (
-        <div className="mt-auto flex flex-col gap-1.5 border-t border-edge pt-3">
-          <span className="text-[11px] font-semibold uppercase tracking-[0.04em] text-faint">
-            Top tasks
-          </span>
-          {worklog.rows.slice(0, 3).map((row) => (
-            <span
-              key={row.taskId}
-              className="flex min-w-0 items-baseline gap-2 text-[12px] text-dim"
-            >
-              <span className="shrink-0 font-mono text-[10.5px] text-faint">{row.taskId}</span>
-              <span className="min-w-0 flex-1 truncate">{row.title}</span>
-              <span className="shrink-0 font-mono text-[12px] font-semibold text-ink">
-                {formatTokens(row.tokens)}
-              </span>
-            </span>
-          ))}
-        </div>
-      ) : null}
     </section>
   )
 }

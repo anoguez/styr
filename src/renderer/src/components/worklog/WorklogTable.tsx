@@ -1,7 +1,37 @@
 import type { CSSProperties, ReactNode } from 'react'
-import { formatTokens, type Worklog, type WorklogBucket, type WorklogRow } from '@core/worklog.js'
+import {
+  formatTokens,
+  type UsageTotals,
+  type Worklog,
+  type WorklogBucket,
+  type WorklogGroupBy,
+  type WorklogRow,
+  type WorklogUsageGroup
+} from '@core/worklog.js'
 
 const TODAY_TINT = 'bg-accent/10'
+
+/** The usage columns after Tokens: exact counts sit in the tooltips, and in the copied table. */
+const USAGE_HEADS: { label: string; title: string; value: (usage: UsageTotals) => number }[] = [
+  { label: 'Input', title: 'Input tokens, cached input excluded', value: (u) => u.input },
+  { label: 'Output', title: 'Output tokens', value: (u) => u.output },
+  {
+    label: 'Cache wr.',
+    title: 'Cache write tokens (Codex reports none)',
+    value: (u) => u.cacheWrite
+  },
+  { label: 'Cache rd.', title: 'Cache read tokens, not in Tokens', value: (u) => u.cacheRead },
+  {
+    label: 'Max ctx',
+    title: 'Largest context one call carried: input + cache read + cache write',
+    value: (u) => u.maxContext
+  },
+  {
+    label: 'Weighted ≈',
+    title: 'Estimated weighted usage: a rough guess, the provider publishes no exact weights',
+    value: (u) => u.weighted
+  }
+]
 
 /** A line of the table: a task, or a project heading its tasks. */
 interface Line {
@@ -12,8 +42,21 @@ interface Line {
   cells: number[]
   tokens: number
   sessions: number
+  usage: UsageTotals
   group?: { open: boolean; count: number; toggle: () => void }
   nested?: boolean
+}
+
+function UsageCell({ value, strong }: { value: number; strong?: boolean }): ReactNode {
+  const exact = Math.round(value)
+  return (
+    <span
+      title={exact ? exact.toLocaleString() : undefined}
+      className={`px-2 text-right font-mono text-[12px] ${strong ? 'text-ink' : exact ? 'text-dim' : 'text-faint/60'}`}
+    >
+      {exact ? formatTokens(exact) : '·'}
+    </span>
+  )
 }
 
 /** Tokens per task (or project) per column, its sessions and tokens over the period, and the totals. */
@@ -25,14 +68,14 @@ export function WorklogTable({
   colorOf
 }: {
   worklog: Worklog
-  groupBy: 'task' | 'project'
+  groupBy: WorklogGroupBy
   collapsed: ReadonlySet<string>
   onToggleGroup: (project: string) => void
   colorOf: (project: string) => string
 }): ReactNode {
   const count = worklog.buckets.length
   const grid: CSSProperties = {
-    gridTemplateColumns: `minmax(220px,1fr) repeat(${count}, minmax(56px,72px)) 72px 80px`
+    gridTemplateColumns: `minmax(220px,1fr) repeat(${count}, minmax(56px,72px)) 72px 80px repeat(${USAGE_HEADS.length}, 76px)`
   }
   const tinted = (bucket: WorklogBucket): boolean =>
     worklog.period === 'day' || (bucket.hasToday && worklog.period !== 'month')
@@ -46,7 +89,18 @@ export function WorklogTable({
     cells: row.cells,
     tokens: row.tokens,
     sessions: row.sessions,
+    usage: row.usage,
     nested
+  })
+  const usageLine = (group: WorklogUsageGroup): Line => ({
+    key: `${groupBy}:${group.key}`,
+    id: group.provider ?? '',
+    title: group.key,
+    color: 'var(--color-accent-soft)',
+    cells: group.cells,
+    tokens: group.tokens,
+    sessions: group.sessions,
+    usage: group.usage
   })
   const lines: Line[] =
     groupBy === 'project'
@@ -60,20 +114,33 @@ export function WorklogTable({
             cells: group.cells,
             tokens: group.tokens,
             sessions: group.sessions,
+            usage: group.usage,
             group: { open, count: group.rows.length, toggle: () => onToggleGroup(group.project) }
           }
           return [head, ...(open ? group.rows.map((row) => taskLine(row, true)) : [])]
         })
-      : worklog.rows.map((row) => taskLine(row))
+      : groupBy === 'model'
+        ? worklog.byModel.map(usageLine)
+        : groupBy === 'provider'
+          ? worklog.byProvider.map(usageLine)
+          : worklog.rows.map((row) => taskLine(row))
 
   return (
     <div className="overflow-x-auto">
       <div
         className="flex flex-col px-2 pt-1.5 pb-2 text-[12.5px]"
-        style={{ minWidth: `${220 + count * 60 + 172}px` }}
+        style={{ minWidth: `${220 + count * 60 + 172 + USAGE_HEADS.length * 76}px` }}
       >
         <div className="grid h-9 items-center text-[11.5px] text-faint" style={grid}>
-          <span className="px-2">{groupBy === 'project' ? 'Project' : 'Task'}</span>
+          <span className="px-2">
+            {groupBy === 'project'
+              ? 'Project'
+              : groupBy === 'model'
+                ? 'Model'
+                : groupBy === 'provider'
+                  ? 'Provider'
+                  : 'Task'}
+          </span>
           {worklog.buckets.map((bucket) => (
             <span
               key={bucket.days[0]}
@@ -87,6 +154,11 @@ export function WorklogTable({
           ))}
           <span className="px-2 text-right">Sessions</span>
           <span className="px-2 text-right">Tokens</span>
+          {USAGE_HEADS.map((head) => (
+            <span key={head.label} title={head.title} className="px-2 text-right">
+              {head.label}
+            </span>
+          ))}
         </div>
 
         {lines.length === 0 ? (
@@ -173,6 +245,9 @@ export function WorklogTable({
               >
                 {formatTokens(line.tokens)}
               </span>
+              {USAGE_HEADS.map((head) => (
+                <UsageCell key={head.label} value={head.value(line.usage)} />
+              ))}
             </Row>
           )
         })}
@@ -201,6 +276,9 @@ export function WorklogTable({
           >
             {formatTokens(worklog.tokens)}
           </span>
+          {USAGE_HEADS.map((head) => (
+            <UsageCell key={head.label} value={head.value(worklog.usage)} strong />
+          ))}
         </div>
       </div>
     </div>

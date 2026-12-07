@@ -146,6 +146,8 @@ interface CodexTokenCount {
   timestamp?: string
   payload?: {
     type?: string
+    /** On `turn_context` lines: the model the turn runs on. */
+    model?: string
     info?: {
       total_token_usage?: {
         input_tokens?: number
@@ -159,27 +161,51 @@ interface CodexTokenCount {
 /**
  * The model calls in a Codex rollout. Its `token_count` events carry the session's running total
  * (and repeat it unchanged at times), so each call is what that total grew by. Codex counts cached
- * input inside `input_tokens`, so it is taken back out.
+ * input inside `input_tokens`, so it is taken back out: `input` is the uncached part and
+ * `cacheRead` the cached one. Codex reports no cache writes (`cacheWrite` is always 0). The model
+ * comes from the latest `turn_context` line before the event, `unknown` before any.
  */
 export function codexUsageReader(): TranscriptUsageReader {
   let total = 0
+  /** Per kind, what the calls emitted so far add up to, so no growth between calls is lost. */
+  let emitted = { input: 0, output: 0, cacheRead: 0 }
+  let model: string | undefined
   return (text) => {
     const calls: TranscriptUsage[] = []
     for (const line of text.split('\n')) {
-      if (!line.includes('"token_count"')) continue
+      const isContext = line.includes('"turn_context"')
+      if (!isContext && !line.includes('"token_count"')) continue
       let record: CodexTokenCount
       try {
         record = JSON.parse(line) as CodexTokenCount
       } catch {
         continue
       }
+      if (isContext && record.payload?.model) model = record.payload.model
       const usage =
         record.payload?.type === 'token_count' ? record.payload.info?.total_token_usage : undefined
       const at = Date.parse(record.timestamp ?? '')
       if (!usage || !Number.isFinite(at)) continue
-      const running =
-        (usage.input_tokens ?? 0) - (usage.cached_input_tokens ?? 0) + (usage.output_tokens ?? 0)
-      if (running > total) calls.push({ at, tokens: running - total })
+      const cached = usage.cached_input_tokens ?? 0
+      const now = {
+        input: Math.max(0, (usage.input_tokens ?? 0) - cached),
+        output: usage.output_tokens ?? 0,
+        cacheRead: cached
+      }
+      const running = now.input + now.output
+      if (running > total) {
+        const call: TranscriptUsage = {
+          at,
+          tokens: running - total,
+          input: Math.max(0, now.input - emitted.input),
+          output: Math.max(0, now.output - emitted.output),
+          cacheWrite: 0,
+          cacheRead: Math.max(0, now.cacheRead - emitted.cacheRead)
+        }
+        if (model) call.model = model
+        calls.push(call)
+        emitted = now
+      }
       total = running
     }
     return calls

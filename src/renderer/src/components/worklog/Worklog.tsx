@@ -7,12 +7,14 @@ import {
   formatTokens,
   worklogFrame,
   worklogTable,
-  type Worklog as WorklogModel
+  type Worklog as WorklogModel,
+  type WorklogGroupBy
 } from '@core/worklog.js'
 import { useWorklog } from '../../hooks/useWorklog.js'
 import { Button } from '../ui.js'
 import { ProjectBreakdown, WorklogChart } from './WorklogChart.js'
 import { WorklogTable } from './WorklogTable.js'
+import { WorklogTopTasks } from './WorklogTopTasks.js'
 
 /** Fixed hues for projects, from the theme, in the order projects are first seen. */
 const PROJECT_TONES = [
@@ -29,6 +31,13 @@ const PERIODS: { id: WorklogPeriod; label: string; now: string }[] = [
   { id: 'week', label: 'Week', now: 'This week' },
   { id: 'month', label: 'Month', now: 'This month' }
 ]
+
+const GROUP_LABELS: Record<WorklogGroupBy, string> = {
+  task: 'Task',
+  project: 'Project',
+  model: 'Model',
+  provider: 'Provider'
+}
 
 const tabClass = (on: boolean): string =>
   `inline-flex h-[22px] items-center rounded-md border px-2.5 text-[12px] font-medium transition-colors ${
@@ -74,7 +83,7 @@ function summaryCards(worklog: WorklogModel): SummaryCard[] {
       tone: 'var(--color-accent-soft)',
       value: formatTokens(worklog.tokens),
       unit: 'tokens',
-      hint: 'Input and output; cache reads not counted'
+      hint: `${formatTokens(worklog.usage.cacheRead)} cache reads not counted`
     },
     {
       label: 'Sessions',
@@ -91,6 +100,13 @@ function summaryCards(worklog: WorklogModel): SummaryCard[] {
       value: worklog.busiest ? formatTokens(worklog.busiest.tokens) : '—',
       unit: worklog.busiest ? 'tokens' : '',
       hint: worklog.busiest ? dayLabel(worklog.busiest.day) : 'No tokens used yet'
+    },
+    {
+      label: 'Weighted (est.)',
+      tone: 'var(--color-pri-high)',
+      value: formatTokens(worklog.usage.weighted),
+      unit: '≈',
+      hint: 'A rough estimate, not a limit'
     },
     {
       label: 'Tasks worked',
@@ -114,7 +130,7 @@ export function Worklog({
 }): ReactNode {
   const [period, setPeriod] = useState<WorklogPeriod>('week')
   const [offset, setOffset] = useState(0)
-  const [groupBy, setGroupBy] = useState<'task' | 'project'>('task')
+  const [groupBy, setGroupBy] = useState<WorklogGroupBy>('task')
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set())
   const [copied, setCopied] = useState(false)
 
@@ -245,6 +261,7 @@ export function Worklog({
           <div className="flex flex-wrap gap-2">
             <WorklogChart worklog={worklog} projects={projects} colorOf={colorOf} />
             <ProjectBreakdown worklog={worklog} colorOf={colorOf} />
+            <WorklogTopTasks worklog={worklog} />
           </div>
 
           <section className="flex min-w-0 shrink-0 flex-col rounded-xl border border-edge bg-panel/80">
@@ -253,7 +270,11 @@ export function Worklog({
               <span className="text-[11.5px] text-faint">
                 {groupBy === 'project'
                   ? 'Tokens per project — click a project to collapse it'
-                  : 'Tokens and sessions per task'}
+                  : groupBy === 'model'
+                    ? 'Tokens per model, with every token kind'
+                    : groupBy === 'provider'
+                      ? 'Tokens per provider, with every token kind'
+                      : 'Tokens and sessions per task'}
               </span>
               <div className="ml-auto flex flex-wrap items-center gap-1.5">
                 <div
@@ -262,7 +283,7 @@ export function Worklog({
                   className="flex h-7 items-center gap-0.5 rounded-lg border border-edge-strong bg-chrome p-0.5"
                 >
                   <span className="pr-1.5 pl-2 text-[11.5px] text-faint">Group by</span>
-                  {(['task', 'project'] as const).map((key) => (
+                  {(['task', 'project', 'model', 'provider'] as const).map((key) => (
                     <button
                       key={key}
                       type="button"
@@ -271,7 +292,7 @@ export function Worklog({
                       className={tabClass(groupBy === key)}
                       onClick={() => setGroupBy(key)}
                     >
-                      {key === 'task' ? 'Task' : 'Project'}
+                      {GROUP_LABELS[key]}
                     </button>
                   ))}
                 </div>

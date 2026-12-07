@@ -160,16 +160,33 @@ describe('codexTranscriptUsage', () => {
       }
     })
 
-  it('turns the running totals into calls, leaving cached input out', () => {
+  it('turns the running totals into calls, leaving cached input out of the headline', () => {
     const text = [
+      '{"timestamp":"2026-10-13T08:59:00Z","type":"turn_context","payload":{"model":"gpt-5.5"}}',
       count('2026-10-13T09:00:00Z', 9000, 7000, 100),
       count('2026-10-13T09:00:01Z', 9000, 7000, 100),
       '{"timestamp":"2026-10-13T09:00:30Z","type":"event_msg","payload":{"type":"token_count","info":null}}',
       count('2026-10-13T09:01:00Z', 22000, 15000, 300)
     ].join('\n')
     expect(codexTranscriptUsage(text)).toEqual([
-      { at: Date.parse('2026-10-13T09:00:00Z'), tokens: 2100 },
-      { at: Date.parse('2026-10-13T09:01:00Z'), tokens: 5200 }
+      {
+        at: Date.parse('2026-10-13T09:00:00Z'),
+        tokens: 2100,
+        model: 'gpt-5.5',
+        input: 2000,
+        output: 100,
+        cacheWrite: 0,
+        cacheRead: 7000
+      },
+      {
+        at: Date.parse('2026-10-13T09:01:00Z'),
+        tokens: 5200,
+        model: 'gpt-5.5',
+        input: 5000,
+        output: 200,
+        cacheWrite: 0,
+        cacheRead: 8000
+      }
     ])
   })
 })
