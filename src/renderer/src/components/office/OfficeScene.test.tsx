@@ -36,6 +36,8 @@ function agent(taskId: string, state: OfficeState): OfficeAgent {
 }
 const castOf = (...agents: OfficeAgent[]): OfficeCast => ({
   agents,
+  size: OFFICE_DESKS,
+  residents: [],
   seated: agents.slice(0, OFFICE_DESKS),
   overflow: Math.max(0, agents.length - OFFICE_DESKS)
 })

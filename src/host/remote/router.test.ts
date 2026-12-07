@@ -514,7 +514,13 @@ describe('remote router: settings and local-only actions', () => {
       'sends the server its own experimental object, not the %s switch',
       async (flag) => {
         const t = await connected()
-        const own = { externalSources: false, nativeTerminal: false, worklog: false, office: false }
+        const own = {
+          externalSources: false,
+          nativeTerminal: false,
+          worklog: false,
+          office: false,
+          officeAgents: 6
+        }
         t.devbox.state.globals = { experimental: { ...own, remoteWorkspaces: false } as never }
         const global = change().global
         global.experimental = { remoteWorkspaces: true, [flag]: true } as never

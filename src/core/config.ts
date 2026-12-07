@@ -1,6 +1,7 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { defaultShell } from './platformShell.js'
+import { DEFAULT_OFFICE_AGENTS } from './officeSize.js'
 import { NOTE_TOOL, noteFallback } from './activityNote.js'
 import { REVIEW_TOOL } from './boardTools.js'
 import {
@@ -151,6 +152,7 @@ export function shippedSettings(): Settings {
       nativeTerminal: false,
       worklog: false,
       office: false,
+      officeAgents: DEFAULT_OFFICE_AGENTS,
       remoteWorkspaces: false
     },
     taskDefaults: { orchestrate: true, useWorktree: false },

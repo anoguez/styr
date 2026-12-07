@@ -27,6 +27,8 @@ function agent(taskId: string, state: OfficeState, extra: Partial<OfficeAgent> =
 }
 const cast = (...agents: OfficeAgent[]): OfficeCast => ({
   agents,
+  size: 6,
+  residents: [],
   seated: agents.slice(0, 6),
   overflow: 0
 })

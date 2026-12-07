@@ -5,16 +5,16 @@ import {
   type AgentStatus
 } from './agentState.js'
 import type { DiffStat } from './diff.js'
+import { clampOfficeAgents, OFFICE_DESKS } from './officeSize.js'
 import { TASK_STATUS_LABELS, type Task } from './types.js'
+
+export { OFFICE_DESKS }
 
 /**
  * The Office view's cast (`docs/architecture/ui.md`, Office): the workspace's tasks and agent
  * statuses turned into people at desks. Pure and derived, like the Inbox grouping: it reads what
  * the board already has, writes nothing, and shows no number that is not in that data.
  */
-
-/** The desks in the scene. An agent past the sixth shows in the roster and as "+N more". */
-export const OFFICE_DESKS = 6
 
 export const OFFICE_STATES = [
   'waiting',
@@ -97,12 +97,33 @@ export interface OfficeAgent {
   at?: string
 }
 
+/**
+ * A person in the office with no task: decoration that fills the team up to its size. Not an
+ * agent: it has no task, no actions and no count anywhere (Inbox, board, sidebar), and its look is
+ * stable because `agentId` is (`resident:<index>`, lowest index first).
+ */
+export interface OfficeResident {
+  agentId: string
+  index: number
+  title: string
+}
+
+/** The note the panel shows for a resident. */
+export const OFF_DUTY_NOTE = 'Off duty: no task. Takes a desk when an agent starts.'
+
+export const residentIdOf = (index: number): string => `resident:${index}`
+export const isResidentId = (agentId: string): boolean => agentId.startsWith('resident:')
+
 export interface OfficeCast {
   /** Everyone, most urgent first. */
   agents: OfficeAgent[]
+  /** The team size shown (1 to 6): `seated.length + residents.length`. */
+  size: number
+  /** The people with no task, filling the office up to `size`; they stay around, not at a desk. */
+  residents: OfficeResident[]
   /** The ones at a desk, in desk order: `seated[i]` is desk `i` (see `buildOffice`). */
   seated: OfficeAgent[]
-  /** How many more than the desks hold. */
+  /** How many more real agents than the team size holds. */
   overflow: number
 }
 
@@ -116,6 +137,8 @@ export interface OfficeInput {
   queued: ReadonlyMap<string, number>
   diffStats: ReadonlyMap<string, Pick<DiffStat, 'added' | 'removed' | 'files'>>
   now: Date
+  /** The "Number of agents" setting; clamped to 1..6, default 6. */
+  size?: number
 }
 
 const PROVIDER_NAMES = { claude: 'Claude', codex: 'Codex' } as const
@@ -286,9 +309,13 @@ function byUrgency(a: OfficeAgent, b: OfficeAgent): number {
  * session start, then id) and `seated[i]` is desk `i`, so an agent keeps their desk while their task
  * changes. Past six, the agents at work take the desks first (still in that stable order), the idle
  * ones fill what is left, and the rest are the "+N".
+ *
+ * The office always shows `size` people: past the real agents, the rest are residents (no task,
+ * no desk). Real agents take the desks first, so past `size` the "+N" counts those without one.
  */
 export function buildOffice(input: OfficeInput): OfficeCast {
   const { agents, liveTaskIds, queued, diffStats, now } = input
+  const size = clampOfficeAgents(input.size)
   const perAgent = new Map<string, { agent: OfficeAgent; started: string }>()
   for (const task of input.tasks) {
     if (task.archivedAt) continue
@@ -370,9 +397,14 @@ export function buildOffice(input: OfficeInput): OfficeCast {
   )
   const atWork = stable.filter((e) => e.agent.state !== 'idle')
   const idle = stable.filter((e) => e.agent.state === 'idle')
-  const chosen = new Set([...atWork, ...idle].slice(0, OFFICE_DESKS).map((e) => e.agent.agentId))
+  const chosen = new Set([...atWork, ...idle].slice(0, size).map((e) => e.agent.agentId))
   const seated = stable.filter((e) => chosen.has(e.agent.agentId)).map((e) => e.agent)
-  return { agents: cast, seated, overflow: Math.max(0, cast.length - OFFICE_DESKS) }
+  const residents = Array.from({ length: size - seated.length }, (_, index) => ({
+    agentId: residentIdOf(index),
+    index,
+    title: `Teammate ${index + 1}`
+  }))
+  return { agents: cast, size, residents, seated, overflow: Math.max(0, cast.length - size) }
 }
 
 /** The accessible name of a desk: "TASK-0012, Waiting on you: <title>". */

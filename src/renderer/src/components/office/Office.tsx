@@ -1,10 +1,10 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react'
-import { OFFICE_DESKS, timeOfDay, type OfficeAgent } from '@core/office.js'
+import { timeOfDay, type OfficeAgent } from '@core/office.js'
 import type { OfficeData } from '../../hooks/useOffice.js'
 import type { OfficeActionId } from '../../lib/officeView.js'
 import type { SceneModel } from '../../lib/office/scene.js'
 import { useOfficeScene } from './useOfficeScene.js'
-import { OfficePanel } from './OfficePanel.js'
+import { OfficeOffDutyPanel, OfficePanel } from './OfficePanel.js'
 import { OfficeRoster } from './OfficeRoster.js'
 import { OfficeStage } from './OfficeStage.js'
 import { OfficeTicker } from './OfficeTicker.js'
@@ -26,7 +26,11 @@ export function Office({
   const { cast, now, events, board } = office
   const [picked, setPicked] = useState<string>()
   // Nothing picked, or the pick left the office: the most urgent agent.
-  const selected = cast.agents.find((agent) => agent.agentId === picked) ?? cast.agents[0]
+  const resident = cast.residents.find((r) => r.agentId === picked)
+  const selected = resident
+    ? undefined
+    : (cast.agents.find((agent) => agent.agentId === picked) ?? cast.agents[0])
+  const selectedId = resident?.agentId ?? selected?.agentId
 
   const night = timeOfDay(now) === 'night'
   const sceneRef = useRef<HTMLCanvasElement>(null)
@@ -34,14 +38,20 @@ export function Office({
   const model = useMemo<SceneModel>(
     () => ({
       seated: cast.seated,
+      residents: cast.residents,
       overflow: cast.overflow,
-      selectedId: selected?.agentId,
+      selectedId,
       night,
       board
     }),
-    [cast, selected?.agentId, night, board]
+    [cast, selectedId, night, board]
   )
-  useOfficeScene({ sceneRef, portraitRef, model, portrait: selected })
+  const { pick } = useOfficeScene({
+    sceneRef,
+    portraitRef,
+    model,
+    portrait: resident ?? selected
+  })
 
   return (
     <div className="flex min-h-0 flex-1 flex-col min-[960px]:flex-row">
@@ -49,8 +59,12 @@ export function Office({
         <OfficeStage
           cast={cast}
           board={board}
-          selectedId={selected?.agentId}
+          selectedId={selectedId}
           onSelect={setPicked}
+          onCanvasClick={(x, y) => {
+            const id = pick(x, y)
+            if (id) setPicked(id)
+          }}
           now={now}
           timeOfDay={night ? 'night' : 'day'}
           canvasRef={sceneRef}
@@ -64,9 +78,11 @@ export function Office({
         <div className="flex items-center gap-2">
           <h2 className="m-0 flex-1 text-[13px] font-semibold text-ink">Office</h2>
           <span className="text-[11.5px] text-dim">
-            {cast.agents.length} agent{cast.agents.length === 1 ? '' : 's'} · {OFFICE_DESKS} desks
+            {cast.agents.length} agent{cast.agents.length === 1 ? '' : 's'} · {cast.size} in the
+            office
           </span>
         </div>
+        {resident ? <OfficeOffDutyPanel resident={resident} portraitRef={portraitRef} /> : null}
         {selected ? (
           <OfficePanel
             agent={selected}
@@ -75,7 +91,12 @@ export function Office({
             portraitRef={portraitRef}
           />
         ) : null}
-        <OfficeRoster agents={cast.agents} selectedId={selected?.agentId} onSelect={setPicked} />
+        <OfficeRoster
+          agents={cast.agents}
+          residents={cast.residents}
+          selectedId={selectedId}
+          onSelect={setPicked}
+        />
       </aside>
     </div>
   )

@@ -47,6 +47,7 @@ export function useOffice({
   queued,
   diffStats,
   active = true,
+  size,
   clock = () => new Date()
 }: {
   enabled: boolean
@@ -58,6 +59,8 @@ export function useOffice({
   diffStats: ReadonlyMap<string, DiffStat>
   /** The Office view is showing: opening it re-reads the clock. */
   active?: boolean
+  /** The "Number of agents" setting (clamped to 1..6 by `buildOffice`). */
+  size?: number
   /** The local clock; a test passes its own. */
   clock?: () => Date
 }): OfficeData {
@@ -84,7 +87,8 @@ export function useOffice({
       liveTaskIds,
       queued,
       diffStats,
-      now
+      now,
+      size
     })
     return {
       cast,
@@ -92,7 +96,7 @@ export function useOffice({
       board: boardCounts(enabled ? tasks : [])
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `clock` is read, not a trigger
-  }, [enabled, tasks, agents, sessions, workspaceId, queued, diffStats, active, visible])
+  }, [enabled, tasks, agents, sessions, workspaceId, queued, diffStats, active, visible, size])
 
   const [events, setEvents] = useState<OfficeEvent[]>([])
   const before = useRef<OfficeSnapshot | null>(null)

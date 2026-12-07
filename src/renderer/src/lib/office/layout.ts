@@ -102,3 +102,154 @@ export function walkerAt(desk: number, t: number): { x: number; y: number; walki
   if (p < 0.85) return { x: doorX - ((p - 0.55) / 0.3) * (doorX - tx), y: ty, walking: true }
   return { x: tx, y: ty, walking: false }
 }
+
+// ——— residents: people with no task who stay around the office ———
+
+/** A neutral palette: a resident wears no provider's colour, since they work for nobody. */
+const RESIDENT_SHIRTS = ['#8cc98f', '#c08fcb', '#e06c75', '#7fb7c9', '#d9b26a', '#9aa4b0'] as const
+
+const residentLooks = new Map<string, Look>()
+
+/** A resident's look, stable per id (`resident:<index>`): the same person every time. */
+export function residentLook(agentId: string): Look {
+  let look = residentLooks.get(agentId)
+  if (!look) {
+    const h = hash(`resident|${agentId}`)
+    look = {
+      shirt: RESIDENT_SHIRTS[h % RESIDENT_SHIRTS.length]!,
+      skin: SKINS[(h >>> 6) % SKINS.length]!,
+      hair: HAIRS[(h >>> 12) % HAIRS.length]!
+    }
+    residentLooks.set(agentId, look)
+  }
+  return look
+}
+
+/** A point on the floor: (x, y) is the middle of the feet. */
+export type Point = readonly [number, number]
+
+/**
+ * Where a resident can stand: the coffee machine, the fridge, the water cooler, the window, the
+ * sofa (two places), the rug, the café table and the whiteboard. None is a break spot (`BREAK_SLOTS`), so an
+ * agent on a break and a resident never share a place.
+ */
+export const RESIDENT_SPOTS: readonly Point[] = [
+  [14, 101],
+  [92, 101],
+  [112, 101],
+  [96, 72],
+  [34, 212],
+  [70, 212],
+  [92, 168],
+  [20, 162],
+  [250, 72]
+]
+
+/** The aisle on the left of the desks that every walk to or from a desk uses. */
+const AISLE_X = 134
+
+/** Pixels a person walks per sprite frame (6 fps): 36 px/s. */
+export const WALK_SPEED = 6
+
+/** A walk: its corners, from the start to the end. */
+export type Path = readonly Point[]
+
+function length(path: Path): number {
+  let total = 0
+  for (let i = 1; i < path.length; i++) {
+    total += Math.abs(path[i]![0] - path[i - 1]![0]) + Math.abs(path[i]![1] - path[i - 1]![1])
+  }
+  return total
+}
+
+/** Frames a walk takes. */
+export function pathFrames(path: Path): number {
+  return Math.ceil(length(path) / WALK_SPEED)
+}
+
+/** Where someone is `frame` frames into a walk, and whether they are still moving. */
+export function along(
+  path: Path,
+  frame: number
+): { x: number; y: number; walking: boolean; dir: 1 | -1 } {
+  let left = Math.max(0, frame) * WALK_SPEED
+  for (let i = 1; i < path.length; i++) {
+    const [ax, ay] = path[i - 1]!
+    const [bx, by] = path[i]!
+    const leg = Math.abs(bx - ax) + Math.abs(by - ay)
+    if (left < leg) {
+      const k = left / leg
+      return { x: ax + (bx - ax) * k, y: ay + (by - ay) * k, walking: true, dir: bx >= ax ? 1 : -1 }
+    }
+    left -= leg
+  }
+  const end = path[path.length - 1]!
+  return { x: end[0], y: end[1], walking: false, dir: 1 }
+}
+
+/** Where a person sits down: the same stand-up point the clocking-in walk ends at. */
+export function chairPoint(desk: number): Point {
+  const [dx, top] = deskOrigin(desk)
+  return [dx + 34, top - 22]
+}
+
+/** From a spot to a desk's chair: along the floor to the aisle, up or down it, then to the chair. */
+export function pathToDesk(from: Point, desk: number): Path {
+  const to = chairPoint(desk)
+  return [from, [AISLE_X, from[1]], [AISLE_X, to[1]], to]
+}
+
+/** From a desk's chair back to a spot: `pathToDesk` the other way. */
+export function pathFromDesk(desk: number, to: Point): Path {
+  return [...pathToDesk(to, desk)].reverse()
+}
+
+/** One walk between two spots: along the row, then up or down. */
+function pathBetween(a: Point, b: Point): Path {
+  return [a, [b[0], a[1]], b]
+}
+
+/** Frames a resident stays at a spot, walk included. */
+export const RESIDENT_PERIOD = 90
+
+/**
+ * The spot resident `index` is at in round `round`. Every resident takes a different spot in the
+ * same round (the rounds' shift is common, the index is added), so two never share one, and the
+ * shift is a hash of the round, so the walk through the office is not a simple rotation.
+ */
+export function residentSpot(index: number, round: number): number {
+  const n = RESIDENT_SPOTS.length
+  return (index + (round <= 0 ? 0 : hash(`round|${round}`) % n)) % n
+}
+
+/**
+ * Where resident `index` is at `frame`: a pure function of the two, so it needs no timer and
+ * draws the same every time. They hold a spot for `RESIDENT_PERIOD` frames, then walk to the next
+ * (each one starts a few frames after the one before, so they do not move in lockstep).
+ * `still` (reduced motion) puts them at their first spot for good.
+ */
+export function residentAt(
+  index: number,
+  frame: number,
+  still = false
+): { x: number; y: number; walking: boolean; dir: 1 | -1; spot: number } {
+  const first = residentSpot(index, 0)
+  const at = (spot: number): { x: number; y: number } => ({
+    x: RESIDENT_SPOTS[spot]![0],
+    y: RESIDENT_SPOTS[spot]![1]
+  })
+  if (still || frame < 0) return { ...at(first), walking: false, dir: 1, spot: first }
+  const t = frame - index * 5
+  const round = Math.floor(t / RESIDENT_PERIOD)
+  if (round < 1) return { ...at(first), walking: false, dir: 1, spot: first }
+  const from = residentSpot(index, round - 1)
+  const to = residentSpot(index, round)
+  const path = pathBetween(RESIDENT_SPOTS[from]!, RESIDENT_SPOTS[to]!)
+  const walked = along(path, t - round * RESIDENT_PERIOD)
+  return { x: walked.x, y: walked.y, walking: walked.walking, dir: walked.dir, spot: to }
+}
+
+/** The clickable area over a person standing at (x, y). */
+export function personArea(x: number, y: number): Area {
+  return { x: x - 10, y: y - 28, w: 20, h: 32 }
+}

@@ -1,5 +1,19 @@
 import type { OfficeState } from '@core/office.js'
-import { BREAK_FEET, coffeeX, deskOrigin, lookFor, walkerAt } from './layout.js'
+import {
+  along,
+  BREAK_FEET,
+  coffeeX,
+  deskOrigin,
+  lookFor,
+  pathFrames,
+  pathFromDesk,
+  pathToDesk,
+  personArea,
+  residentAt,
+  residentLook,
+  walkerAt,
+  type Path
+} from './layout.js'
 import { boardNotes, drawBack, drawFront, drawSkyMotion, drawSteam, type Board } from './room.js'
 import { K, palFor, shade, SPRITES, spr, type Px } from './sprites.js'
 
@@ -38,9 +52,19 @@ export interface SceneAgent {
   provider: 'claude' | 'codex'
 }
 
+/** A person with no task (`OfficeCast.residents`): they stay around the office. */
+export interface SceneResident {
+  agentId: string
+  index: number
+}
+
 export interface SceneModel {
   /** The agents at a desk, in desk order (`OfficeCast.seated`). */
   seated: readonly SceneAgent[]
+  /** The residents, who wander between the office's spots (`OfficeCast.residents`). */
+  residents: readonly SceneResident[]
+  /** Reduced motion: residents stand at their first spot and nobody walks between places. */
+  still?: boolean
   /** How many agents have no desk; drawn as a "+N" sign on the wall. */
   overflow: number
   selectedId: string | undefined
@@ -231,7 +255,8 @@ export function drawStanding(
   look: Look,
   f: number,
   walking: boolean,
-  mug: boolean
+  mug: boolean,
+  laptop = true
 ): void {
   const pal = palFor(look)
   const frame = walking ? 1 + (f % 2) : 0
@@ -247,7 +272,7 @@ export function drawStanding(
   if (mug) {
     spr(px, SPRITES.mug, x + 14, y + 12, pal)
     if (f % 8 < 5) px('rgba(234,237,240,0.55)', x + 15, y + 9 - (f % 2), 1, 2)
-  } else {
+  } else if (laptop) {
     // a laptop under the arm
     px(K, x + 9, y + 14, 9, 5)
     px('#9aa4b0', x + 10, y + 15, 7, 3)
@@ -355,6 +380,12 @@ export class OfficeScene {
   private front: Layer | null = null
   private layerKey = ''
   private layerOk = true
+  /** The last model's desks and residents, to see who came and went. */
+  private seen: { desks: Map<string, number>; residents: number; frame: number } | null = null
+  /** An agent walking from where a resident stood to their new desk, by agent id. */
+  private readonly walkIn = new Map<string, { path: Path; start: number }>()
+  /** A resident walking from the desk the agent left to their spot, by resident id. */
+  private readonly walkOut = new Map<string, { path: Path; start: number }>()
 
   constructor(
     private readonly g: Ctx2D,
@@ -368,6 +399,7 @@ export class OfficeScene {
     const { px } = this
     const f = Math.max(0, Math.floor(frame))
     this.paintRoom(model, f)
+    this.track(model, f)
 
     const seated = model.seated
     let selected: SceneAgent | undefined
@@ -381,6 +413,19 @@ export class OfficeScene {
       const w = walkerAt(i, f / SCENE_FPS)
       drawStanding(px, w.x, w.y, lookFor(a.agentId, a.provider), f, w.walking, false)
     }
+    // A resident who gives way to a new agent walks to that agent's desk.
+    for (let i = 0; i < seated.length; i++) {
+      const a = seated[i]!
+      const walk = this.walkIn.get(a.agentId)
+      if (!walk) continue
+      const w = along(walk.path, f - walk.start)
+      drawStanding(px, w.x, w.y, lookFor(a.agentId, a.provider), f, w.walking, false)
+    }
+    // The residents stand and wander between the spots; one whose agent just left walks back.
+    for (const r of model.residents) {
+      const at = this.residentPoint(model, r, f)
+      drawStanding(px, at.x, at.y, residentLook(r.agentId), f, at.walking, false, false)
+    }
     for (let i = 3; i < 6; i++) this.station(model, i, f)
 
     // The ones on a break stand by the coffee machine, then the fridge.
@@ -393,10 +438,80 @@ export class OfficeScene {
       drawBubble(px, x, 62, 'break', f)
     }
 
-    if (selected) {
+    const walking = selected ? this.walkIn.get(selected.agentId) : undefined
+    if (selected && walking) {
+      const w = along(walking.path, f - walking.start)
+      drawMarker(px, w.x, w.y - 34, f)
+    } else if (selected) {
       const at = markerAt(model, selected, f)
       if (at) drawMarker(px, at[0], at[1], f)
+    } else {
+      const r = model.residents.find((x) => x.agentId === model.selectedId)
+      if (r) {
+        const at = this.residentPoint(model, r, f)
+        drawMarker(px, at.x, at.y - 34, f)
+      }
     }
+  }
+
+  /** Where a resident is: their wander, or the walk from the desk someone just left. */
+  residentPoint(
+    model: Pick<SceneModel, 'still'>,
+    r: SceneResident,
+    f: number
+  ): { x: number; y: number; walking: boolean } {
+    const out = this.walkOut.get(r.agentId)
+    if (out) {
+      const t = f - out.start
+      if (t >= 0 && t < pathFrames(out.path)) return along(out.path, t)
+    }
+    return residentAt(r.index, f, model.still)
+  }
+
+  /**
+   * Notices who sat down or got up since the last draw and starts their walk: a new agent walks to
+   * their desk from the spot of the resident they replace; a leaving agent's desk walks the new
+   * resident to a spot. Driven only by the model and the frame count, so there is no timer, and
+   * under reduced motion nobody walks. A frame that goes back (the loop restarted) ends the walks.
+   */
+  private track(model: SceneModel, f: number): void {
+    const prev = this.seen
+    const desks = new Map(model.seated.map((a, i) => [a.agentId, i]))
+    if (model.still || (prev && f < prev.frame)) {
+      this.walkIn.clear()
+      this.walkOut.clear()
+    }
+    if (prev && !model.still) {
+      const came = model.seated.filter((a) => !prev.desks.has(a.agentId) && a.state !== 'arriving')
+      const gone = [...prev.desks].filter(([id]) => !desks.has(id))
+      // `came` replaced the highest-numbered residents, `gone` made new ones.
+      came.forEach((a, j) => {
+        const index = prev.residents - 1 - j
+        if (index < 0 || index < model.residents.length) return
+        const from = residentAt(index, f)
+        this.walkIn.set(a.agentId, {
+          path: pathToDesk([from.x, from.y], desks.get(a.agentId)!),
+          start: f
+        })
+      })
+      gone.forEach(([, desk], j) => {
+        const index = prev.residents + j
+        const r = model.residents[index]
+        if (!r) return
+        const home = residentAt(index, f)
+        const frames = pathFrames(pathFromDesk(desk, [home.x, home.y]))
+        const to = residentAt(index, f + frames)
+        this.walkOut.set(r.agentId, { path: pathFromDesk(desk, [to.x, to.y]), start: f })
+      })
+    }
+    for (const [id, walk] of this.walkIn) {
+      if (!desks.has(id) || f - walk.start >= pathFrames(walk.path)) this.walkIn.delete(id)
+    }
+    const present = new Set(model.residents.map((r) => r.agentId))
+    for (const [id, walk] of this.walkOut) {
+      if (!present.has(id) || f - walk.start >= pathFrames(walk.path)) this.walkOut.delete(id)
+    }
+    this.seen = { desks, residents: model.residents.length, frame: f }
   }
 
   private station(model: SceneModel, i: number, f: number): void {
@@ -405,7 +520,8 @@ export class OfficeScene {
     const [dx, top] = deskOrigin(i)
     const cx = dx + 16
     drawChair(px, cx, top)
-    const sits = a && a.state !== 'break' && a.state !== 'arriving' ? a : undefined
+    const walking = a !== undefined && this.walkIn.has(a.agentId)
+    const sits = a && a.state !== 'break' && a.state !== 'arriving' && !walking ? a : undefined
     const look = sits ? lookFor(sits.agentId, sits.provider) : undefined
     if (sits && look) drawSeated(px, cx, top, look, sits.state, f)
     else if (a?.state === 'break') drawJacket(px, cx, top)
@@ -413,7 +529,7 @@ export class OfficeScene {
       ? sits.state
       : a?.state === 'break'
         ? 'away'
-        : a?.state === 'arriving'
+        : a?.state === 'arriving' || walking
           ? 'reserved'
           : 'free'
     drawDesk(px, dx, top, state, f)
@@ -485,11 +601,38 @@ function deskMarker(index: number): [number, number] {
 }
 
 /** The selected agent's 24×24 portrait for the side panel (the design's: head and shoulders on a chair). */
-export function drawPortrait(g: Ctx2D, agent: SceneAgent, frame: number): void {
+export function drawPortrait(
+  g: Ctx2D,
+  agent: Pick<SceneAgent, 'agentId'> & Partial<Pick<SceneAgent, 'provider'>>,
+  frame: number
+): void {
   const px = makePx(g)
   const f = Math.max(0, Math.floor(frame))
   px('#0a141c', 0, 0, 24, 24)
   px('#4a3a66', 2, 2, 20, 22)
-  const look = lookFor(agent.agentId, agent.provider)
+  const look = agent.provider ? lookFor(agent.agentId, agent.provider) : residentLook(agent.agentId)
   spr(px, f % 23 === 0 ? SPRITES.seatBlink : SPRITES.seat, 4, 6, palFor(look))
+}
+
+/** The resident under a point of the scene (a click), at the frame the scene is on. */
+export function residentAtPoint(
+  model: Pick<SceneModel, 'residents' | 'still'>,
+  frame: number,
+  x: number,
+  y: number
+): SceneResident | undefined {
+  const f = Math.max(0, Math.floor(frame))
+  let hit: SceneResident | undefined
+  let best = Infinity
+  for (const r of model.residents) {
+    const at = residentAt(r.index, f, model.still)
+    const area = personArea(at.x, at.y)
+    if (x < area.x || x >= area.x + area.w || y < area.y || y >= area.y + area.h) continue
+    const d = Math.abs(x - at.x) + Math.abs(y - at.y + 12)
+    if (d < best) {
+      best = d
+      hit = r
+    }
+  }
+  return hit
 }

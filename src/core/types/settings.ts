@@ -276,6 +276,12 @@ export interface ExperimentalSettings {
   /** The Office view and its header tab: the board's agents shown as a team at work. */
   office: boolean
   /**
+   * How many people the Office shows, 1 to 6 (`clampOfficeAgents`): the agents at work plus
+   * residents with no task. Read only while `office` is on. Lives here, with the switch, so it is
+   * app-level too (global, never per workspace).
+   */
+  officeAgents: number
+  /**
    * Workspaces that live on another machine and are reached over `ssh` (`docs/architecture/
    * remote.md`). Off, remote workspaces stay listed but never connect.
    */

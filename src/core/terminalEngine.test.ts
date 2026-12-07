@@ -161,7 +161,15 @@ describe('the experimental setting', () => {
       nativeTerminal: false,
       worklog: false,
       office: false,
+      officeAgents: 6,
       remoteWorkspaces: false
     })
+  })
+
+  it('clamps the Office team size read from a hand-edited file', () => {
+    const read = (officeAgents: unknown): number =>
+      settingsSchema.shape.experimental.parse({ officeAgents }).officeAgents
+    expect([0, -3, 7, 99, 2.4, 'x', null, undefined].map(read)).toEqual([1, 1, 6, 6, 2, 6, 6, 6])
+    expect(read(3)).toBe(3)
   })
 })

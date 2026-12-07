@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import type { TerminalEngineAvailability } from '@core/types.js'
-import { Card, Hint, SwitchRow } from '../ui.js'
+import { clampOfficeAgents, OFFICE_DESKS } from '@core/officeSize.js'
+import { Card, Hint, Segmented, SwitchRow } from '../ui.js'
 import { engineChoice } from '../../lib/nativeTerminal/engineChoice.js'
 import type { SectionProps } from './sections.js'
 
@@ -38,6 +39,33 @@ export function ExperimentalSection({ draft, patch }: SectionProps): ReactNode {
           checked={draft.experimental.office}
           onChange={(office) => patch({ experimental: { ...draft.experimental, office } })}
         />
+        {draft.experimental.office ? (
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 px-3.5 py-3">
+            <span className="flex flex-col gap-[3px]">
+              <span className="text-[12.5px] text-ink">Office: number of agents</span>
+              <Hint>
+                How many people the Office shows. Agents at work take desks first; the rest are off
+                duty, around the office, with no task.
+              </Hint>
+            </span>
+            <Segmented
+              label="Office: number of agents"
+              value={String(clampOfficeAgents(draft.experimental.officeAgents))}
+              onChange={(value) =>
+                patch({
+                  experimental: {
+                    ...draft.experimental,
+                    officeAgents: clampOfficeAgents(Number(value))
+                  }
+                })
+              }
+              options={Array.from({ length: OFFICE_DESKS }, (_, i) => ({
+                value: String(i + 1),
+                label: String(i + 1)
+              }))}
+            />
+          </div>
+        ) : null}
         <SwitchRow
           label="Remote workspaces"
           hint="Boards that live on another machine running styr serve, reached over ssh, so agents and Auto-run keep going while this computer is closed. Adds a Remote page. Off, remote workspaces stay listed but never connect."

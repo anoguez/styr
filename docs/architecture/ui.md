@@ -620,10 +620,20 @@ nothing and shows no number that is not in the task files or the agent statuses.
   `agentIdOf`), not a task; selection, look and desk follow it. The present agents are put in a
   stable order (their session's `startedAt`, then id) and `seated[i]` is desk `i`, so an agent keeps
   their desk while their task changes or their state flips; the desk only moves when an agent
-  joins or leaves. Past six desks (`OFFICE_DESKS`) the agents at work are seated first (same stable
+  joins or leaves. Past `size` desks (at most `OFFICE_DESKS`, six) the agents at work are seated first (same stable
   order), idle ones fill what is left, and the rest show in the roster and as "+N more". The
   "doing" line is the agent's `lastMessage` or the state's label; a stat (diff, files, a time since the last event) is left
   out when there is no source for it.
+- **Team size and residents.** `experimental.officeAgents` (1 to 6, default 6, `OFFICE_DESKS` is the
+  maximum; `core/officeSize.ts`, `clampOfficeAgents`) is the number of people the office always
+  shows. It sits in `experimental`, so it is global like the Office switch itself (app-level, never
+  per workspace), and the schema clamps a hand-edited value; Settings → Experimental shows its
+  `Segmented` only while Office is on. `buildOffice` takes it as `size`: real agents take desks as
+  above (at most `size`; past that, the "+N" overflow), and the rest of the team are
+  `cast.residents` (`resident:<index>`, lowest index first, so a look is the same person every
+  time). A resident is decoration: no task, no panel actions, and they are in no count
+  (`cast.agents`, the Inbox, the board, the sidebar). The panel shows an "Off duty" note
+  (`OfficeOffDutyPanel`); the roster lists them after the agents.
 - `core/officeTicker.ts` (pure): `officeEvents` compares one cast with the last and the
   renderer keeps the newest 20 in memory (`hooks/useOffice.ts`, run from `App` so it listens
   whichever view is open). Its baseline is seeded by the first populate of the agents (they arrive
@@ -663,6 +673,16 @@ nothing and shows no number that is not in the task files or the agent statuses.
   are decoration and are not drawn. Nothing on the board is animated, and the canvas's label spells
   the counts out (`boardLabel`). The poster, the menu board, the mug and the whiteboard tray are
   decoration; nothing with a number or a name is made up.
+- **Resident wander** (`layout.ts`, `scene.ts`): `residentAt(index, frame)` is a pure function of
+  the resident and the 6 fps frame, so it needs no timer and no state: they hold one of
+  `RESIDENT_SPOTS` (coffee machine, fridge, water cooler, window, sofa, rug, café table, whiteboard; none is a
+  break spot) for `RESIDENT_PERIOD` frames, then walk to the next (each round a different spot per
+  resident, never shared). When a real agent takes a desk, `OfficeScene.track` (from the model diff
+  and the frame, no timer) walks them from the spot of the resident they replace to the chair
+  (`pathToDesk`, ending where the clocking-in walk ends); when one leaves, the new resident walks
+  back from that desk (`pathFromDesk`). Under reduced motion residents stand at their first spot
+  and nobody walks (`SceneModel.still`). Residents are picked by roster, or by a click on the
+  canvas (`residentAtPoint`).
 - **CRT scanlines** are a CSS overlay (`.of-scanlines`, `pointer-events: none`, one dark line per
   scene pixel from `--of-scale`), not part of the canvas; it is dropped under
   `prefers-reduced-motion`, `prefers-contrast: more` and forced colours.

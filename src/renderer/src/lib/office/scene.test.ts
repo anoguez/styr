@@ -23,6 +23,7 @@ const agent = (taskId: string, state: OfficeState): SceneAgent => ({
 })
 const model = (seated: SceneAgent[], extra: Partial<SceneModel> = {}): SceneModel => ({
   seated,
+  residents: [],
   overflow: 0,
   selectedId: undefined,
   night: true,
