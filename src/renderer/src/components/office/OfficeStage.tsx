@@ -28,8 +28,8 @@ const clock = (now: Date): string =>
   `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
 
 /**
- * The scene: a 384×216 canvas (drawn by `useOfficeScene` from `Office`) scaled by a whole number of
- * half-steps, with the HUD above it and one real button per seated agent over its desk. The
+ * The scene: a 384×216 canvas (drawn by `useOfficeScene` from `Office`) scaled to the free area (a whole
+ * number where one fits, else the largest fit), with the HUD above it and one real button per seated agent over its desk. The
  * canvas is the picture; the buttons are how a keyboard or a screen reader reaches the agents.
  */
 export function OfficeStage({
@@ -69,7 +69,10 @@ export function OfficeStage({
   const tagSize = Math.max(9, Math.round(2.6 * scale))
 
   return (
-    <div ref={fit} className="relative grid min-h-0 flex-1 place-items-center">
+    <div
+      ref={fit}
+      className="relative grid min-h-0 min-w-0 flex-1 place-items-center overflow-hidden"
+    >
       <div
         className="of-pixel-box relative"
         style={

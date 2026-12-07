@@ -77,18 +77,17 @@ describe('useOffice', () => {
   })
 
   it('reads the clock again when the view opens or the window becomes visible', () => {
-    const doneAt = new Date(2026, 5, 10, 22).toISOString()
-    const tasks = [task('A', { status: 'done', doneAt })]
+    const tasks = [task('A')]
     let now = new Date(2026, 5, 10, 23)
     const clock = () => now
     const agents = new Map<string, AgentStatus>()
     render({ tasks, agents, clock, active: false })
-    expect(latest.studio.shippedToday).toBe(1)
+    expect(latest.now.getHours()).toBe(23)
     now = new Date(2026, 5, 11, 0, 5) // past midnight, nothing else changed
     render({ tasks, agents, clock, active: false })
-    expect(latest.studio.shippedToday).toBe(1)
+    expect(latest.now.getHours()).toBe(23)
     render({ tasks, agents, clock, active: true }) // the view opens
-    expect(latest.studio.shippedToday).toBe(0)
+    expect(latest.now.getHours()).toBe(0)
     now = new Date(2026, 5, 11, 9)
     act(() => {
       document.dispatchEvent(new Event('visibilitychange'))

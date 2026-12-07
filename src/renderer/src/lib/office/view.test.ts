@@ -6,12 +6,18 @@ const agents = (...states: OfficeState[]): OfficeAgent[] =>
   states.map((state, i) => ({ taskId: `T${i}`, state }) as OfficeAgent)
 
 describe('sceneScale', () => {
-  it('is in half steps and never below 2', () => {
-    expect(sceneScale(1496, 848)).toBe(3.5)
+  it('is a whole number where one fits, keeping the aspect ratio', () => {
+    expect(sceneScale(1496, 848)).toBe(3)
     expect(sceneScale(1256, 704)).toBe(3)
-    expect(sceneScale(100, 50)).toBe(2)
-    expect(sceneScale(0, 0)).toBe(2)
-    expect(sceneScale(Number.NaN, 10)).toBe(2)
+    expect(sceneScale(800, 440)).toBe(2)
+    expect(sceneScale(392, 224)).toBe(1)
+    expect(sceneScale(2560, 1300)).toBe(5)
+  })
+  it('shrinks to the largest fit when even 1x does not fit', () => {
+    expect(sceneScale(200, 400)).toBeCloseTo(0.5, 5)
+    expect(sceneScale(100, 50)).toBe(0.25)
+    expect(sceneScale(0, 0)).toBe(1) // not measured yet
+    expect(sceneScale(Number.NaN, 10)).toBe(1)
   })
 })
 

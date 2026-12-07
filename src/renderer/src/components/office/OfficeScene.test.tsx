@@ -3,7 +3,6 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OFFICE_DESKS, type OfficeAgent, type OfficeCast, type OfficeState } from '@core/office.js'
-import { studioFor } from '@core/officeStudio.js'
 import type { OfficeData } from '../../hooks/useOffice.js'
 import { RecordingCtx } from '../../lib/office/testkit.js'
 import { Office } from './Office.js'
@@ -42,7 +41,6 @@ const castOf = (...agents: OfficeAgent[]): OfficeCast => ({
 })
 const data = (cast: OfficeCast): OfficeData => ({
   cast,
-  studio: studioFor([], new Date(2026, 5, 10, 12)),
   now: new Date(2026, 5, 10, 12),
   events: [],
   board: [1, 1, 1, 1]

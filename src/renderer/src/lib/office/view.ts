@@ -2,11 +2,16 @@ import { type OfficeCast, type OfficeState } from '@core/office.js'
 import { TASK_STATUSES, TASK_STATUS_LABELS } from '@core/types.js'
 import { SCENE_H, SCENE_W } from './scene.js'
 
-/** The whole-pixel scale of the scene for a box: half steps, never below 2 (the design's rule). */
+/**
+ * The scale of the scene for a box, keeping its aspect ratio: a whole number where one fits (crisp
+ * pixels), otherwise the largest fit (below 1 the scene shrinks, still `pixelated`).
+ */
 export function sceneScale(width: number, height: number): number {
   const fit = Math.min((width - 8) / SCENE_W, (height - 8) / SCENE_H)
-  const scale = Math.floor(fit * 2) / 2
-  return Number.isFinite(scale) ? Math.max(2, scale) : 2
+  // An unmeasured box (no layout yet) is drawn at 1x rather than collapsed.
+  if (!Number.isFinite(fit) || width <= 0 || height <= 0) return 1
+  const whole = Math.floor(fit)
+  return whole >= 1 ? whole : Math.max(0.25, fit)
 }
 
 const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten']

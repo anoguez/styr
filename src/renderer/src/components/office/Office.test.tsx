@@ -3,7 +3,6 @@ import { act, createElement, createRef, type ReactElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OFFICE_DESKS, type OfficeAgent, type OfficeCast, type OfficeState } from '@core/office.js'
-import { studioFor } from '@core/officeStudio.js'
 import type { OfficeEvent } from '@core/officeTicker.js'
 import { DEFAULT_SHORTCUTS, type Settings } from '@core/types.js'
 import type { OfficeData } from '../../hooks/useOffice.js'
@@ -68,7 +67,6 @@ const castOf = (...agents: OfficeAgent[]): OfficeCast => ({
 function data(cast: OfficeCast, events: OfficeEvent[] = []): OfficeData {
   return {
     cast,
-    studio: studioFor([], new Date(2026, 5, 10, 12)),
     now: new Date(2026, 5, 10, 12),
     events,
     board: [1, 2, 0, 3]
@@ -241,7 +239,7 @@ describe('OfficeStage', () => {
   it('puts an agent on a break at the coffee machine, and says when the office is empty', () => {
     stage(castOf(agent('A', 'break')), 'chat-A')
     const button = host.querySelector('button')!
-    expect(button.style.left).toBe(`${12 * 2}px`)
+    expect(button.style.left).toBe(`${12}px`)
     expect(button.getAttribute('aria-pressed')).toBe('true')
     stage(castOf(), undefined)
     expect(host.querySelectorAll('button')).toHaveLength(0)

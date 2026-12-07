@@ -7,7 +7,6 @@ import { useOfficeScene } from './useOfficeScene.js'
 import { OfficePanel } from './OfficePanel.js'
 import { OfficeRoster } from './OfficeRoster.js'
 import { OfficeStage } from './OfficeStage.js'
-import { OfficeStudio } from './OfficeStudio.js'
 import { OfficeTicker } from './OfficeTicker.js'
 
 const BANNER_KEY = 'styr:officeBannerDismissed'
@@ -23,7 +22,7 @@ function bannerDismissed(): boolean {
 
 /**
  * The Office view (experimental): the board's agents as a team at work. The pixel scene is drawn by
- * `useOfficeScene`; the panel, roster, Studio and ticker are real and read `OfficeData`.
+ * `useOfficeScene`; the panel, roster and ticker are real and read `OfficeData`.
  */
 export function Office({
   office,
@@ -35,7 +34,7 @@ export function Office({
   diffTaskIds: ReadonlySet<string>
   onAction: (action: OfficeActionId, agent: OfficeAgent) => void
 }): ReactNode {
-  const { cast, studio, now, events, board } = office
+  const { cast, now, events, board } = office
   const [picked, setPicked] = useState<string>()
   const [banner, setBanner] = useState(() => !bannerDismissed())
   // Nothing picked, or the pick left the office: the most urgent agent.
@@ -66,8 +65,8 @@ export function Office({
   }
 
   return (
-    <div className="flex min-h-0 flex-1">
-      <div className="flex min-w-0 flex-1 flex-col gap-3 p-4">
+    <div className="flex min-h-0 flex-1 flex-col min-[960px]:flex-row">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 p-4">
         {banner ? (
           <div className="flex min-h-9 shrink-0 items-center gap-2.5 rounded-[10px] border border-accent/40 bg-accent/15 py-1.5 pl-3 pr-1.5">
             <span className="font-mono text-[10px] font-semibold text-accent-ink">LAB</span>
@@ -109,7 +108,7 @@ export function Office({
       </div>
       <aside
         aria-label="Office details"
-        className="flex w-[340px] shrink-0 flex-col gap-[18px] overflow-y-auto border-l border-edge bg-chrome p-4"
+        className="flex max-h-[45%] shrink-0 flex-col gap-[18px] overflow-y-auto border-t border-edge bg-chrome p-4 min-[960px]:max-h-none min-[960px]:w-[clamp(260px,28vw,340px)] min-[960px]:border-l min-[960px]:border-t-0"
       >
         <div className="flex items-center gap-2">
           <h2 className="m-0 flex-1 text-[13px] font-semibold text-ink">Office</h2>
@@ -126,7 +125,6 @@ export function Office({
           />
         ) : null}
         <OfficeRoster agents={cast.agents} selectedId={selected?.agentId} onSelect={setPicked} />
-        <OfficeStudio studio={studio} />
       </aside>
     </div>
   )

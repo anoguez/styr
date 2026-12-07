@@ -625,30 +625,25 @@ nothing and shows no number that is not in the task files or the agent statuses.
   order), idle ones fill what is left, and the rest show in the roster and as "+N more". The
   "doing" line is the agent's `lastMessage` or the state's label; a stat (diff, files, a time since the last event) is left
   out when there is no source for it.
-- `core/officeStudio.ts` (pure): the Studio card's numbers and badges, and nothing else: there is no
-  XP and there are no levels. Shipped today and the day streak read `doneAt` in local time (the
-  streak counts back from today, or yesterday while today has none); the badges are First PR (a
-  task, or an extra repo, with a `prUrl`) and Night owl (Done between 00:00 and 05:00). There is no
-  stored counter. The design's "Lines added" is left out: the only diff figures the app has
-  (`git:diffStats`) are for the changes still open, not a total of what shipped.
 - `core/officeTicker.ts` (pure): `officeEvents` compares one cast with the last and the
   renderer keeps the newest 20 in memory (`hooks/useOffice.ts`, run from `App` so it listens
   whichever view is open). Its baseline is seeded by the first populate of the agents (they arrive
-  after the tasks), so launch yields no events, and there is no timer. "Now" (today, the streak,
-  Day or Night via `timeOfDay`) is read whenever the cast is derived, when the view opens and when
+  after the tasks), so launch yields no events, and there is no timer. "Now" (Day or Night via
+  `timeOfDay`) is read whenever the cast is derived, when the view opens and when
   the window becomes visible.
 - The view is `components/office/`: `OfficeStage` (the canvas, the HUD and one real button per seated
   agent over its desk or, on a break, the coffee machine), `OfficePanel` (with the 24×24 portrait),
-  `OfficeRoster`, `OfficeStudio`, `OfficeTicker`. The panel's buttons are `officeActions`
+  `OfficeRoster`, `OfficeTicker`. There is no XP, level or Studio card. The layout is responsive: from 960px wide the details aside sits right at `clamp(260px, 28vw, 340px)`; below that it stacks under the stage (scrollable, max 45% high), so the ticker never gets cut. The panel's buttons are `officeActions`
   (`lib/officeView.ts`) and `runOfficeAction` in `App`: only actions the board has (Open terminal,
   Stop = close the tab, Review diff, Move to Done, Resume chat, Open task, Start now). Where the
   design shows one the host cannot do (Allow once, Remove from queue) the panel offers Open task
   instead. The footer is the app's own status bar.
 - **The pixel scene** (`lib/office/`, pure, no React) is a port of the owner's 16-bit design
   (`styr-office-16bit.dc.html`): a 384×216 scene of `fillRect`s with 1px dark outlines, 3-tone
-  ramps and dithered shadows, scaled by CSS with `image-rendering: pixelated` to a half-step whole
-  scale (`sceneScale` = `floor(min((w-8)/384, (h-8)/216) * 2) / 2`, never below 2, from a
-  `ResizeObserver` on the stage). `room.ts` is the room (carpet, wallpaper, window, whiteboard,
+  ramps and dithered shadows, scaled by CSS with `image-rendering: pixelated` to the free area
+  (`sceneScale` = `floor(fit)` of `min((w-8)/384, (h-8)/216)` when that is at least 1, else the
+  fractional fit down to 0.25, from a `ResizeObserver` on the stage; the box is `content-box` so
+  the desk buttons stay aligned). `room.ts` is the room (carpet, wallpaper, window, whiteboard,
   clock, door, plants, kitchenette, fridge, rug, café table, sofa); `sprites.ts` the people as
   character grids with a palette ramp per look; `scene.ts` `OfficeScene` (one per canvas), the desks,
   bubbles, marker and `drawPortrait`; `layout.ts` the desk and break-spot positions the buttons

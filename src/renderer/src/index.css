@@ -207,6 +207,7 @@ body {
   font-family: 'VT323', ui-monospace, monospace;
 }
 .of-pixel-box {
+  box-sizing: content-box; /* the scene is exactly scale × 384×216, so the desk buttons line up */
   border: 2px solid color-mix(in oklab, var(--color-chrome) 40%, black);
   box-shadow:
     0 0 0 2px var(--color-edge-strong),
