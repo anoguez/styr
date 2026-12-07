@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { OfficeAgent, OfficeState } from '@core/office.js'
-import { sceneLabel, sceneScale } from './view.js'
+import { nextDesk, sceneLabel, sceneScale } from './view.js'
 
 const agents = (...states: OfficeState[]): OfficeAgent[] =>
   states.map((state, i) => ({ taskId: `T${i}`, state }) as OfficeAgent)
@@ -38,5 +38,18 @@ describe('sceneLabel', () => {
     expect(
       sceneLabel({ agents: agents(...Array<OfficeState>(12).fill('working')), overflow: 6 })
     ).toContain('12 agents')
+  })
+})
+
+describe('nextDesk', () => {
+  it('moves by arrow, stops at the ends, and ignores other keys', () => {
+    expect(nextDesk(3, 0, 'ArrowRight')).toBe(1)
+    expect(nextDesk(3, 2, 'ArrowDown')).toBe(2)
+    expect(nextDesk(3, 0, 'ArrowLeft')).toBe(0)
+    expect(nextDesk(3, 2, 'ArrowUp')).toBe(1)
+    expect(nextDesk(3, 1, 'Home')).toBe(0)
+    expect(nextDesk(3, 1, 'End')).toBe(2)
+    expect(nextDesk(3, 1, 'a')).toBeUndefined()
+    expect(nextDesk(0, 0, 'ArrowRight')).toBeUndefined()
   })
 })

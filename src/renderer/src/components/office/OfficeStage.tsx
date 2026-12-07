@@ -7,10 +7,10 @@ import {
   type RefObject
 } from 'react'
 import { deskLabel, type OfficeAgent, type OfficeCast } from '@core/office.js'
-import { OFFICE_TONE } from '../../lib/officeView.js'
-import { coffeeArea, coffeeX, deskArea, type Area } from '../../lib/office/layout.js'
+import { OFFICE_TONE, hasAskBubble } from '../../lib/officeView.js'
+import { bubbleArea, coffeeArea, coffeeX, deskArea, type Area } from '../../lib/office/layout.js'
 import { SCENE_H, SCENE_W } from '../../lib/office/scene.js'
-import { boardLabel, sceneLabel, sceneScale } from '../../lib/office/view.js'
+import { boardLabel, nextDesk, sceneLabel, sceneScale } from '../../lib/office/view.js'
 
 /** The invisible button over an agent: its desk, or the coffee machine while it is on a break. */
 function hitArea(cast: OfficeCast, index: number): Area {
@@ -37,6 +37,9 @@ export function OfficeStage({
   board,
   selectedId,
   onSelect,
+  onOpenChat,
+  onOpenTask,
+  onClear,
   now,
   timeOfDay,
   canvasRef,
@@ -47,6 +50,12 @@ export function OfficeStage({
   board: readonly number[]
   selectedId: string | undefined
   onSelect: (agentId: string) => void
+  /** Double-click or Enter on an agent: their chat. */
+  onOpenChat?: (agent: OfficeAgent) => void
+  /** A modifier-click (⌘ or Ctrl) on an agent: their task. */
+  onOpenTask?: (agent: OfficeAgent) => void
+  /** Esc: clear the pick. */
+  onClear?: () => void
   now: Date
   timeOfDay: 'day' | 'night'
   canvasRef: RefObject<HTMLCanvasElement | null>
@@ -78,6 +87,9 @@ export function OfficeStage({
     <div
       ref={fit}
       className="relative grid min-h-0 min-w-0 flex-1 place-items-center overflow-hidden"
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') onClear?.()
+      }}
     >
       <div
         className="of-pixel-box relative"
@@ -133,7 +145,26 @@ export function OfficeStage({
               type="button"
               aria-pressed={on}
               aria-label={deskLabel(agent)}
-              onClick={() => onSelect(agent.agentId)}
+              data-desk={index}
+              onClick={(event) => {
+                if ((event.metaKey || event.ctrlKey) && agent.taskId) onOpenTask?.(agent)
+                else onSelect(agent.agentId)
+              }}
+              onDoubleClick={() => onOpenChat?.(agent)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault()
+                  onSelect(agent.agentId)
+                  onOpenChat?.(agent)
+                  return
+                }
+                const to = nextDesk(cast.seated.length, index, event.key)
+                if (to === undefined) return
+                event.preventDefault()
+                event.currentTarget.parentElement
+                  ?.querySelector<HTMLElement>(`[data-desk="${to}"]`)
+                  ?.focus()
+              }}
               className={`absolute z-[2] box-border flex cursor-pointer items-end justify-center border-2 bg-transparent p-0 focus-visible:border-ink focus-visible:outline-none ${
                 on
                   ? 'border-dashed border-[var(--color-col-review)]'
@@ -155,6 +186,20 @@ export function OfficeStage({
                 {tagText(agent)}
               </span>
             </button>
+          )
+        })}
+        {cast.seated.map((agent: OfficeAgent, index) => {
+          if (!hasAskBubble(agent)) return null
+          const area = bubbleArea(index)
+          return (
+            <button
+              key={`ask-${agent.agentId}`}
+              type="button"
+              aria-label={`${agent.taskId} is waiting on you: select to answer`}
+              onClick={() => onSelect(agent.agentId)}
+              className="absolute z-[3] cursor-pointer border-0 bg-transparent p-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ink"
+              style={{ left: px(area.x), top: px(area.y), width: px(area.w), height: px(area.h) }}
+            />
           )
         })}
       </div>

@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { timeOfDay, type OfficeAgent } from '@core/office.js'
 import type { OfficeData } from '../../hooks/useOffice.js'
-import type { OfficeActionId } from '../../lib/officeView.js'
+import { deskAction, type OfficeActionId } from '../../lib/officeView.js'
 import type { SceneModel } from '../../lib/office/scene.js'
 import { useOfficeScene } from './useOfficeScene.js'
 import { OfficeOffDutyPanel, OfficePanel } from './OfficePanel.js'
@@ -61,6 +61,12 @@ export function Office({
           board={board}
           selectedId={selectedId}
           onSelect={setPicked}
+          onOpenChat={(agent) => onAction(deskAction(agent, 'chat')!, agent)}
+          onOpenTask={(agent) => {
+            const action = deskAction(agent, 'task')
+            if (action) onAction(action, agent)
+          }}
+          onClear={() => setPicked(undefined)}
           onCanvasClick={(x, y) => {
             const id = pick(x, y)
             if (id) setPicked(id)

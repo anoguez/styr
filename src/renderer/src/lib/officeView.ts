@@ -26,7 +26,7 @@ export const OFFICE_ACTION_LABELS: Record<OfficeActionId, string> = {
 
 /**
  * The panel's two buttons. Only existing actions: the design's "Allow once" and "Remove from
- * queue" have no host action behind them, so a waiting agent opens its task (where the question or
+ * queue" have no host action behind them, so a waiting agent opens its chat (where the question or
  * the permission is answered) and a queued one can be started or opened.
  */
 export function officeActions(
@@ -37,7 +37,8 @@ export function officeActions(
   if (!agent.taskId) return { primary: 'terminal', secondary: agent.live ? 'stop' : 'task' }
   switch (agent.state) {
     case 'waiting':
-      return { primary: 'task', secondary: hasDiff ? 'review' : 'terminal' }
+      // The question is answered in the agent's chat, so that is the primary action.
+      return { primary: 'terminal', secondary: hasDiff ? 'review' : 'task' }
     case 'working':
     case 'watching':
       return { primary: 'terminal', secondary: agent.live ? 'stop' : 'task' }
@@ -54,4 +55,25 @@ export function officeActions(
     case 'idle':
       return { primary: 'terminal', secondary: agent.live ? 'stop' : 'task' }
   }
+}
+
+/** How the owner reached for an agent in the room. */
+export type DeskGesture = 'chat' | 'task'
+
+/**
+ * The action a gesture on an agent runs, or undefined when there is nothing to do. It reuses the
+ * panel's own actions: the chat is `terminal` (the agent's tab) and the task is `task`. An agent
+ * with no task has no task to open; residents are never passed here, they have no actions.
+ */
+export function deskAction(
+  agent: Pick<OfficeAgent, 'taskId'>,
+  gesture: DeskGesture
+): OfficeActionId | undefined {
+  if (gesture === 'chat') return 'terminal'
+  return agent.taskId ? 'task' : undefined
+}
+
+/** Whether an agent shows the "!" bubble the owner can click: sitting, waiting on them, with a task. */
+export function hasAskBubble(agent: Pick<OfficeAgent, 'state' | 'taskId'>): boolean {
+  return agent.state === 'waiting' && Boolean(agent.taskId)
 }
