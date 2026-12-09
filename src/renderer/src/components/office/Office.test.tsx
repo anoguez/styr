@@ -7,6 +7,8 @@ import type { OfficeEvent } from '@core/officeTicker.js'
 import { DEFAULT_SHORTCUTS, type Settings } from '@core/types.js'
 import type { OfficeData } from '../../hooks/useOffice.js'
 import { ViewTabs } from '../header/ViewTabs.js'
+import { AgentsSidebar } from '../AgentsSidebar.js'
+import { OfficeDetails } from './OfficeDetails.js'
 import { OfficeSection } from '../settings/OfficeSection.js'
 import { ExperimentalSection } from '../settings/ExperimentalSection.js'
 import { Office } from './Office.js'
@@ -609,5 +611,71 @@ describe('residents and the team size', () => {
     )
     // No task: a resident is not an agent, so the panel keeps the real one selected.
     expect(byLabel('Selected agent')!.textContent).toContain('Title of A')
+  })
+})
+
+describe('Office details in the Agents panel', () => {
+  it('leaves out the column beside the scene when the details are drawn in the panel', () => {
+    const base = {
+      office: data(castOf(agent('TASK-1', 'working'))),
+      diffTaskIds: new Set<string>(),
+      onAction: vi.fn()
+    }
+    render(createElement(Office, base))
+    expect(byLabel('Office details')).not.toBeNull()
+    render(createElement(Office, { ...base, detailsInPanel: true }))
+    expect(byLabel('Office details')).toBeNull()
+  })
+
+  it('shows the picked agent in OfficeDetails from a shared pick', () => {
+    const office = data(castOf(agent('TASK-1', 'working'), agent('TASK-2', 'waiting')))
+    const setPicked = vi.fn()
+    render(
+      createElement(OfficeDetails, {
+        office,
+        pick: { picked: 'chat-TASK-2', setPicked, portraitRef: { current: null } },
+        diffTaskIds: new Set<string>(),
+        onAction: vi.fn(),
+        heading: false
+      })
+    )
+    expect(byLabel('Selected agent')!.textContent).toContain('TASK-2')
+    expect(host.textContent).not.toContain('in the office')
+  })
+})
+
+describe('AgentsSidebar Office switch', () => {
+  const props = {
+    rows: [],
+    diffStats: new Map(),
+    onShowChanges: vi.fn(),
+    onActivate: vi.fn(),
+    onOpenTask: vi.fn(),
+    onRemove: vi.fn(),
+    onClose: vi.fn()
+  }
+  it('has no switch without the Office', () => {
+    render(createElement(AgentsSidebar, props))
+    expect(byLabel('Panel shows')).toBeNull()
+  })
+  it('swaps the list for the Office details, and back', () => {
+    const onModeChange = vi.fn()
+    const office = (mode: 'agents' | 'office') => ({
+      mode,
+      onModeChange,
+      details: createElement('p', null, 'Office details here')
+    })
+    render(createElement(AgentsSidebar, { ...props, office: office('agents') }))
+    expect(host.textContent).toContain('No agents yet')
+    expect(host.textContent).not.toContain('Office details here')
+    click(
+      [...byLabel('Panel shows')!.querySelectorAll('[role="radio"]')].find(
+        (b) => b.textContent === 'Office'
+      )
+    )
+    expect(onModeChange).toHaveBeenCalledWith('office')
+    render(createElement(AgentsSidebar, { ...props, office: office('office') }))
+    expect(host.textContent).toContain('Office details here')
+    expect(host.textContent).not.toContain('No agents yet')
   })
 })

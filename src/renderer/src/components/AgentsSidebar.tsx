@@ -6,7 +6,7 @@ import { timeAgo } from '../lib/timeAgo.js'
 import type { AgentRow } from '../lib/agentRows.js'
 import type { Task } from '@core/types.js'
 import type { DiffStat } from '@core/diff.js'
-import { Button, DiffStatButton } from './ui.js'
+import { Button, DiffStatButton, Segmented } from './ui.js'
 import { SubagentRows } from './SubagentRows.js'
 import { DispatchGlyph } from './dispatchMark.js'
 
@@ -162,7 +162,8 @@ export function AgentsSidebar({
   onShowChanges,
   onRemove,
   onClose,
-  headerProps
+  headerProps,
+  office
 }: {
   rows: AgentRow[]
   /** The task owning the active terminal tab; its row stays highlighted. */
@@ -175,7 +176,17 @@ export function AgentsSidebar({
   onClose: () => void
   /** Drag the panel by its header, or right-click it for the edges (`usePanelMove`). */
   headerProps?: PanelHeaderProps
+  /**
+   * With the Office view open (and the Office on), a switch in the header swaps the list for the
+   * Office's own details, so they take no room beside the scene.
+   */
+  office?: {
+    mode: 'agents' | 'office'
+    onModeChange: (mode: 'agents' | 'office') => void
+    details: ReactNode
+  }
 }): ReactNode {
+  const showOffice = office?.mode === 'office'
   const waiting = rows.filter((row) => row.agent?.state === 'waiting').length
 
   return (
@@ -184,11 +195,23 @@ export function AgentsSidebar({
         {...headerProps}
         className="flex select-none items-center gap-2 border-b border-edge px-3 py-3"
       >
-        <h2 className="text-[12.5px] font-semibold tracking-[-0.005em]">Agents</h2>
+        {office ? (
+          <Segmented
+            label="Panel shows"
+            value={office.mode}
+            onChange={office.onModeChange}
+            options={[
+              { value: 'agents', label: 'Agents' },
+              { value: 'office', label: 'Office' }
+            ]}
+          />
+        ) : (
+          <h2 className="text-[12.5px] font-semibold tracking-[-0.005em]">Agents</h2>
+        )}
         <span className="rounded-md bg-raised px-1.5 py-[1px] font-mono text-[10.5px] text-dim">
           {rows.length}
         </span>
-        {waiting > 0 ? (
+        {waiting > 0 && !showOffice ? (
           <span className="rounded-md bg-[var(--color-col-review)]/15 px-1.5 py-[1px] text-[10.5px] font-medium text-[var(--color-col-review)]">
             {waiting} waiting
           </span>
@@ -199,7 +222,11 @@ export function AgentsSidebar({
         </Button>
       </header>
 
-      {rows.length === 0 ? (
+      {showOffice ? (
+        <div className="flex min-h-0 flex-1 flex-col gap-[18px] overflow-y-auto p-3">
+          {office.details}
+        </div>
+      ) : rows.length === 0 ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-1.5 px-6 text-center">
           <p className="text-[12.5px] text-dim">No agents yet</p>
           <p className="text-[11.5px] leading-relaxed text-faint">
