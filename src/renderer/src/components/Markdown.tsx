@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { LinkedText } from './LinkedText.js'
 
 /**
  * A tiny, dependency-free markdown renderer for release notes: headings (`#`–`###`), `*`/`-`
@@ -18,12 +19,17 @@ function isWebUrl(url: string): boolean {
   }
 }
 
+/** Plain text between inline marks, with any bare `http(s)` address made a link. */
+function plain(text: string, key: number): ReactNode {
+  return <LinkedText key={`t${key}`} text={text} />
+}
+
 export function inline(text: string): ReactNode[] {
   const out: ReactNode[] = []
   let last = 0
   for (const match of text.matchAll(INLINE)) {
     const at = match.index
-    if (at > last) out.push(text.slice(last, at))
+    if (at > last) out.push(plain(text.slice(last, at), last))
     const [whole, bold, code, label, url] = match
     if (bold !== undefined) {
       out.push(
@@ -56,7 +62,7 @@ export function inline(text: string): ReactNode[] {
     }
     last = at + whole.length
   }
-  if (last < text.length) out.push(text.slice(last))
+  if (last < text.length) out.push(plain(text.slice(last), last))
   return out
 }
 
