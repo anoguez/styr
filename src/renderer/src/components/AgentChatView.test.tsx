@@ -159,6 +159,7 @@ describe('agent block list', () => {
 
   it('draws a chat: the person’s bubble, the agent’s reply across the column, folded tool calls', () => {
     const html = list({
+      working: true,
       blocks: [
         message('m1', 'user', 'Debounce the watcher'),
         message('m2', 'assistant', 'I found **the watcher**.'),

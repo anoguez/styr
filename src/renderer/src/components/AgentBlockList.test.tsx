@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import {
   Children,
   createElement,
@@ -234,5 +235,71 @@ describe('agent chat interactions', () => {
       })
     scroll(1500)
     scroll(100)
+  })
+
+  describe('a finished turn', () => {
+    const turn = (last: BlockState = 'completed'): StyrBlock[] => [
+      message('u', 'user', 'Fix it'),
+      message('n1', 'assistant', 'Looking around.'),
+      toolCall('t1', 'completed', { tool: 'Read', summary: 'a.ts' }),
+      message('n2', 'assistant', 'Editing.'),
+      toolCall('t2', last, { tool: 'Edit', summary: 'a.ts' }),
+      diffOf('t2'),
+      message('final', 'assistant', 'All done.')
+    ]
+    const html = (props: Partial<Props>): string =>
+      renderToStaticMarkup(createElement(AgentBlockList, { ...draw().props, ...props }))
+
+    it('shows one Worked row with its summary, and the final text', () => {
+      const out = html({ blocks: turn() })
+      expect(out).toContain('aria-label="Worked: Read · Edit, 2 calls, completed"')
+      expect(out).toContain('+2')
+      expect(out).toContain('All done.')
+      // Folded: neither the narration nor the calls are drawn.
+      expect(out).not.toContain('Looking around.')
+      expect(out).not.toContain('Read a.ts, completed')
+    })
+
+    it('outlines the row when a call failed, and says how many', () => {
+      const out = html({ blocks: turn('failed') })
+      expect(out).toContain('border-danger')
+      expect(out).toContain('1 failed')
+    })
+
+    it('stays open while the turn runs, or something waits on the person', () => {
+      expect(html({ blocks: turn(), working: true })).not.toContain('Worked')
+      const approval: ApprovalRequest = { prompt: 'Run?', options: [], keys: false }
+      expect(html({ blocks: turn(), approval })).not.toContain('Worked')
+    })
+
+    it('opens to the narration and the calls, and keeps open across re-renders', async () => {
+      const { act, createElement: h } = await import('react')
+      const { createRoot } = await import('react-dom/client')
+      const host = document.createElement('div')
+      document.body.append(host)
+      const root = createRoot(host)
+      const props = { ...draw().props, blocks: turn() }
+      ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+      await act(async () => root.render(h(AgentBlockList, props)))
+      expect(host.textContent).not.toContain('Looking around.')
+      const fold = host.querySelector('[aria-label^="Worked"] button') as HTMLButtonElement
+      await act(async () => fold.click())
+      expect(host.textContent).toContain('Looking around.')
+      expect(host.querySelector('[aria-label="Read a.ts, completed"]')).not.toBeNull()
+      // A new row arrives; the fold stays open.
+      await act(async () =>
+        root.render(
+          h(AgentBlockList, { ...props, blocks: [...turn(), message('x', 'user', 'Thanks')] })
+        )
+      )
+      expect(host.textContent).toContain('Looking around.')
+      // Running, then done: it folds on completion.
+      await act(async () => root.render(h(AgentBlockList, { ...props, working: true })))
+      expect(host.querySelector('[aria-label^="Worked"]')).toBeNull()
+      await act(async () => root.render(h(AgentBlockList, { ...props, working: false })))
+      expect(host.querySelector('[aria-label^="Worked"]')).not.toBeNull()
+      await act(async () => root.unmount())
+      host.remove()
+    })
   })
 })

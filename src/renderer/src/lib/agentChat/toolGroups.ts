@@ -15,8 +15,29 @@ export interface ToolGroup {
   calls: AgentToolCallBlock[]
 }
 
-/** A row of the chat as drawn: a message, a lone call, or a group of calls. */
-export type ChatItem = { row: ChatRow; avatar: boolean } | { row: ToolGroup; avatar: boolean }
+/** A finished turn's work folded into one row: its calls and the narration between them. */
+export interface TurnFold {
+  kind: 'turn-fold'
+  /** The turn's first row id: the fold keeps it (and its open state) as rows are appended. */
+  id: string
+  /** Everything before the turn's final text, in order. */
+  rows: ChatRow[]
+  calls: AgentToolCallBlock[]
+}
+
+/** A row of the chat as drawn: a message, a lone call, a group of calls, or a folded turn. */
+export type ChatItem =
+  | { row: ChatRow; avatar: boolean }
+  | { row: ToolGroup; avatar: boolean }
+  | { row: TurnFold; avatar: boolean }
+
+/** What the chat knows about the turn in progress, beyond its rows. */
+export interface TurnContext {
+  /** The agent is mid-turn (`working`). */
+  working?: boolean
+  /** Something waits on the person (an approval or a question). */
+  waiting?: boolean
+}
 
 /** A call not finished yet: running, about to, or waiting on the person. */
 export const isRunning = (state: AgentToolCallBlock['state']): boolean =>
@@ -33,12 +54,59 @@ const isUserMessage = (row: ChatRow | undefined): boolean =>
  * The rows as drawn, with runs of calls folded into groups. `avatar` marks the first row of each of
  * the agent's turns (the first after the person's message), where Styr's avatar goes.
  */
-export function groupToolCalls(rows: ChatRow[]): ChatItem[] {
+export function groupToolCalls(rows: ChatRow[], context: TurnContext = {}): ChatItem[] {
+  const items: ChatItem[] = []
+  let start = 0
+  while (start < rows.length) {
+    let end = start
+    while (end < rows.length && (end === start || !isUserMessage(rows[end]))) end += 1
+    const turn = rows.slice(start, end)
+    const last = end >= rows.length
+    if (isUserMessage(turn[0])) {
+      items.push({ row: turn[0]!, avatar: false })
+      start += 1
+      continue
+    }
+    const avatar = start === 0 || isUserMessage(rows[start - 1])
+    const fold = foldTurn(turn, last ? context : null)
+    if (fold) {
+      items.push({ row: fold.fold, avatar })
+      for (const row of fold.tail) items.push({ row, avatar: false })
+    } else items.push(...groupRuns(turn, avatar))
+    start = end
+  }
+  return items
+}
+
+/**
+ * A turn's rows folded, or null when it stays open: fewer than two calls, or something still
+ * running or waiting. `live` is the context of the turn in progress, null for an earlier turn
+ * (which has ended, whatever its calls say, unless one still awaits the person).
+ */
+function foldTurn(
+  turn: ChatRow[],
+  live: TurnContext | null
+): { fold: TurnFold; tail: ChatRow[] } | null {
+  const calls = turn.filter((row): row is AgentToolCallBlock => row.kind === 'agent-tool-call')
+  if (calls.length < 2) return null
+  if (calls.some((call) => call.state === 'awaiting-input')) return null
+  if (live && (live.working || live.waiting || calls.some((call) => isRunning(call.state))))
+    return null
+  let cut = turn.length
+  while (cut > 0 && turn[cut - 1]!.kind === 'agent-message') cut -= 1
+  return {
+    fold: { kind: 'turn-fold', id: turn[0]!.id, rows: turn.slice(0, cut), calls },
+    tail: turn.slice(cut)
+  }
+}
+
+/** A turn's rows, runs of calls grouped. */
+function groupRuns(rows: ChatRow[], firstAvatar: boolean): ChatItem[] {
   const items: ChatItem[] = []
   let at = 0
   while (at < rows.length) {
     const row = rows[at]!
-    const avatar = !isUserMessage(row) && (at === 0 || isUserMessage(rows[at - 1]))
+    const avatar = at === 0 && firstAvatar
     if (row.kind !== 'agent-tool-call') {
       items.push({ row, avatar })
       at += 1

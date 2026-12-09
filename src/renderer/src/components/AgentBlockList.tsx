@@ -6,7 +6,8 @@ import {
   liveLine,
   summarizeToolGroup,
   type ChatRow,
-  type ToolGroup
+  type ToolGroup,
+  type TurnFold
 } from '../lib/agentChat/toolGroups.js'
 import {
   useEffect,
@@ -189,7 +190,10 @@ export function AgentBlockList({
                 Nothing here yet. Send {label} a message to start.
               </p>
             ) : null}
-            {groupToolCalls(rows).map(({ row, avatar }) =>
+            {groupToolCalls(rows, {
+              working,
+              waiting: approval !== null
+            }).map(({ row, avatar }) =>
               bubbles.has(row.id) ? (
                 <PendingMessage key={row.id} bubble={bubbles.get(row.id)!} />
               ) : row.kind === 'agent-message' && row.payload.role === 'user' ? (
@@ -204,6 +208,8 @@ export function AgentBlockList({
                     <Message block={row} label={label} />
                   ) : row.kind === 'tool-group' ? (
                     <ToolCallGroup group={row} diffs={diffs} />
+                  ) : row.kind === 'turn-fold' ? (
+                    <TurnFoldRow fold={row} diffs={diffs} label={label} />
                   ) : (
                     <ToolCall block={row} diff={diffs.get(row.id)} />
                   )}
@@ -550,6 +556,119 @@ function ToolCallGroup({
         ) : null}
       </div>
     </section>
+  )
+}
+
+/**
+ * A finished turn's work as one quiet row: "Worked", the tools it used, how many calls, how many
+ * failed and the summed size of its edits. Opening it reads as a log: narration as text, each call
+ * a borderless line. A failed call outlines the row in the danger colour but stays inside.
+ */
+function TurnFoldRow({
+  fold,
+  diffs,
+  label
+}: {
+  fold: TurnFold
+  diffs: { get: (callId: string) => DiffBlock | undefined }
+  label: string
+}): ReactNode {
+  const [open, setOpen] = useState(false)
+  const { label: tools, failed, state } = summarizeToolGroup(fold.calls)
+  const changes = fold.calls.flatMap((call) => diffs.get(call.id) ?? [])
+  const added = changes.reduce((sum, diff) => sum + diff.payload.additions, 0)
+  const removed = changes.reduce((sum, diff) => sum + diff.payload.deletions, 0)
+  const count = `${fold.calls.length} calls`
+  return (
+    <section
+      aria-label={`Worked: ${tools}, ${count}, ${stateWord(state)}`}
+      className="shrink-0 py-0.5"
+    >
+      <div
+        className={`bg-card overflow-hidden rounded-[10px] border ${failed > 0 ? 'border-danger' : 'border-edge'}`}
+      >
+        <button
+          type="button"
+          aria-expanded={open}
+          className="hover:bg-raised/50 flex min-h-10 w-full items-center gap-2 px-3 py-2 text-left"
+          onClick={() => setOpen(!open)}
+        >
+          <StateMark state={state} />
+          <span className="text-ink shrink-0 text-[15px] font-semibold">Worked</span>
+          <span className="text-dim min-w-0 flex-1 truncate text-[12.5px]">
+            {tools} · {count}
+            {failed > 0 ? <span className="text-danger"> · {failed} failed</span> : null}
+          </span>
+          {changes.length > 0 ? (
+            <span className="shrink-0 font-mono text-[11px]">
+              <span className="text-col-done">+{added}</span>{' '}
+              <span className="text-danger">−{removed}</span>
+            </span>
+          ) : null}
+          <span className={`text-faint transition-transform ${open ? 'rotate-180' : ''}`}>
+            <ChevronIcon size={16} />
+          </span>
+        </button>
+        {open ? (
+          <div className="border-edge flex flex-col gap-0.5 border-t px-3 py-2">
+            {fold.rows.map((row) =>
+              row.kind === 'agent-message' ? (
+                <div key={row.id} className="text-dim py-0.5 text-[13px]">
+                  <Message block={row} label={label} />
+                </div>
+              ) : (
+                <LogCall key={row.id} block={row} diff={diffs.get(row.id)} />
+              )
+            )}
+          </div>
+        ) : null}
+      </div>
+    </section>
+  )
+}
+
+/** A call inside an opened fold: one borderless dim line, opening to its detail on click. */
+function LogCall({ block, diff }: { block: AgentToolCallBlock; diff?: DiffBlock }): ReactNode {
+  const [open, setOpen] = useState(false)
+  const { tool, summary, result, output } = block.payload
+  const failed = block.state === 'failed'
+  const firstLine = summary.split('\n')[0] ?? ''
+  return (
+    <div aria-label={`${tool} ${firstLine}, ${stateWord(block.state)}`}>
+      <button
+        type="button"
+        aria-expanded={open}
+        className="hover:bg-raised/50 flex w-full items-center gap-2 rounded px-1 py-0.5 text-left"
+        onClick={() => setOpen(!open)}
+      >
+        <StateMark state={block.state} />
+        <span className={`shrink-0 text-[13px] ${failed ? 'text-danger' : 'text-dim'}`}>
+          {tool}
+        </span>
+        <span className="text-faint min-w-0 flex-1 truncate font-mono text-[12px]">
+          {firstLine}
+        </span>
+        {diff ? (
+          <span className="shrink-0 font-mono text-[11px]">
+            <span className="text-col-done">+{diff.payload.additions}</span>{' '}
+            <span className="text-danger">−{diff.payload.deletions}</span>
+          </span>
+        ) : null}
+      </button>
+      {open ? (
+        <div className="flex flex-col gap-1 pb-2 pl-6">
+          {summary ? <Detail title="Input" text={summary} /> : null}
+          {output ? (
+            <Detail title="Output" text={output} failed={failed} />
+          ) : result && !(diff && !failed) ? (
+            <Detail title="Result" text={result} failed={failed} />
+          ) : block.state === 'cancelled' ? (
+            <p className="text-faint text-[13px]">Interrupted</p>
+          ) : null}
+          {diff ? <Diff patch={diff.payload} /> : null}
+        </div>
+      ) : null}
+    </div>
   )
 }
 

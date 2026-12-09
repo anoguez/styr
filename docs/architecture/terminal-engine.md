@@ -280,7 +280,7 @@ tabs have none. The chat is `AgentBlockList` on either engine, fed by one hook. 
 phone app's chat (`styr-app`, `lib/ui/session/chat/widgets/`), mapped to the desktop's theme tokens:
 the person's prompts in bubbles on the right with a copy button on hover, the agent's replies as
 markdown (`ChatMarkdown`) beside Styr's avatar (`StyrMark`, on the first row of each turn), tool calls as folded bordered rows (a failed one outlined in
-`danger`), and two or more calls in a row folded into one group row (`lib/agentChat/toolGroups.ts`:
+`danger`), and a finished turn folded into one **Worked** row (`toolGroups.ts` `TurnFold`: everything before the turn's final text, narration and calls, when the turn has two or more calls and nothing runs, awaits the person or is `working`; the row names the tools, the call count, failures — the row outlined in `danger`, the calls kept inside — and the summed `+N −M`; opened, it reads as a log of dim single-line calls, keyed by the turn's first row id so it stays open as rows arrive; the running turn never folds). While a turn runs, two or more calls in a row fold into one group row (`lib/agentChat/toolGroups.ts`:
 "Bash ×4 · Read", the running call's command shown live with a spinner, otherwise how many calls
 and how many failed, and the summed `+N −M` of its edits; it opens to the calls as single rows), "• Working…" while a turn runs, the approval pinned under the conversation as the app's
 card (Deny beside the wider Allow, the CLI's other answers under them) or the question card,

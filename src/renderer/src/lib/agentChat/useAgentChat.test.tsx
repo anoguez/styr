@@ -182,8 +182,8 @@ describe('useAgentChat', () => {
       })
     )
     expect(html).toContain('Run the tests')
-    // Calls in a row fold into one group row, which names its tools and counts the edit's change.
-    expect(html).toContain('aria-label="Bash · Edit, 2 calls, completed"')
+    // The finished turn folds into one Worked row, which names its tools and counts the edit's change.
+    expect(html).toContain('aria-label="Worked: Bash · Edit, 2 calls, completed"')
     expect(html).toContain('aria-expanded="false"')
     expect(html).toContain('+1')
     expect(html).toContain('<pre')
