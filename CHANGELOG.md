@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.57.0](https://github.com/anoguez/styr/compare/v0.56.0...v0.57.0) (2026-12-09)
+
+
+### Features
+
+* **office:** show the Office details in the Agents panel ([#344](https://github.com/anoguez/styr/issues/344)) ([0f21e29](https://github.com/anoguez/styr/commit/0f21e29a8286c49b0f4e172cfb14f06ef27113b7))
+* **worklog:** readable charts with legend, tooltips, selection and axes ([#345](https://github.com/anoguez/styr/issues/345)) ([45df104](https://github.com/anoguez/styr/commit/45df1045d398da4772b4875d10af2cb7cbf80d33))
+
+
+### Bug Fixes
+
+* **activity:** render markdown and links in the Activity panel ([#346](https://github.com/anoguez/styr/issues/346)) ([645c894](https://github.com/anoguez/styr/commit/645c894bc6e2fcbe0b49aa78d4a4844497eb05da))
+
 ## [0.56.0](https://github.com/anoguez/styr/compare/v0.55.0...v0.56.0) (2026-12-09)
 
 
