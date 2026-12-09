@@ -4,6 +4,7 @@ import type { TaskStatus } from '@core/types.js'
 import type { OfficeData } from '../../hooks/useOffice.js'
 import { deskAction, type OfficeActionId } from '../../lib/officeView.js'
 import type { SceneModel } from '../../lib/office/scene.js'
+import { EVENTS_SIDE_MAX, EVENTS_SIDE_MIN, eventsBeside } from '../../lib/office/view.js'
 import { useOfficeScene } from './useOfficeScene.js'
 import { OfficeOffDutyPanel, OfficePanel } from './OfficePanel.js'
 import { OfficeRoster } from './OfficeRoster.js'
@@ -48,6 +49,34 @@ export function Office({
     return () => document.removeEventListener('keydown', onKey)
   }, [])
 
+  // The events sit under the scene, or beside it once the box is wide enough to leave the scene
+  // empty margins. Measured on the column (not the stage) so the choice cannot flip-flop.
+  const column = useRef<HTMLDivElement>(null)
+  const [beside, setBeside] = useState(false)
+  const [sideWidth, setSideWidth] = useState(EVENTS_SIDE_MIN)
+  useEffect(() => {
+    const el = column.current
+    if (!el) return
+    const measure = (): void => {
+      const box = el.getBoundingClientRect()
+      const width = box.width - 32
+      const height = box.height - 32
+      const next = eventsBeside(width, height)
+      setBeside(next)
+      if (next) {
+        const scene = Math.min((width - 8) / 384, (height - 8) / 216)
+        setSideWidth(
+          Math.round(Math.min(EVENTS_SIDE_MAX, Math.max(EVENTS_SIDE_MIN, width - 384 * scene - 20)))
+        )
+      }
+    }
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+
   const night = timeOfDay(now) === 'night'
   const sceneRef = useRef<HTMLCanvasElement>(null)
   const portraitRef = useRef<HTMLCanvasElement>(null)
@@ -73,7 +102,10 @@ export function Office({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col min-[960px]:flex-row">
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 p-4">
+      <div
+        ref={column}
+        className={`flex min-h-0 min-w-0 flex-1 gap-3 p-4 ${beside ? 'flex-row' : 'flex-col'}`}
+      >
         <OfficeStage
           cast={cast}
           board={board}
@@ -93,7 +125,13 @@ export function Office({
           canvasRef={sceneRef}
           onOpenColumn={onOpenColumn}
         />
-        <OfficeTicker events={events} />
+        {beside ? (
+          <div className="min-h-0 shrink-0" style={{ width: sideWidth }}>
+            <OfficeTicker events={events} side />
+          </div>
+        ) : (
+          <OfficeTicker events={events} />
+        )}
       </div>
       <aside
         aria-label="Office details"

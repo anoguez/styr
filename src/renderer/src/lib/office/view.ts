@@ -13,6 +13,21 @@ export function sceneScale(width: number, height: number): number {
   return Math.max(0.25, Math.floor(fit * 100) / 100)
 }
 
+/** Narrowest events column worth drawing beside the scene, and the widest it grows. */
+export const EVENTS_SIDE_MIN = 200
+export const EVENTS_SIDE_MAX = 300
+
+/**
+ * Whether the events belong beside the scene rather than under it. The scene is as tall as the box
+ * allows; when that leaves at least a column of empty space on the sides (the box is wider than the
+ * picture), the events take that space and the scene also gains the height the ticker bar used.
+ */
+export function eventsBeside(width: number, height: number): boolean {
+  if (!(width > 0) || !(height > 0)) return false
+  const scale = sceneScale(width, height)
+  return width - SCENE_W * scale - 8 >= EVENTS_SIDE_MIN
+}
+
 const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten']
 const word = (n: number): string => WORDS[n] ?? String(n)
 

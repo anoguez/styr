@@ -27,6 +27,7 @@ import {
 import { AgentsSection } from './settings/AgentsSection.js'
 import { DispatchSection } from './settings/DispatchSection.js'
 import { ExperimentalSection } from './settings/ExperimentalSection.js'
+import { OfficeSection } from './settings/OfficeSection.js'
 import { AgentFilesSection } from './settings/AgentFilesSection.js'
 import { ConnectionsSection } from './settings/ConnectionsSection.js'
 import { RemoteSection } from './settings/RemoteSection.js'
@@ -479,6 +480,7 @@ export function SettingsDialog({
                 ) : null}
 
                 {section === 'agents' ? <AgentsSection draft={draft} patch={patch} /> : null}
+                {section === 'office' ? <OfficeSection draft={draft} patch={patch} /> : null}
                 {section === 'experimental' ? (
                   <ExperimentalSection draft={draft} patch={patch} />
                 ) : null}

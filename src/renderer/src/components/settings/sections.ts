@@ -203,6 +203,16 @@ export const SECTIONS = [
     words: 'version release'
   },
   {
+    id: 'office',
+    label: 'Office',
+    scope: 'app',
+    blurb: 'How the Office view looks and behaves. Switch the view on under Experimental.',
+    // `experimental` is claimed by the Experimental page, which holds the switch
+    keys: [],
+    flag: 'office',
+    words: 'office agents desks team finish cue bell sparkles number'
+  },
+  {
     id: 'experimental',
     label: 'Experimental',
     scope: 'app',

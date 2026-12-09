@@ -5,9 +5,36 @@ import { tickerLine, type OfficeEvent } from '@core/officeTicker.js'
  * The newest agent event, as a terminal line. Nothing rotates: the line changes when an event
  * arrives, and the button beside it opens the last twenty.
  */
-export function OfficeTicker({ events }: { events: readonly OfficeEvent[] }): ReactNode {
+export function OfficeTicker({
+  events,
+  side = false
+}: {
+  events: readonly OfficeEvent[]
+  /** Beside the scene: the whole list, always open, filling the height. */
+  side?: boolean
+}): ReactNode {
   const [open, setOpen] = useState(false)
   const newest = events[0]
+  if (side) {
+    return (
+      <section
+        aria-label="Events"
+        className="flex h-full min-h-0 w-full flex-col gap-2 rounded-md border-2 border-edge bg-chrome p-3"
+      >
+        <h3 className="m-0 text-[11.5px] font-semibold text-dim">Events ({events.length})</h3>
+        <ol
+          aria-label="Recent events"
+          className="m-0 flex min-h-0 flex-1 list-none flex-col gap-1 overflow-y-auto p-0 of-vt text-[17px] leading-tight text-[var(--color-col-done-text)]"
+        >
+          {events.length === 0 ? (
+            <li className="text-dim">Quiet so far. Agent events show up here as they happen.</li>
+          ) : (
+            events.map((event, index) => <li key={`${event.at}-${index}`}>{tickerLine(event)}</li>)
+          )}
+        </ol>
+      </section>
+    )
+  }
   return (
     <div className="flex shrink-0 flex-col gap-1">
       {open ? (
