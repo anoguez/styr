@@ -1,92 +1,260 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { formatTokens, type Worklog, type WorklogBucket } from '@core/worklog.js'
+import { Gridlines, LegendItem, niceTicks, Tooltip, YAxis } from './chartKit.js'
 
 /** The bar label: `Mon 12` for a day, `Oct 5` for a week of a month. */
 function barLabel(bucket: WorklogBucket, period: Worklog['period']): string {
   return period === 'month' ? bucket.label : `${bucket.label} ${bucket.sub}`
 }
 
-/** Tokens per day (or per week of a month), stacked by project. */
+const plural = (count: number, word: string): string => `${count} ${word}${count === 1 ? '' : 's'}`
+
+/** Tokens per day (or per week of a month), stacked by project; hover for values, click for tasks. */
 export function WorklogChart({
   worklog,
   projects,
-  colorOf
+  colorOf,
+  onOpenTask
 }: {
   worklog: Worklog
   projects: string[]
   colorOf: (project: string) => string
+  /** Opens a task by id, when the host can. */
+  onOpenTask?: (taskId: string) => void
 }): ReactNode {
-  const top = Math.max(1, ...worklog.chart.map((bucket) => bucket.tokens))
-  const scale = (tokens: number): string => `${(tokens / (top * 1.05)) * 100}%`
-  const selected = (bucket: WorklogBucket): boolean =>
+  const [picked, setPicked] = useState<string | null>(null)
+  const peak = Math.max(0, ...worklog.chart.map((bucket) => bucket.tokens))
+  const ticks = niceTicks(peak)
+  const top = ticks[ticks.length - 1]!
+  const unit = worklog.period === 'month' ? 'tokens / week' : 'tokens / day'
+  const isToday = (bucket: WorklogBucket): boolean =>
     worklog.selectedDay
       ? bucket.days[0] === worklog.selectedDay
       : bucket.hasToday && worklog.period !== 'month'
+  const chosen = worklog.chart.find((bucket) => bucket.days[0] === picked)
+  const describe = (bucket: WorklogBucket): string => {
+    if (bucket.future) return `${barLabel(bucket, worklog.period)}: no data yet`
+    const parts = projects
+      .filter((project) => bucket.byProject[project])
+      .map((project) => `${project} ${formatTokens(bucket.byProject[project]!)}`)
+    return `${barLabel(bucket, worklog.period)}: ${formatTokens(bucket.tokens)} tokens, ${plural(bucket.sessions, 'session')}${parts.length ? `. ${parts.join(', ')}` : ''}`
+  }
 
   return (
-    <section className="flex min-w-0 flex-[2_1_480px] flex-col gap-3.5 rounded-xl border border-edge bg-panel/80 px-4 py-3.5">
-      <header className="flex flex-wrap items-center gap-x-3.5 gap-y-2">
-        <h2 className="m-0 text-[12.5px] font-semibold text-ink">{worklog.chartTitle}</h2>
-        <div className="ml-auto flex flex-wrap items-center gap-3 text-[11.5px] text-dim">
+    <section
+      aria-labelledby="worklog-chart"
+      className="flex min-w-0 flex-[2_1_480px] flex-col gap-3 rounded-xl border border-edge bg-panel/80 px-4 py-3.5"
+    >
+      <header className="flex flex-col gap-1">
+        <h2 id="worklog-chart" className="m-0 text-[12.5px] font-semibold text-ink">
+          {worklog.chartTitle}
+        </h2>
+        <p className="m-0 text-[11.5px] text-faint">
+          Each bar is {worklog.period === 'month' ? 'a week' : 'a day'}; its height is the tokens
+          used (input + output + cache writes), split by project. Hover or focus a bar for the
+          numbers, click it for the tasks behind it.
+        </p>
+        <ul
+          aria-label="Legend"
+          className="m-0 flex list-none flex-wrap items-center gap-x-3.5 gap-y-1 p-0 text-[11.5px] text-dim"
+        >
           {projects.map((project) => (
-            <span key={project} className="inline-flex items-center gap-1.5">
-              <span
-                aria-hidden
-                className="size-2 rounded-[2px]"
-                style={{ background: colorOf(project) }}
-              />
+            <LegendItem key={project} kind="bar" color={colorOf(project)}>
               {project}
-            </span>
+            </LegendItem>
           ))}
-        </div>
+          <li className="inline-flex items-center gap-1.5">
+            <span
+              aria-hidden
+              className="inline-block size-2 rounded-[2px] shadow-[0_0_0_1.5px_var(--color-ink)]"
+            />
+            {worklog.selectedDay ? 'Selected day' : 'Today'}
+          </li>
+        </ul>
       </header>
-      <div className="flex h-[190px] items-stretch gap-2.5">
-        {worklog.chart.map((bucket) => {
-          const ring = selected(bucket)
-          return (
-            <div key={bucket.days[0]} className="flex min-w-0 flex-1 flex-col gap-1.5">
-              <div className="relative flex-1">
-                <div
-                  className={`absolute inset-x-0 bottom-0 flex flex-col-reverse overflow-hidden rounded-md ${
-                    ring ? 'shadow-[0_0_0_1.5px_var(--color-ink)]' : ''
-                  }`}
-                  style={{ height: scale(bucket.tokens) }}
-                >
-                  {projects
-                    .filter((project) => bucket.byProject[project])
-                    .map((project) => (
-                      <div
-                        key={project}
-                        title={`${project} · ${formatTokens(bucket.byProject[project]!)} tokens`}
-                        className="shrink-0 border-t border-card"
-                        style={{
-                          height: `${(bucket.byProject[project]! / bucket.tokens) * 100}%`,
-                          background: colorOf(project)
-                        }}
-                      />
-                    ))}
-                </div>
-              </div>
-              <div className="flex flex-col items-center gap-px">
-                <span
-                  title={`${bucket.sessions} ${bucket.sessions === 1 ? 'session' : 'sessions'}`}
-                  className={`font-mono text-[12px] font-semibold ${
-                    bucket.future ? 'text-faint/60' : 'text-ink'
-                  }`}
-                >
+      <div className="flex gap-1 pt-6">
+        <div className="flex flex-col">
+          <div className="relative h-[170px]">
+            <YAxis ticks={ticks} top={top} unit={unit} />
+          </div>
+          <div className="h-9" aria-hidden />
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col">
+          <div className="relative h-[170px]">
+            <Gridlines ticks={ticks} top={top} />
+            <div className="absolute inset-0 flex gap-2.5">
+              {worklog.chart.map((bucket) => {
+                const ring = isToday(bucket)
+                const on = bucket.days[0] === picked
+                return (
+                  <button
+                    key={bucket.days[0]}
+                    type="button"
+                    aria-pressed={on}
+                    aria-label={describe(bucket)}
+                    onClick={() => setPicked(on ? null : bucket.days[0]!)}
+                    className="group relative min-w-0 flex-1 cursor-pointer rounded-md border-0 bg-transparent p-0 outline-none focus-visible:bg-raised/60"
+                  >
+                    <span
+                      className={`absolute inset-x-0 bottom-0 flex flex-col-reverse overflow-hidden rounded-md transition-opacity group-hover:opacity-90 ${
+                        ring || on ? 'shadow-[0_0_0_1.5px_var(--color-ink)]' : ''
+                      }`}
+                      style={{ height: `${(bucket.tokens / top) * 100}%` }}
+                    >
+                      {projects
+                        .filter((project) => bucket.byProject[project])
+                        .map((project) => (
+                          <span
+                            key={project}
+                            className="block shrink-0 border-t border-card"
+                            style={{
+                              height: `${(bucket.byProject[project]! / bucket.tokens) * 100}%`,
+                              background: colorOf(project)
+                            }}
+                          />
+                        ))}
+                    </span>
+                    <Tooltip>
+                      <strong>{barLabel(bucket, worklog.period)}</strong>
+                      {bucket.future ? (
+                        <span className="text-dim">No data yet</span>
+                      ) : (
+                        <>
+                          <span>
+                            {bucket.tokens.toLocaleString()} tokens ·{' '}
+                            {plural(bucket.sessions, 'session')}
+                          </span>
+                          {projects
+                            .filter((project) => bucket.byProject[project])
+                            .map((project) => (
+                              <span key={project} className="flex items-center gap-1.5 text-dim">
+                                <span
+                                  className="size-2 rounded-[2px]"
+                                  style={{ background: colorOf(project) }}
+                                />
+                                {project}: {formatTokens(bucket.byProject[project]!)}
+                              </span>
+                            ))}
+                        </>
+                      )}
+                    </Tooltip>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+          <div aria-hidden className="mt-1.5 flex h-[30px] gap-2.5">
+            {worklog.chart.map((bucket) => (
+              <div
+                key={bucket.days[0]}
+                className={`flex min-w-0 flex-1 flex-col items-center text-[11px] leading-tight ${
+                  isToday(bucket) ? 'font-semibold text-ink' : 'text-faint'
+                }`}
+              >
+                <span className="font-mono text-[11.5px] text-ink">
                   {bucket.future ? '—' : formatTokens(bucket.tokens)}
                 </span>
-                <span
-                  className={`whitespace-nowrap text-[11px] ${ring ? 'text-ink' : 'text-faint'}`}
-                >
-                  {barLabel(bucket, worklog.period)}
-                </span>
+                <span className="whitespace-nowrap">{barLabel(bucket, worklog.period)}</span>
               </div>
-            </div>
-          )
-        })}
+            ))}
+          </div>
+        </div>
       </div>
+      {chosen ? (
+        <BucketDetail
+          worklog={worklog}
+          bucket={chosen}
+          label={barLabel(chosen, worklog.period)}
+          projects={projects}
+          colorOf={colorOf}
+          onOpenTask={onOpenTask}
+        />
+      ) : null}
     </section>
+  )
+}
+
+/** What a clicked bar is made of: its projects, and the tasks that ran in it, most tokens first. */
+function BucketDetail({
+  worklog,
+  bucket,
+  label,
+  projects,
+  colorOf,
+  onOpenTask
+}: {
+  worklog: Worklog
+  bucket: WorklogBucket
+  label: string
+  projects: string[]
+  colorOf: (project: string) => string
+  onOpenTask?: (taskId: string) => void
+}): ReactNode {
+  const index = worklog.buckets.findIndex((entry) => entry.days[0] === bucket.days[0])
+  const rows =
+    index < 0
+      ? []
+      : [...worklog.rows, ...(worklog.other?.rows ?? [])]
+          .map((row) => ({ row, tokens: row.cells[index] ?? 0 }))
+          .filter((entry) => entry.tokens > 0)
+          .sort((a, b) => b.tokens - a.tokens)
+  return (
+    <div
+      role="region"
+      aria-label={`Detail for ${label}`}
+      className="flex flex-col gap-1.5 rounded-lg border border-edge bg-raised/40 px-3 py-2.5 text-[12px]"
+    >
+      <div className="flex flex-wrap items-baseline gap-x-3">
+        <strong className="text-ink">{label}</strong>
+        <span className="font-mono text-ink">{bucket.tokens.toLocaleString()} tokens</span>
+        <span className="text-faint">{plural(bucket.sessions, 'session')}</span>
+      </div>
+      {bucket.tokens === 0 ? (
+        <span className="text-faint">Nothing used.</span>
+      ) : (
+        <>
+          <ul className="m-0 flex list-none flex-wrap gap-x-3.5 p-0 text-dim">
+            {projects
+              .filter((project) => bucket.byProject[project])
+              .map((project) => (
+                <LegendItem key={project} kind="bar" color={colorOf(project)}>
+                  {project} {formatTokens(bucket.byProject[project]!)}
+                </LegendItem>
+              ))}
+          </ul>
+          {rows.length > 0 ? (
+            <ul className="m-0 flex list-none flex-col gap-1 p-0">
+              {rows.map(({ row, tokens }) => (
+                <li
+                  key={row.taskId || row.other?.folder}
+                  className="flex min-w-0 items-center gap-2"
+                >
+                  {row.taskId && onOpenTask ? (
+                    <button
+                      type="button"
+                      onClick={() => onOpenTask(row.taskId)}
+                      className="shrink-0 cursor-pointer border-0 bg-transparent p-0 font-mono text-[10.5px] text-accent-soft underline"
+                    >
+                      {row.taskId}
+                    </button>
+                  ) : row.taskId ? (
+                    <span className="shrink-0 font-mono text-[10.5px] text-faint">
+                      {row.taskId}
+                    </span>
+                  ) : null}
+                  <span className="min-w-0 flex-1 truncate text-dim" title={row.title}>
+                    {row.title}
+                  </span>
+                  <span className="shrink-0 font-mono font-semibold text-ink">
+                    {formatTokens(tokens)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </>
+      )}
+    </div>
   )
 }
 

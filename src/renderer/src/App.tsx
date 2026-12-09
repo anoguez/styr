@@ -382,6 +382,9 @@ export default function App(): ReactNode {
                     <Worklog
                       tasks={allTasks}
                       enabledProviders={settings?.enabledProviders ?? ['claude']}
+                      onOpenTask={(id) =>
+                        void window.api.tasks.get(id).then((task) => task && editTask(task))
+                      }
                     />
                   ) : view === 'office' ? (
                     <Office
