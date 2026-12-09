@@ -57,7 +57,7 @@ export function Office({
   diffTaskIds: ReadonlySet<string>
   /** The pick shared with the details when they are drawn elsewhere (the Agents panel). */
   pick?: OfficePick
-  /** The details are drawn in the Agents panel: leave out the column beside the scene. */
+  /** The details are drawn in the Agents panel (the app always does): no column beside the scene. */
   detailsInPanel?: boolean
   /** The "Office: finish cue" setting: ring a small bell when an agent finishes. */
   finishCue?: boolean

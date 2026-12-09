@@ -204,11 +204,11 @@ export default function App(): ReactNode {
     active: view === 'office',
     size: settings?.experimental.officeAgents
   })
-  // With the Office view open, the Agents panel can show the Office's details in place of the list.
+  // The Office's details (picked agent, roster) live in the Agents panel, which a switch sets to the
+  // Office or to the agents list: one or the other, never both.
   const officePick = useOfficePick()
-  const [panelMode, setPanelMode] = useState<'agents' | 'office'>('agents')
+  const [panelMode, setPanelMode] = useState<'agents' | 'office'>('office')
   const officePanelSwitch = officeOn && view === 'office'
-  const officeInPanel = officePanelSwitch && panelMode === 'office' && agentsOpen
   // A click on the Office's wall board opens the board and scrolls to (and focuses) that column.
   const [columnJump, setColumnJump] = useState<TaskStatus>()
   useEffect(() => {
@@ -395,7 +395,7 @@ export default function App(): ReactNode {
                       diffTaskIds={diffTaskIds}
                       finishCue={settings?.experimental.officeFinishCue ?? false}
                       pick={officePick}
-                      detailsInPanel={officeInPanel}
+                      detailsInPanel
                       onAction={runOfficeAction}
                       onOpenColumn={(status) => {
                         setColumnJump(status)

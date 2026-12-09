@@ -670,7 +670,7 @@ describe('AgentsSidebar Office switch', () => {
     expect(host.textContent).not.toContain('Office details here')
     click(
       [...byLabel('Panel shows')!.querySelectorAll('[role="radio"]')].find(
-        (b) => b.textContent === 'Office'
+        (b) => b.textContent === 'office'
       )
     )
     expect(onModeChange).toHaveBeenCalledWith('office')

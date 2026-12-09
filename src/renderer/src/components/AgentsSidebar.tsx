@@ -6,7 +6,7 @@ import { timeAgo } from '../lib/timeAgo.js'
 import type { AgentRow } from '../lib/agentRows.js'
 import type { Task } from '@core/types.js'
 import type { DiffStat } from '@core/diff.js'
-import { Button, DiffStatButton, Segmented } from './ui.js'
+import { Button, DiffStatButton } from './ui.js'
 import { SubagentRows } from './SubagentRows.js'
 import { DispatchGlyph } from './dispatchMark.js'
 
@@ -177,8 +177,8 @@ export function AgentsSidebar({
   /** Drag the panel by its header, or right-click it for the edges (`usePanelMove`). */
   headerProps?: PanelHeaderProps
   /**
-   * With the Office view open (and the Office on), a switch in the header swaps the list for the
-   * Office's own details, so they take no room beside the scene.
+   * With the Office view open (and the Office on), a switch in the header shows the Office's
+   * details or the agent list: one or the other, so the Office needs no column of its own.
    */
   office?: {
     mode: 'agents' | 'office'
@@ -196,15 +196,26 @@ export function AgentsSidebar({
         className="flex select-none items-center gap-2 border-b border-edge px-3 py-3"
       >
         {office ? (
-          <Segmented
-            label="Panel shows"
-            value={office.mode}
-            onChange={office.onModeChange}
-            options={[
-              { value: 'agents', label: 'Agents' },
-              { value: 'office', label: 'Office' }
-            ]}
-          />
+          <div
+            role="radiogroup"
+            aria-label="Panel shows"
+            className="inline-flex gap-px rounded-md border border-edge-strong bg-panel p-px"
+          >
+            {(['office', 'agents'] as const).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                role="radio"
+                aria-checked={office.mode === mode}
+                onClick={() => office.onModeChange(mode)}
+                className={`h-5 rounded px-1.5 text-[11px] font-medium capitalize transition-colors ${
+                  office.mode === mode ? 'bg-raised text-ink' : 'text-dim hover:text-ink'
+                }`}
+              >
+                {mode}
+              </button>
+            ))}
+          </div>
         ) : (
           <h2 className="text-[12.5px] font-semibold tracking-[-0.005em]">Agents</h2>
         )}
