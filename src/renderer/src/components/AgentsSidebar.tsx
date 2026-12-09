@@ -162,7 +162,8 @@ export function AgentsSidebar({
   onShowChanges,
   onRemove,
   onClose,
-  headerProps
+  headerProps,
+  office
 }: {
   rows: AgentRow[]
   /** The task owning the active terminal tab; its row stays highlighted. */
@@ -175,7 +176,17 @@ export function AgentsSidebar({
   onClose: () => void
   /** Drag the panel by its header, or right-click it for the edges (`usePanelMove`). */
   headerProps?: PanelHeaderProps
+  /**
+   * With the Office view open (and the Office on), a switch in the header shows the Office's
+   * details or the agent list: one or the other, so the Office needs no column of its own.
+   */
+  office?: {
+    mode: 'agents' | 'office'
+    onModeChange: (mode: 'agents' | 'office') => void
+    details: ReactNode
+  }
 }): ReactNode {
+  const showOffice = office?.mode === 'office'
   const waiting = rows.filter((row) => row.agent?.state === 'waiting').length
 
   return (
@@ -184,11 +195,34 @@ export function AgentsSidebar({
         {...headerProps}
         className="flex select-none items-center gap-2 border-b border-edge px-3 py-3"
       >
-        <h2 className="text-[12.5px] font-semibold tracking-[-0.005em]">Agents</h2>
+        {office ? (
+          <div
+            role="radiogroup"
+            aria-label="Panel shows"
+            className="inline-flex gap-px rounded-md border border-edge-strong bg-panel p-px"
+          >
+            {(['office', 'agents'] as const).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                role="radio"
+                aria-checked={office.mode === mode}
+                onClick={() => office.onModeChange(mode)}
+                className={`h-5 rounded px-1.5 text-[11px] font-medium capitalize transition-colors ${
+                  office.mode === mode ? 'bg-raised text-ink' : 'text-dim hover:text-ink'
+                }`}
+              >
+                {mode}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <h2 className="text-[12.5px] font-semibold tracking-[-0.005em]">Agents</h2>
+        )}
         <span className="rounded-md bg-raised px-1.5 py-[1px] font-mono text-[10.5px] text-dim">
           {rows.length}
         </span>
-        {waiting > 0 ? (
+        {waiting > 0 && !showOffice ? (
           <span className="rounded-md bg-[var(--color-col-review)]/15 px-1.5 py-[1px] text-[10.5px] font-medium text-[var(--color-col-review)]">
             {waiting} waiting
           </span>
@@ -199,7 +233,11 @@ export function AgentsSidebar({
         </Button>
       </header>
 
-      {rows.length === 0 ? (
+      {showOffice ? (
+        <div className="flex min-h-0 flex-1 flex-col gap-[18px] overflow-y-auto p-3">
+          {office.details}
+        </div>
+      ) : rows.length === 0 ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-1.5 px-6 text-center">
           <p className="text-[12.5px] text-dim">No agents yet</p>
           <p className="text-[11.5px] leading-relaxed text-faint">

@@ -27,7 +27,8 @@ import { AppHeader, BrandMark } from './components/header/AppHeader.js'
 import { DispatchButton } from './components/header/DispatchButton.js'
 import { ViewTabs } from './components/header/ViewTabs.js'
 import { Inbox, type InboxScope } from './components/Inbox.js'
-import { Office } from './components/office/Office.js'
+import { Office, useOfficePick } from './components/office/Office.js'
+import { OfficeDetails } from './components/office/OfficeDetails.js'
 import { Worklog } from './components/worklog/Worklog.js'
 import { OrchestrateDialog, StopAutoRunDialog } from './components/OrchestrateDialog.js'
 import { PanelDropOverlay, PanelGrid, PanelMenu, usePanelMove } from './components/PanelGrid.js'
@@ -203,6 +204,11 @@ export default function App(): ReactNode {
     active: view === 'office',
     size: settings?.experimental.officeAgents
   })
+  // The Office's details (picked agent, roster) live in the Agents panel, which a switch sets to the
+  // Office or to the agents list: one or the other, never both.
+  const officePick = useOfficePick()
+  const [panelMode, setPanelMode] = useState<'agents' | 'office'>('office')
+  const officePanelSwitch = officeOn && view === 'office'
   // A click on the Office's wall board opens the board and scrolls to (and focuses) that column.
   const [columnJump, setColumnJump] = useState<TaskStatus>()
   useEffect(() => {
@@ -391,6 +397,8 @@ export default function App(): ReactNode {
                       office={office}
                       diffTaskIds={diffTaskIds}
                       finishCue={settings?.experimental.officeFinishCue ?? false}
+                      pick={officePick}
+                      detailsInPanel
                       onAction={runOfficeAction}
                       onOpenColumn={(status) => {
                         setColumnJump(status)
@@ -495,6 +503,23 @@ export default function App(): ReactNode {
                   onClose={() => dispatch({ type: 'closeAgents' })}
                   onActivate={(row) => activateTask(row.task.id)}
                   headerProps={panelMove.headerProps('agents')}
+                  office={
+                    officePanelSwitch
+                      ? {
+                          mode: panelMode,
+                          onModeChange: setPanelMode,
+                          details: (
+                            <OfficeDetails
+                              office={office}
+                              pick={officePick}
+                              diffTaskIds={diffTaskIds}
+                              onAction={runOfficeAction}
+                              heading={false}
+                            />
+                          )
+                        }
+                      : undefined
+                  }
                 />
               }
             />
