@@ -127,12 +127,15 @@ function summaryCards(worklog: WorklogModel): SummaryCard[] {
  */
 export function Worklog({
   tasks,
-  enabledProviders
+  enabledProviders,
+  onOpenTask
 }: {
   /** The providers the user has enabled; the weekly burn-down is shown for those with a window. */
   enabledProviders: readonly ('claude' | 'codex')[]
   /** Every task on the board, archived included. A new array whenever they change, which refetches. */
   tasks: readonly Task[]
+  /** Opens a task by id (from a bar's detail). */
+  onOpenTask?: (taskId: string) => void
 }): ReactNode {
   const [period, setPeriod] = useState<WorklogPeriod>('week')
   const [offset, setOffset] = useState(0)
@@ -292,7 +295,12 @@ export function Worklog({
           {enabledProviders.includes('claude') ? <WorklogBurnDown burn={burn} /> : null}
 
           <div className="flex flex-wrap gap-2">
-            <WorklogChart worklog={worklog} projects={projects} colorOf={colorOf} />
+            <WorklogChart
+              worklog={worklog}
+              projects={projects}
+              colorOf={colorOf}
+              onOpenTask={onOpenTask}
+            />
             <ProjectBreakdown worklog={worklog} colorOf={colorOf} />
             <WorklogTopTasks worklog={worklog} />
           </div>
