@@ -41,6 +41,13 @@ describe('settings sections', () => {
     expect(sectionShown(SECTIONS[0], off)).toBe(true)
   })
 
+  it('shows the Office page, in the app group, only while the Office is switched on', () => {
+    const office = SECTIONS.find((section) => section.id === 'office')!
+    expect(office.scope).toBe('app')
+    expect(sectionShown(office, off)).toBe(false)
+    expect(sectionShown(office, { ...off, office: true })).toBe(true)
+  })
+
   it('every section edits keys no other section claims', () => {
     const keys = SECTIONS.flatMap((section) => [...section.keys])
     expect(new Set(keys).size).toBe(keys.length)

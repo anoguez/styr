@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { OfficeAgent, OfficeState } from '@core/office.js'
-import { nextDesk, sceneLabel, sceneScale } from './view.js'
+import { eventsBeside, nextDesk, sceneLabel, sceneScale } from './view.js'
 
 const agents = (...states: OfficeState[]): OfficeAgent[] =>
   states.map((state, i) => ({ taskId: `T${i}`, state }) as OfficeAgent)
@@ -54,5 +54,15 @@ describe('nextDesk', () => {
     expect(nextDesk(3, 1, 'End')).toBe(2)
     expect(nextDesk(3, 1, 'a')).toBeUndefined()
     expect(nextDesk(0, 0, 'ArrowRight')).toBeUndefined()
+  })
+})
+
+describe('eventsBeside', () => {
+  it('keeps the events under the scene in a box that fits it', () => {
+    expect(eventsBeside(900, 600)).toBe(false)
+    expect(eventsBeside(0, 0)).toBe(false)
+  })
+  it('moves the events beside the scene once the box leaves wide margins', () => {
+    expect(eventsBeside(1100, 500)).toBe(true)
   })
 })

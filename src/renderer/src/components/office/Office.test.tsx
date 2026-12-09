@@ -7,6 +7,7 @@ import type { OfficeEvent } from '@core/officeTicker.js'
 import { DEFAULT_SHORTCUTS, type Settings } from '@core/types.js'
 import type { OfficeData } from '../../hooks/useOffice.js'
 import { ViewTabs } from '../header/ViewTabs.js'
+import { OfficeSection } from '../settings/OfficeSection.js'
 import { ExperimentalSection } from '../settings/ExperimentalSection.js'
 import { Office } from './Office.js'
 import { OfficeRoster } from './OfficeRoster.js'
@@ -447,6 +448,11 @@ describe('OfficeTicker', () => {
     expect(byLabel('Recent events')!.querySelectorAll('li')).toHaveLength(2)
     expect(byLabel('Recent events')!.textContent).toContain('09:38 TASK-0009 shipped to In Review')
   })
+  it('lists every event, always open, when it sits beside the scene', () => {
+    render(createElement(OfficeTicker, { events, side: true }))
+    expect(byLabel('Recent events')!.querySelectorAll('li')).toHaveLength(2)
+    expect(host.querySelector('button')).toBeNull()
+  })
   it('says it is quiet with no events', () => {
     render(createElement(OfficeTicker, { events: [] }))
     expect(host.textContent).toContain('Quiet so far')
@@ -499,7 +505,7 @@ describe('ExperimentalSection', () => {
     render(createElement(ExperimentalSection, { draft, patch }))
     const toggle = host.querySelector('[role="switch"][aria-label="Office"]')!
     expect(toggle.getAttribute('aria-checked')).toBe('false')
-    expect(host.textContent).toContain('Adds an Office tab to the header.')
+    expect(host.textContent).toContain('Adds an Office tab to the header')
     click(toggle)
     expect(patch).toHaveBeenCalledWith({ experimental: { ...draft.experimental, office: true } })
   })
@@ -514,47 +520,53 @@ describe('residents and the team size', () => {
     }))
   const quiet = (n: number): OfficeCast => ({ ...castOf(), size: n, residents: residents(n) })
 
-  it('shows the size picker only while Office is on, and clamps what it patches', () => {
+  it('has the size picker and finish cue on the Office page, clamping what it patches', () => {
+    const patch = vi.fn()
+    const experimental = {
+      externalSources: false,
+      nativeTerminal: false,
+      worklog: false,
+      office: true,
+      officeAgents: 99,
+      officeFinishCue: false,
+      remoteWorkspaces: false
+    }
+    render(createElement(OfficeSection, { draft: { experimental } as Settings, patch }))
+    const group = byLabel('Number of agents')!
+    const options = [...group.querySelectorAll('[role="radio"]')]
+    expect(options.map((o) => o.textContent)).toEqual(['1', '2', '3', '4', '5', '6'])
+    expect(options[5]!.getAttribute('aria-checked')).toBe('true') // 99 reads as 6
+    click(options[2])
+    expect(patch).toHaveBeenCalledWith({ experimental: { ...experimental, officeAgents: 3 } })
+    const cue = host.querySelector('[role="switch"][aria-label="Finish cue"]')!
+    expect(cue.getAttribute('aria-checked')).toBe('false')
+    click(cue)
+    expect(patch).toHaveBeenLastCalledWith({
+      experimental: { ...experimental, officeFinishCue: true }
+    })
+  })
+
+  it('keeps the Office options off the Experimental page', () => {
     vi.stubGlobal('api', {
       terminal: {
         engineAvailability: () => Promise.resolve({ present: false }),
         engineEnvironment: () => Promise.resolve(null)
       }
     })
-    const patch = vi.fn()
     const experimental = {
       externalSources: false,
       nativeTerminal: false,
       worklog: false,
-      office: false,
+      office: true,
       officeAgents: 6,
       officeFinishCue: false,
       remoteWorkspaces: false
     }
-    render(createElement(ExperimentalSection, { draft: { experimental } as Settings, patch }))
-    expect(byLabel('Office: number of agents')).toBeNull()
-    expect(host.querySelector('[aria-label="Office: finish cue"]')).toBeNull()
     render(
-      createElement(ExperimentalSection, {
-        draft: { experimental: { ...experimental, office: true, officeAgents: 99 } } as Settings,
-        patch
-      })
+      createElement(ExperimentalSection, { draft: { experimental } as Settings, patch: vi.fn() })
     )
-    const group = byLabel('Office: number of agents')!
-    const options = [...group.querySelectorAll('[role="radio"]')]
-    expect(options.map((o) => o.textContent)).toEqual(['1', '2', '3', '4', '5', '6'])
-    expect(options[5]!.getAttribute('aria-checked')).toBe('true') // 99 reads as 6
-    click(options[2])
-    expect(patch).toHaveBeenCalledWith({
-      experimental: { ...experimental, office: true, officeAgents: 3 }
-    })
-    // the finish cue switch: off by default, and only offered while Office is on
-    const cue = host.querySelector('[role="switch"][aria-label="Office: finish cue"]')!
-    expect(cue.getAttribute('aria-checked')).toBe('false')
-    click(cue)
-    expect(patch).toHaveBeenLastCalledWith({
-      experimental: { ...experimental, office: true, officeAgents: 99, officeFinishCue: true }
-    })
+    expect(byLabel('Number of agents')).toBeNull()
+    expect(host.querySelector('[aria-label="Finish cue"]')).toBeNull()
   })
 
   it('shows an Off duty note for a resident, with nothing to act on', () => {
