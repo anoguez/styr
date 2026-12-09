@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.56.0](https://github.com/anoguez/styr/compare/v0.55.0...v0.56.0) (2026-12-09)
+
+
+### Features
+
+* **office:** events beside the scene when wide; Office settings page ([#342](https://github.com/anoguez/styr/issues/342)) ([833e056](https://github.com/anoguez/styr/commit/833e0567139ba1fef915e98444dfc6685c923fbb))
+
 ## [0.55.0](https://github.com/anoguez/styr/compare/v0.54.0...v0.55.0) (2026-12-07)
 
 
