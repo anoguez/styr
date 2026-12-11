@@ -277,6 +277,9 @@ parent: they never add to a count, a badge, the tray, the Inbox, the sort order 
   launch — it used to take the first thread in the cwd. Helper threads belong to whoever owns their
   parent, at any depth; idle is a stop, active again a start. The task thread going idle → active is
   a new turn (`turnStarted`), written to the folder by `recordCodexUpdate`.
+- **In the Office.** The Office is another place they show: a running subagent is a small helper
+  beside its parent's desk and the panel lists every row (`docs/architecture/ui.md`, Helpers).
+  Never counted, never a person: no roster, ticker, Inbox, badge or board count.
 - **Parent state** still comes from the parent's file. A subagent's `PreToolUse` and `Notification`
   carry `agent_id` and still land there (Working, Waiting on you). A background subagent that outlives
   the parent's `Stop` cannot leave it stuck on Working: Claude Code follows its stop with a new

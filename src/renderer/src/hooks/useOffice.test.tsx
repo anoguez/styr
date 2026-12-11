@@ -76,6 +76,31 @@ describe('useOffice', () => {
     expect(latest.events.map((e) => e.text)).toEqual(['raised a hand: Run it?'])
   })
 
+  it('re-derives the cast when only the subagents change, and reports no event for it', () => {
+    const tasks = [task('A')]
+    const clock = () => new Date(2026, 5, 10, 12)
+    render({ tasks, agents: new Map(), clock })
+    render({ tasks, agents: new Map([['A', working('A')]]), clock })
+    expect(latest.cast.agents[0]?.subagents).toBeUndefined()
+    const row = { id: 's1', label: 'Explore', state: 'running' as const, startedAt: '2026-06-10' }
+    render({
+      tasks,
+      agents: new Map([['A', { ...working('A'), subagents: [row] }]]),
+      clock
+    })
+    expect(latest.cast.agents[0]?.subagents).toEqual([row])
+    expect(latest.events).toEqual([])
+    render({
+      tasks,
+      agents: new Map([
+        ['A', { ...working('A'), subagents: [{ ...row, state: 'done' as const }] }]
+      ]),
+      clock
+    })
+    expect(latest.cast.agents[0]?.subagents?.[0]?.state).toBe('done')
+    expect(latest.events).toEqual([])
+  })
+
   it('reads the clock again when the view opens or the window becomes visible', () => {
     const tasks = [task('A')]
     let now = new Date(2026, 5, 10, 23)

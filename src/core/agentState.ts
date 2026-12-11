@@ -152,7 +152,9 @@ export interface SubagentStatus {
 /** Subagent records go to their own folder, never the parent's status file (`agentStore.ts`). */
 export const SUBAGENT_EVENTS = ['SubagentStart', 'SubagentStop'] as const
 
-export function runningSubagents(status: Pick<AgentStatus, 'subagents'> | undefined): number {
+export function runningSubagents(
+  status: { subagents?: readonly SubagentStatus[] } | undefined
+): number {
   return status?.subagents?.filter((subagent) => subagent.state === 'running').length ?? 0
 }
 

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { runningSubagents } from '@core/agentState.js'
 import { skyProgress, timeOfDay, type OfficeAgent } from '@core/office.js'
 import type { TaskStatus } from '@core/types.js'
 import type { OfficeData } from '../../hooks/useOffice.js'
@@ -111,7 +112,12 @@ export function Office({
   const sceneRef = useRef<HTMLCanvasElement>(null)
   const model = useMemo<SceneModel>(
     () => ({
-      seated: cast.seated,
+      seated: cast.seated.map((a) => ({
+        agentId: a.agentId,
+        state: a.state,
+        provider: a.provider,
+        helpers: runningSubagents(a)
+      })),
       residents: cast.residents,
       overflow: cast.overflow,
       selectedId,

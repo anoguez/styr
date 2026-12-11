@@ -13,6 +13,8 @@ import {
   walkerAt
 } from './layout.js'
 import { drawAmbience, SIGN_AT, SLIDE_FRAMES } from './room.js'
+import { HELPER_PAL } from './sprites.js'
+import { helperPlate, helperSpot } from './layout.js'
 import {
   boardNotes,
   CHEER_FRAMES,
@@ -22,6 +24,7 @@ import {
   seedOf,
   STRETCH_FRAMES,
   stretching,
+  HELPER_POP_FRAMES,
   makePx,
   markerAt,
   OfficeScene,
@@ -688,5 +691,107 @@ describe('the wall board in motion, the daylight, the ambience and the finish cu
     g.rects = []
     scene.draw(still('working'), 0)
     expect(g.of('#c9a227')).toHaveLength(0)
+  })
+})
+
+describe('helpers at the desk', () => {
+  const withHelpers = (
+    id: string,
+    helpers: number,
+    state: OfficeState = 'working'
+  ): SceneAgent => ({
+    ...agent(id, state),
+    helpers
+  })
+  /** The helper's head pixels (`H` of the slate ramp) inside a box. */
+  const standing = (g: RecordingCtx, desk: number, n: number): boolean => {
+    const box = helperSpot(desk, n)
+    return g
+      .of(HELPER_PAL.H!)
+      .some((r) => r.x >= box.x && r.x < box.x + box.w && r.y >= box.y && r.y < box.y + box.h)
+  }
+
+  it('draws none, one or two, and one "+N" plate from the third', () => {
+    expect(standing(render(model([withHelpers('A', 0)])), 0, 0)).toBe(false)
+    const one = render(model([withHelpers('A', 1)]))
+    expect(standing(one, 0, 0)).toBe(true)
+    expect(standing(one, 0, 1)).toBe(false)
+    const two = render(model([withHelpers('A', 2)]))
+    expect(standing(two, 0, 1)).toBe(true)
+    const plate = helperPlate(0, overflowText(1).length * 4 + 3)
+    const noPlate = (g: RecordingCtx): boolean => g.covers('#2b5274', plate.x, plate.y)
+    expect(noPlate(two)).toBe(false)
+    const many = render(model([withHelpers('A', 5)]))
+    expect(standing(many, 0, 0) && standing(many, 0, 1)).toBe(true)
+    // the real remainder: 5 running, 2 drawn, "+3" on the plate
+    expect(many.covers('#f9f871', plate.x + 3, plate.y + 3)).toBe(true)
+  })
+
+  it('draws a helper for any posture at the desk, but not for an arriving agent', () => {
+    for (const state of ['working', 'watching', 'waiting', 'blocked', 'break'] as const) {
+      expect(standing(render(model([withHelpers('A', 1, state)])), 0, 0), state).toBe(true)
+    }
+    expect(standing(render(model([withHelpers('A', 1, 'arriving')])), 0, 0)).toBe(false)
+  })
+
+  it('draws nothing for the agents without a desk, and nothing in the cached layers', () => {
+    const g = render(model([], { overflow: 3 }))
+    for (let d = 0; d < 6; d++) expect(standing(g, d, 0)).toBe(false)
+    const layers: RecordingCtx[] = []
+    const scene = new OfficeScene(new RecordingCtx(), () => {
+      const layer = recordingLayer()
+      layers.push(layer.ctx)
+      return layer
+    })
+    scene.draw(model([withHelpers('A', 2)]), 0)
+    for (const l of layers) expect(l.of(HELPER_PAL.H!)).toHaveLength(0)
+  })
+
+  it('pops in over a few frames, and leaves over a few', () => {
+    const m0 = model([withHelpers('A', 0)])
+    const m1 = model([withHelpers('A', 1)])
+    const g = new RecordingCtx()
+    const scene = new OfficeScene(g)
+    scene.draw(m0, 10)
+    g.rects = []
+    scene.draw(m1, 11)
+    const grown = g.of(HELPER_PAL.H!).length
+    g.rects = []
+    for (let f = 12; f < 12 + HELPER_POP_FRAMES; f++) scene.draw(m1, f)
+    g.rects = []
+    scene.draw(m1, 12 + HELPER_POP_FRAMES)
+    const full = g.of(HELPER_PAL.H!).length
+    expect(grown).toBeLessThan(full)
+    // leaving: still drawn on the next frame, gone after the walk
+    g.rects = []
+    scene.draw(m0, 30)
+    expect(g.of(HELPER_PAL.B!).length).toBeGreaterThan(0)
+    g.rects = []
+    scene.draw(m0, 30 + HELPER_POP_FRAMES)
+    expect(g.of(HELPER_PAL.B!)).toHaveLength(0)
+  })
+
+  it('appears and goes at once under reduced motion, and a first model is drawn at once', () => {
+    const still = (helpers: number): SceneModel =>
+      model([withHelpers('A', helpers)], { still: true })
+    const g = new RecordingCtx()
+    const scene = new OfficeScene(g)
+    scene.draw(still(0), 5)
+    g.rects = []
+    scene.draw(still(1), 5)
+    expect(standing(g, 0, 0)).toBe(true)
+    g.rects = []
+    scene.draw(still(0), 5)
+    expect(g.of(HELPER_PAL.H!)).toHaveLength(0)
+    // a fresh scene draws a full helper on its first frame
+    const first = render(model([withHelpers('A', 1)]), 0)
+    expect(first.of(HELPER_PAL.H!).some((r) => r.w > 1)).toBe(true)
+  })
+
+  it('bobs as a pure function of the frame, staggered per helper', () => {
+    const at = (frame: number): number =>
+      lastFrame(model([withHelpers('A', 1)]), 0, frame).of(HELPER_PAL.H!)[0]!.y
+    expect(at(0)).toBe(at(6))
+    expect([0, 1, 2, 3, 4, 5].map(at).some((y) => y !== at(0))).toBe(true)
   })
 })

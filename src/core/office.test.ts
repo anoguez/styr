@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { AgentState, AgentStatus } from './agentState.js'
+import type { AgentState, AgentStatus, SubagentStatus } from './agentState.js'
 import {
   OFFICE_DESKS,
   buildOffice,
@@ -501,5 +501,86 @@ describe('skyProgress', () => {
   })
   it('moves in twelfths, so the room redraws a dozen times a day', () => {
     expect(at(9) * 12).toBe(Math.round(at(9) * 12))
+  })
+})
+
+describe('subagents at the desk', () => {
+  const sub = (id: string, state: 'running' | 'done', extra = {}): SubagentStatus => ({
+    id,
+    label: `label ${id}`,
+    state,
+    startedAt: at(5),
+    ...extra
+  })
+
+  it('copies the status rows onto the agent shown on that task, only when there are any', () => {
+    const rows = [sub('a', 'running'), sub('b', 'done', { lastMessage: 'ok' })]
+    const cast = buildOffice(
+      input([task('A'), task('B')], {}, [
+        status('A', 'working', { subagents: rows }),
+        status('B', 'working', { subagents: [] })
+      ])
+    )
+    expect(cast.agents.find((a) => a.taskId === 'A')?.subagents).toEqual(rows)
+    expect(cast.agents.find((a) => a.taskId === 'B')).not.toHaveProperty('subagents')
+  })
+
+  it('follows the more urgent of two tasks of one agent, not the sum', () => {
+    const chat = { provider: 'claude' as const, id: 'shared' }
+    const cast = buildOffice(
+      input([task('A', { agentSession: chat }), task('B', { agentSession: chat })], {}, [
+        status('A', 'working', { subagents: [sub('a1', 'running')] }),
+        status('B', 'waiting', { subagents: [sub('b1', 'running'), sub('b2', 'running')] })
+      ])
+    )
+    expect(cast.agents).toHaveLength(1)
+    expect(cast.agents[0]?.taskId).toBe('B')
+    expect(cast.agents[0]?.subagents).toHaveLength(2)
+  })
+
+  it('takes them from the home task of an agent with no active task', () => {
+    const cast = buildOffice(
+      input([task('A', { status: 'backlog' })], {}, [
+        status('A', 'working', { subagents: [sub('a1', 'running')] })
+      ])
+    )
+    expect(cast.agents[0]?.taskId).toBeUndefined()
+    expect(cast.agents[0]?.subagents).toHaveLength(1)
+  })
+
+  it('changes nothing else in the cast', () => {
+    const tasks = [task('A'), task('B', { status: 'in_review' })]
+    const plain = [status('A', 'working'), status('B', 'idle')]
+    const withSubs = [
+      status('A', 'working', { subagents: [sub('a1', 'running'), sub('a2', 'done')] }),
+      status('B', 'idle', { subagents: [sub('b1', 'running')] })
+    ]
+    const strip = (cast: ReturnType<typeof buildOffice>): unknown => ({
+      ...cast,
+      agents: cast.agents.map(({ subagents: _s, ...rest }) => rest),
+      seated: cast.seated.map(({ subagents: _s, ...rest }) => rest)
+    })
+    expect(strip(buildOffice(input(tasks, {}, withSubs)))).toEqual(
+      strip(buildOffice(input(tasks, {}, plain)))
+    )
+  })
+
+  it('never gives a resident any', () => {
+    const cast = buildOffice(input([], { size: 3 }))
+    expect(cast.residents).toHaveLength(3)
+    for (const r of cast.residents) expect(r).not.toHaveProperty('subagents')
+  })
+
+  it('puts the running count in the desk label', () => {
+    const base = { taskId: 'TASK-0012', state: 'working' as const, title: 'Add a tool' }
+    expect(deskLabel({ ...base, subagents: [sub('a', 'running'), sub('b', 'running')] })).toBe(
+      'TASK-0012, Working: Add a tool, 2 subagents running'
+    )
+    expect(deskLabel({ ...base, subagents: [sub('a', 'running')] })).toContain(
+      ', 1 subagent running'
+    )
+    expect(deskLabel({ ...base, subagents: [sub('a', 'done')] })).toBe(
+      'TASK-0012, Working: Add a tool'
+    )
   })
 })

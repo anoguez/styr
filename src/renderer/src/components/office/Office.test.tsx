@@ -679,3 +679,82 @@ describe('AgentsSidebar Office switch', () => {
     expect(host.textContent).not.toContain('No agents yet')
   })
 })
+
+describe('the Subagents block of the panel', () => {
+  const sub = (
+    id: string,
+    state: 'running' | 'done',
+    extra: { lastMessage?: string } = {}
+  ): NonNullable<OfficeAgent['subagents']>[number] => ({
+    id,
+    label: `Reviewer ${id}`,
+    state,
+    startedAt: '2026-06-10T11:00:00Z',
+    ...extra
+  })
+  const panelFor = (subagents?: OfficeAgent['subagents']): string => {
+    render(
+      createElement(Office, {
+        office: data(castOf(agent('A', 'working', subagents ? { subagents } : {}))),
+        diffTaskIds: new Set<string>(),
+        onAction: vi.fn()
+      })
+    )
+    return byLabel('Selected agent')!.textContent ?? ''
+  }
+
+  it('lists running rows under a running header', () => {
+    const text = panelFor([sub('a', 'running'), sub('b', 'running')])
+    expect(text).toContain('2 subagents running')
+    expect(text).toContain('Reviewer a')
+    expect(text).toContain('Reviewer b')
+  })
+
+  it('counts only the running ones when mixed, and shows a done row last message', () => {
+    const text = panelFor([sub('a', 'running'), sub('b', 'done', { lastMessage: 'All green' })])
+    expect(text).toContain('1 subagent running')
+    expect(text).toContain('All green')
+  })
+
+  it('says how many are done when none is running', () => {
+    const text = panelFor([sub('a', 'done', { lastMessage: 'Found it' })])
+    expect(text).toContain('1 subagent done')
+    expect(text).toContain('Found it')
+  })
+
+  it('folds past four rows', () => {
+    const rows = ['a', 'b', 'c', 'd', 'e'].map((id) => sub(id, 'running'))
+    const text = panelFor(rows)
+    expect(text).toContain('5 subagents running')
+    expect(text).toContain('+2 more · 2 running')
+    expect(text).not.toContain('Reviewer e')
+  })
+
+  it('renders nothing without subagents, and a resident never has the block', () => {
+    expect(panelFor()).not.toContain('subagent')
+    expect(panelFor([])).not.toContain('subagent')
+    render(
+      createElement(Office, {
+        office: data({
+          ...castOf(),
+          size: 1,
+          residents: [{ agentId: 'resident:0', index: 0, title: 'Teammate 1' }]
+        }),
+        diffTaskIds: new Set<string>(),
+        onAction: vi.fn()
+      })
+    )
+    expect(host.textContent).not.toContain('Subagents')
+  })
+
+  it('names the count on the desk button', () => {
+    render(
+      createElement(Office, {
+        office: data(castOf(agent('A', 'working', { subagents: [sub('a', 'running')] }))),
+        diffTaskIds: new Set<string>(),
+        onAction: vi.fn()
+      })
+    )
+    expect(byLabel('A, Working: Title of A, 1 subagent running')).not.toBeNull()
+  })
+})

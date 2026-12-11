@@ -1,4 +1,5 @@
 import type { ReactNode, RefObject } from 'react'
+import { runningSubagents, subagentCountLabel } from '@core/agentState.js'
 import {
   OFF_DUTY_NOTE,
   OFFICE_STATE_LABELS,
@@ -11,7 +12,16 @@ import {
   officeActions,
   type OfficeActionId
 } from '../../lib/officeView.js'
+import { SubagentRows } from '../SubagentRows.js'
 import { Button } from '../ui.js'
+
+/** "2 subagents running", or "1 subagent done" when only finished ones remain. */
+function subagentsHeader(subagents: NonNullable<OfficeAgent['subagents']>): string {
+  const running = runningSubagents({ subagents })
+  return running > 0
+    ? `${subagentCountLabel(running)} running`
+    : `${subagentCountLabel(subagents.length)} done`
+}
 
 /** The selected agent, as designed: status, id · who · where, the task, what it is doing, stats, two buttons. */
 export function OfficePanel({
@@ -70,6 +80,12 @@ export function OfficePanel({
         />
         <span>{agent.doing}</span>
       </div>
+      {agent.subagents && agent.subagents.length > 0 ? (
+        <div className="flex flex-col gap-1.5" aria-label="Subagents" role="group">
+          <span className="text-[10.5px] text-dim">{subagentsHeader(agent.subagents)}</span>
+          <SubagentRows subagents={agent.subagents} />
+        </div>
+      ) : null}
       {agent.stats.length > 0 ? (
         <dl className="grid grid-cols-3 gap-1.5">
           {agent.stats.map((stat) => (

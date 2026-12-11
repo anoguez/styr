@@ -1,3 +1,4 @@
+import { runningSubagents, subagentCountLabel } from '@core/agentState.js'
 import { type OfficeCast, type OfficeState } from '@core/office.js'
 import { TASK_STATUSES, TASK_STATUS_LABELS } from '@core/types.js'
 import { SCENE_H, SCENE_W } from './scene.js'
@@ -44,7 +45,11 @@ const PHRASE: Record<OfficeState, (n: number) => string> = {
 
 /** The canvas's accessible name, from the real counts: "Pixel office: 3 agents: one waiting on you, …". */
 export function sceneLabel(
-  cast: Pick<OfficeCast, 'agents' | 'overflow'> & Partial<Pick<OfficeCast, 'residents'>>
+  cast: { agents: readonly Pick<OfficeCast['agents'][number], 'state' | 'subagents'>[] } & Pick<
+    OfficeCast,
+    'overflow'
+  > &
+    Partial<Pick<OfficeCast, 'residents'>>
 ): string {
   const total = cast.agents.length
   const off = cast.residents?.length ?? 0
@@ -60,7 +65,9 @@ export function sceneLabel(
     .filter((state) => counts.has(state))
     .map((state) => PHRASE[state](counts.get(state)!))
   const more = cast.overflow > 0 ? `, ${word(cast.overflow)} without a desk` : ''
-  return `Pixel office: ${word(total)} agent${total === 1 ? '' : 's'}, ${parts.join(', ')}${more}${offDuty}`
+  const helpers = cast.agents.reduce((sum, agent) => sum + runningSubagents(agent), 0)
+  const subagents = helpers > 0 ? `, ${subagentCountLabel(helpers)} running` : ''
+  return `Pixel office: ${word(total)} agent${total === 1 ? '' : 's'}, ${parts.join(', ')}${more}${subagents}${offDuty}`
 }
 
 /** The wall board in words, in the board's own column order and names: "Backlog 2, In Progress 1, …". */

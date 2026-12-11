@@ -97,7 +97,24 @@ export const SPRITES = {
     'kCCdk',
     'kCCdk'
   ],
-  mug: ['kkkk.', 'kWWkk', 'kWWkk', 'kkkk.']
+  mug: ['kkkk.', 'kWWkk', 'kWWkk', 'kkkk.'],
+  /** A subagent's helper: a small slate robot, 8 wide, in no provider's colour. */
+  helper: [
+    '..kkkk..',
+    '.kHHHHk.',
+    '.kHeeHk.',
+    '.kHhhHk.',
+    '..kkkk..',
+    '.kBBBBk.',
+    'kBBBBBBk',
+    'kBBBBBBk',
+    'kbBBBBbk',
+    '.kbbbbk.',
+    '.kPPPPk.',
+    '.kPkkPk.',
+    '.kPk.kPk',
+    '.kkk.kkk'
+  ]
 } as const
 
 /** The scene's outline colour. */
@@ -111,6 +128,17 @@ export function shade(hex: string, amt: number): string {
   return (
     '#' + [n >> 16, (n >> 8) & 255, n & 255].map((v) => f(v).toString(16).padStart(2, '0')).join('')
   )
+}
+
+/** The helper's letters: one slate ramp, the same for Claude's and Codex's. */
+export const HELPER_PAL: Pal = {
+  k: K,
+  H: '#b6c4d0',
+  h: '#8fa1b0',
+  e: '#141414',
+  B: '#7f93a6',
+  b: '#5d7083',
+  P: '#46546a'
 }
 
 const pals = new WeakMap<Look, Pal>()

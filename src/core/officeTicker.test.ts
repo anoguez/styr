@@ -130,3 +130,18 @@ describe('tickerLine', () => {
     )
   })
 })
+
+describe('subagents', () => {
+  it('are not an event: a helper arriving or leaving says nothing', () => {
+    const running = {
+      id: 's1',
+      label: 'x',
+      state: 'running' as const,
+      startedAt: '2026-06-10T12:00:00Z'
+    }
+    const before = cast(agent('A', 'working'))
+    const after = cast(agent('A', 'working', { subagents: [running] }))
+    expect(officeEvents(snapshotOf(before), after, 1)).toEqual([])
+    expect(officeEvents(snapshotOf(after), before, 1)).toEqual([])
+  })
+})

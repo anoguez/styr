@@ -4,6 +4,9 @@ import {
   BREAK_FEET,
   coffeeX,
   deskOrigin,
+  helperPlate,
+  helperSpot,
+  HELPERS_PER_DESK,
   lookFor,
   markerClear,
   pathFrames,
@@ -19,6 +22,7 @@ import {
   boardNotes,
   CUE_FRAMES,
   drawAmbience,
+  drawOverflowSign,
   drawBack,
   drawFinishCue,
   drawFront,
@@ -29,7 +33,8 @@ import {
   SLIDE_FRAMES,
   type Board
 } from './room.js'
-import { K, palFor, shade, SPRITES, spr, type Px } from './sprites.js'
+import { overflowText } from './digits.js'
+import { HELPER_PAL, K, palFor, shade, SPRITES, spr, type Px } from './sprites.js'
 
 export { boardNotes, type Px }
 
@@ -64,6 +69,8 @@ export interface SceneAgent {
   agentId: string
   state: OfficeState
   provider: 'claude' | 'codex'
+  /** How many of its subagents are running: the helpers at its desk (`runningSubagents`). */
+  helpers?: number
 }
 
 /** A person with no task (`OfficeCast.residents`): they stay around the office. */
@@ -110,6 +117,31 @@ export const IDLE_BEAT = 60
 export const STRETCH_FRAMES = 8
 export function stretching(f: number, seed: number): boolean {
   return (f + seed) % IDLE_BEAT < STRETCH_FRAMES
+}
+
+/** Frames a helper takes to pop in or to leave (a few, at 6 fps). */
+export const HELPER_POP_FRAMES = 3
+
+/**
+ * A helper standing in `box` (feet on its bottom edge): a bob every few frames and now and then a
+ * spark, both pure functions of the frame, staggered by `seed`. `rows` is how much of the sprite
+ * shows, growing up from the floor on the way in and shrinking on the way out.
+ */
+export function drawHelper(
+  px: Px,
+  box: { x: number; y: number; w: number; h: number },
+  f: number,
+  seed: number,
+  rows: number = SPRITES.helper.length
+): void {
+  const total = SPRITES.helper.length
+  const shown = Math.max(0, Math.min(total, rows))
+  if (shown === 0) return
+  const bob = (f + seed) % 6 < 3 ? 0 : 1
+  const y = box.y + box.h - total - (shown === total ? 1 - bob : 0)
+  spr(px, SPRITES.helper.slice(total - shown), box.x, y + (total - shown), HELPER_PAL)
+  // the tool beat: a spark over its head for a few frames of every five seconds
+  if (shown === total && (f + seed) % 30 < 4) px('#f9f871', box.x + 1, y - 1)
 }
 
 const WATCH = '#98789e' // accent-soft, the tone Watching has elsewhere
@@ -472,6 +504,13 @@ export class OfficeScene {
   private lastBoard: Board | null = null
   private lastStates: Map<string, OfficeState> | null = null
   private lastFrame = 0
+  /** The helpers standing now, by `agentId#slot`, and from which frame they have been. */
+  private helpersNow = new Map<string, { desk: number; slot: number; at: number; seed: number }>()
+  /** Helpers on their way out: they shrink into the floor where they stood. */
+  private readonly helpersLeaving = new Map<
+    string,
+    { desk: number; slot: number; start: number; seed: number }
+  >()
   /** A card on its way between two columns (the whiteboard), from the frame it began. */
   private slide: {
     from: { column: number; slot: number }
@@ -503,6 +542,7 @@ export class OfficeScene {
     let selected: SceneAgent | undefined
     for (const a of seated) if (a.agentId === model.selectedId) selected = a
 
+    this.drawHelpers(f)
     // Back row, then whoever is walking the aisle, then the front row.
     for (let i = 0; i < 3; i++) this.station(model, i, f, away)
     for (let i = 0; i < seated.length; i++) {
@@ -532,6 +572,7 @@ export class OfficeScene {
       if (standing) drawBubble(px, at.x, 62, 'done', f)
     }
     for (let i = 3; i < 6; i++) this.station(model, i, f, away)
+    this.drawHelperPlates(model)
 
     // The ones on a break stand by the coffee machine, then the fridge.
     let slot = 0
@@ -641,6 +682,7 @@ export class OfficeScene {
   private track(model: SceneModel, f: number): void {
     const prev = this.seen
     const desks = new Map(model.seated.map((a, i) => [a.agentId, i]))
+    this.trackHelpers(model, f, prev === null || f < prev.frame)
     if (model.still || (prev && f < prev.frame)) {
       this.walkIn.clear()
       this.walkOut.clear()
@@ -684,6 +726,68 @@ export class OfficeScene {
       }
     }
     this.seen = { desks, residents: model.residents.length, frame: f }
+  }
+
+  /**
+   * Who got a helper or lost one since the last draw, from the model diff and the frame (no timer).
+   * A first draw, a rewound frame or reduced motion shows the helpers standing, with no pop-in and
+   * no walk off.
+   */
+  private trackHelpers(model: SceneModel, f: number, fresh: boolean): void {
+    const prev = this.helpersNow
+    const next = new Map<string, { desk: number; slot: number; at: number; seed: number }>()
+    model.seated.forEach((a, desk) => {
+      if (a.state === 'arriving') return
+      const shown = Math.min(HELPERS_PER_DESK, Math.max(0, Math.floor(a.helpers ?? 0)))
+      for (let slot = 0; slot < shown; slot++) {
+        const key = `${a.agentId}#${slot}`
+        const old = prev.get(key)
+        const settled = fresh || model.still
+        next.set(key, {
+          desk,
+          slot,
+          at: settled ? -Infinity : old && old.desk === desk ? old.at : f,
+          seed: seedOf(key)
+        })
+      }
+    })
+    if (fresh || model.still) this.helpersLeaving.clear()
+    else {
+      for (const [key, h] of prev) {
+        if (!next.has(key)) {
+          this.helpersLeaving.set(key, { desk: h.desk, slot: h.slot, start: f, seed: h.seed })
+        }
+      }
+    }
+    for (const [key, h] of this.helpersLeaving) {
+      if (next.has(key) || f - h.start >= HELPER_POP_FRAMES) this.helpersLeaving.delete(key)
+    }
+    this.helpersNow = next
+  }
+
+  /** The helpers beside the desks, and the "+N" plate of a desk with more than it draws. */
+  private drawHelpers(f: number): void {
+    const { px } = this
+    const total = SPRITES.helper.length
+    const rowsAt = (age: number): number => Math.ceil((total * (age + 1)) / (HELPER_POP_FRAMES + 1))
+    for (const h of this.helpersNow.values()) {
+      const rows = f - h.at >= HELPER_POP_FRAMES ? total : rowsAt(f - h.at)
+      drawHelper(px, helperSpot(h.desk, h.slot), f, h.seed, rows)
+    }
+    for (const h of this.helpersLeaving.values()) {
+      drawHelper(px, helperSpot(h.desk, h.slot), f, h.seed, total - rowsAt(f - h.start))
+    }
+  }
+
+  /** The "+N" plate of a desk with more helpers than it draws, over the desk's front panel. */
+  private drawHelperPlates(model: SceneModel): void {
+    const { px } = this
+    model.seated.forEach((a, desk) => {
+      const more = Math.floor(a.helpers ?? 0) - HELPERS_PER_DESK
+      if (a.state === 'arriving' || more <= 0) return
+      const plate = helperPlate(desk, overflowText(more).length * 4 + 3)
+      drawOverflowSign(px, plate.x, plate.y, more)
+    })
   }
 
   /**
