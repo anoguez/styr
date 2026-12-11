@@ -116,7 +116,7 @@ export function Office({
         agentId: a.agentId,
         state: a.state,
         provider: a.provider,
-        helpers: runningSubagents(a)
+        subagents: runningSubagents(a)
       })),
       residents: cast.residents,
       overflow: cast.overflow,

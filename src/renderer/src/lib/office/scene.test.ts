@@ -13,8 +13,6 @@ import {
   walkerAt
 } from './layout.js'
 import { drawAmbience, SIGN_AT, SLIDE_FRAMES } from './room.js'
-import { HELPER_PAL } from './sprites.js'
-import { helperPlate, helperSpot } from './layout.js'
 import {
   boardNotes,
   CHEER_FRAMES,
@@ -24,7 +22,10 @@ import {
   seedOf,
   STRETCH_FRAMES,
   stretching,
-  HELPER_POP_FRAMES,
+  CALL_BG,
+  CALL_FACE,
+  CALL_LIVE,
+  HEADSET,
   makePx,
   markerAt,
   OfficeScene,
@@ -694,104 +695,89 @@ describe('the wall board in motion, the daylight, the ambience and the finish cu
   })
 })
 
-describe('helpers at the desk', () => {
-  const withHelpers = (
-    id: string,
-    helpers: number,
-    state: OfficeState = 'working'
-  ): SceneAgent => ({
+describe('a running subagent: the headset and the call on the screen', () => {
+  const calls = (id: string, subagents: number, state: OfficeState = 'working'): SceneAgent => ({
     ...agent(id, state),
-    helpers
+    subagents
   })
-  /** The helper's head pixels (`H` of the slate ramp) inside a box. */
-  const standing = (g: RecordingCtx, desk: number, n: number): boolean => {
-    const box = helperSpot(desk, n)
-    return g
-      .of(HELPER_PAL.H!)
-      .some((r) => r.x >= box.x && r.x < box.x + box.w && r.y >= box.y && r.y < box.y + box.h)
-  }
+  // desk 0: its monitor's screen is x 140+36.., y 104-16..
+  const [dx, top] = deskOrigin(0)
+  const inScreen = (r: Rect): boolean =>
+    r.x >= dx + 36 && r.x + r.w <= dx + 52 && r.y >= top - 16 && r.y + r.h <= top - 6
+  const tiles = (g: RecordingCtx, h: number): Rect[] =>
+    g.of(CALL_BG).filter((r) => inScreen(r) && r.w === 7 && r.h === h)
 
-  it('draws none, one or two, and one "+N" plate from the third', () => {
-    expect(standing(render(model([withHelpers('A', 0)])), 0, 0)).toBe(false)
-    const one = render(model([withHelpers('A', 1)]))
-    expect(standing(one, 0, 0)).toBe(true)
-    expect(standing(one, 0, 1)).toBe(false)
-    const two = render(model([withHelpers('A', 2)]))
-    expect(standing(two, 0, 1)).toBe(true)
-    const plate = helperPlate(0, overflowText(1).length * 4 + 3)
-    const noPlate = (g: RecordingCtx): boolean => g.covers('#2b5274', plate.x, plate.y)
-    expect(noPlate(two)).toBe(false)
-    const many = render(model([withHelpers('A', 5)]))
-    expect(standing(many, 0, 0) && standing(many, 0, 1)).toBe(true)
-    // the real remainder: 5 running, 2 drawn, "+3" on the plate
-    expect(many.covers('#f9f871', plate.x + 3, plate.y + 3)).toBe(true)
+  it('draws no call and no headset without a running subagent', () => {
+    const g = render(model([calls('A', 0)]))
+    expect(g.of(CALL_FACE).filter(inScreen)).toHaveLength(0)
+    expect(g.of(HEADSET)).toHaveLength(0)
   })
 
-  it('draws a helper for any posture at the desk, but not for an arriving agent', () => {
-    for (const state of ['working', 'watching', 'waiting', 'blocked', 'break'] as const) {
-      expect(standing(render(model([withHelpers('A', 1, state)])), 0, 0), state).toBe(true)
+  it('puts one or two full tiles on a working screen, and a headset on the person', () => {
+    const one = render(model([calls('A', 1)]))
+    expect(tiles(one, 10).length + one.of(CALL_LIVE).filter((r) => r.w === 7).length).toBe(1)
+    expect(one.of(HEADSET).length).toBeGreaterThan(0)
+    const two = render(model([calls('A', 2)]))
+    expect([
+      ...tiles(two, 10),
+      ...two.of(CALL_LIVE).filter((r) => inScreen(r) && r.w === 7)
+    ]).toHaveLength(2)
+  })
+
+  it('draws two small tiles and the real remainder from the third', () => {
+    const plus = (n: number): RecordingCtx => render(model([calls('A', n)]))
+    const glyph = (g: RecordingCtx, x: number, y: number): boolean =>
+      g.covers('#f9f871', dx + 36 + x, top - 11 + y)
+    const five = plus(5) // "+3"
+    expect(glyph(five, 1, 1)).toBe(true) // the plus
+    expect(glyph(five, 4, 0)).toBe(true) // a 3's top row
+    expect(glyph(five, 5, 1)).toBe(false) // a 1 has no middle bar here
+    const three = plus(3) // "+1"
+    expect(glyph(three, 4, 0)).toBe(false)
+    expect(glyph(three, 5, 0)).toBe(true)
+    expect([
+      ...tiles(five, 4),
+      ...five.of(CALL_LIVE).filter((r) => inScreen(r) && r.h === 4)
+    ]).toHaveLength(2)
+  })
+
+  it("keeps the other states' screens and adds one small tile and the headset", () => {
+    for (const state of ['waiting', 'blocked', 'watching', 'done'] as const) {
+      const g = render(model([calls('A', 3, state)]))
+      expect(
+        g.of(CALL_BG).some((r) => r.w === 4 && r.h === 4 && inScreen(r)),
+        state
+      ).toBe(true)
+      expect(g.of(HEADSET).length, state).toBeGreaterThan(0)
     }
-    expect(standing(render(model([withHelpers('A', 1, 'arriving')])), 0, 0)).toBe(false)
   })
 
-  it('draws nothing for the agents without a desk, and nothing in the cached layers', () => {
-    const g = render(model([], { overflow: 3 }))
-    for (let d = 0; d < 6; d++) expect(standing(g, d, 0)).toBe(false)
+  it('draws nothing for an arriving agent or a desk nobody has', () => {
+    const arriving = render(model([calls('A', 2, 'arriving')]))
+    expect(arriving.of(HEADSET)).toHaveLength(0)
+    expect(arriving.of(CALL_FACE).filter(inScreen)).toHaveLength(0)
+    expect(render(model([], { overflow: 2 })).of(HEADSET)).toHaveLength(0)
+  })
+
+  it('lights the speaking tile as a pure function of the frame', () => {
+    const lit = (f: number): number[] =>
+      render(model([calls('A', 2)]), f)
+        .of(CALL_LIVE)
+        .filter((r) => inScreen(r) && r.w === 7)
+        .map((r) => r.x)
+    expect(lit(0)).toEqual(lit(0))
+    const seen = new Set([0, 6, 12, 18].flatMap(lit))
+    expect(seen.size).toBe(2)
+  })
+
+  it('is only in the dynamic layer', () => {
     const layers: RecordingCtx[] = []
     const scene = new OfficeScene(new RecordingCtx(), () => {
       const layer = recordingLayer()
       layers.push(layer.ctx)
       return layer
     })
-    scene.draw(model([withHelpers('A', 2)]), 0)
-    for (const l of layers) expect(l.of(HELPER_PAL.H!)).toHaveLength(0)
-  })
-
-  it('pops in over a few frames, and leaves over a few', () => {
-    const m0 = model([withHelpers('A', 0)])
-    const m1 = model([withHelpers('A', 1)])
-    const g = new RecordingCtx()
-    const scene = new OfficeScene(g)
-    scene.draw(m0, 10)
-    g.rects = []
-    scene.draw(m1, 11)
-    const grown = g.of(HELPER_PAL.H!).length
-    g.rects = []
-    for (let f = 12; f < 12 + HELPER_POP_FRAMES; f++) scene.draw(m1, f)
-    g.rects = []
-    scene.draw(m1, 12 + HELPER_POP_FRAMES)
-    const full = g.of(HELPER_PAL.H!).length
-    expect(grown).toBeLessThan(full)
-    // leaving: still drawn on the next frame, gone after the walk
-    g.rects = []
-    scene.draw(m0, 30)
-    expect(g.of(HELPER_PAL.B!).length).toBeGreaterThan(0)
-    g.rects = []
-    scene.draw(m0, 30 + HELPER_POP_FRAMES)
-    expect(g.of(HELPER_PAL.B!)).toHaveLength(0)
-  })
-
-  it('appears and goes at once under reduced motion, and a first model is drawn at once', () => {
-    const still = (helpers: number): SceneModel =>
-      model([withHelpers('A', helpers)], { still: true })
-    const g = new RecordingCtx()
-    const scene = new OfficeScene(g)
-    scene.draw(still(0), 5)
-    g.rects = []
-    scene.draw(still(1), 5)
-    expect(standing(g, 0, 0)).toBe(true)
-    g.rects = []
-    scene.draw(still(0), 5)
-    expect(g.of(HELPER_PAL.H!)).toHaveLength(0)
-    // a fresh scene draws a full helper on its first frame
-    const first = render(model([withHelpers('A', 1)]), 0)
-    expect(first.of(HELPER_PAL.H!).some((r) => r.w > 1)).toBe(true)
-  })
-
-  it('bobs as a pure function of the frame, staggered per helper', () => {
-    const at = (frame: number): number =>
-      lastFrame(model([withHelpers('A', 1)]), 0, frame).of(HELPER_PAL.H!)[0]!.y
-    expect(at(0)).toBe(at(6))
-    expect([0, 1, 2, 3, 4, 5].map(at).some((y) => y !== at(0))).toBe(true)
+    scene.draw(model([calls('A', 2)]), 0)
+    for (const l of layers) expect(l.of(HEADSET)).toHaveLength(0)
   })
 })

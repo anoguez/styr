@@ -4,9 +4,6 @@ import {
   BREAK_FEET,
   coffeeX,
   deskOrigin,
-  helperPlate,
-  helperSpot,
-  HELPERS_PER_DESK,
   lookFor,
   markerClear,
   pathFrames,
@@ -22,7 +19,6 @@ import {
   boardNotes,
   CUE_FRAMES,
   drawAmbience,
-  drawOverflowSign,
   drawBack,
   drawFinishCue,
   drawFront,
@@ -33,8 +29,8 @@ import {
   SLIDE_FRAMES,
   type Board
 } from './room.js'
-import { overflowText } from './digits.js'
-import { HELPER_PAL, K, palFor, shade, SPRITES, spr, type Px } from './sprites.js'
+import { drawGlyphs, overflowText } from './digits.js'
+import { K, palFor, shade, SPRITES, spr, type Px } from './sprites.js'
 
 export { boardNotes, type Px }
 
@@ -69,8 +65,8 @@ export interface SceneAgent {
   agentId: string
   state: OfficeState
   provider: 'claude' | 'codex'
-  /** How many of its subagents are running: the helpers at its desk (`runningSubagents`). */
-  helpers?: number
+  /** How many of its subagents are running: the call on its screen and its headset (`runningSubagents`). */
+  subagents?: number
 }
 
 /** A person with no task (`OfficeCast.residents`): they stay around the office. */
@@ -119,31 +115,6 @@ export function stretching(f: number, seed: number): boolean {
   return (f + seed) % IDLE_BEAT < STRETCH_FRAMES
 }
 
-/** Frames a helper takes to pop in or to leave (a few, at 6 fps). */
-export const HELPER_POP_FRAMES = 3
-
-/**
- * A helper standing in `box` (feet on its bottom edge): a bob every few frames and now and then a
- * spark, both pure functions of the frame, staggered by `seed`. `rows` is how much of the sprite
- * shows, growing up from the floor on the way in and shrinking on the way out.
- */
-export function drawHelper(
-  px: Px,
-  box: { x: number; y: number; w: number; h: number },
-  f: number,
-  seed: number,
-  rows: number = SPRITES.helper.length
-): void {
-  const total = SPRITES.helper.length
-  const shown = Math.max(0, Math.min(total, rows))
-  if (shown === 0) return
-  const bob = (f + seed) % 6 < 3 ? 0 : 1
-  const y = box.y + box.h - total - (shown === total ? 1 - bob : 0)
-  spr(px, SPRITES.helper.slice(total - shown), box.x, y + (total - shown), HELPER_PAL)
-  // the tool beat: a spark over its head for a few frames of every five seconds
-  if (shown === total && (f + seed) % 30 < 4) px('#f9f871', box.x + 1, y - 1)
-}
-
 const WATCH = '#98789e' // accent-soft, the tone Watching has elsewhere
 const WATCH_DIM = '#6c4f73'
 
@@ -164,7 +135,15 @@ const shadow = (px: Px, x: number, y: number, w: number, h: number): void => {
 export type DeskState = Pose | 'away' | 'free' | 'reserved'
 
 /** The desk seen from the chair's side: drawers, keyboard and a monitor whose screen faces us. */
-export function drawDesk(px: Px, dx: number, top: number, state: DeskState, f: number): void {
+export function drawDesk(
+  px: Px,
+  dx: number,
+  top: number,
+  state: DeskState,
+  f: number,
+  calls = 0,
+  seed = 0
+): void {
   px(K, dx - 1, top - 1, 58, 22)
   px('#b8875a', dx, top, 56, 9)
   px('#d6a576', dx, top, 56, 1)
@@ -248,11 +227,79 @@ export function drawDesk(px: Px, dx: number, top: number, state: DeskState, f: n
     const by = sy + Math.abs((f % 14) - 7) * 0.9
     px('#aa75b5', Math.min(bx, sx + 12), by, 2, 2)
   }
+  if (calls > 0 && state !== 'free' && state !== 'reserved')
+    drawCall(px, sx, sy, calls, f, seed, state)
   if (state === 'free') {
     px(K, dx + 9, top + 11, 24, 7)
     px('#14293f', dx + 10, top + 12, 22, 5)
     px('#8cc98f', dx + 12, top + 14, 18, 1)
   }
+}
+
+/** The call on a monitor: its tiles, their faces and who is speaking. */
+export const CALL_BG = '#26384a'
+export const CALL_FACE = '#b6c4d0'
+export const CALL_BODY = '#7f93a6'
+export const CALL_LIVE = '#8cc98f'
+/** The headset a person wears while one of their subagents runs. */
+export const HEADSET = '#56657d'
+
+/** Tiles a call draws before the rest are one "+N" (the real number left over). */
+export const CALL_TILES = 2
+
+/**
+ * A running subagent is a participant in a call on its parent's monitor (`sx`, `sy` is the screen's
+ * top-left, 16×10 inside). A working agent's screen shows the call in place of its typing: up to two
+ * full tiles, and past two a row of two small ones and "+N", the real remainder. Every other state
+ * keeps its own picture and gets one small tile in the corner. Whose tile is lit, as if speaking,
+ * is a pure function of the 6 fps frame, staggered by `seed`.
+ */
+export function drawCall(
+  px: Px,
+  sx: number,
+  sy: number,
+  calls: number,
+  f: number,
+  seed: number,
+  state: DeskState
+): void {
+  const speaker = Math.floor((f + seed) / 6) % Math.max(1, Math.min(calls, CALL_TILES))
+  if (state !== 'working') {
+    px(CALL_BG, sx + 11, sy + 5, 4, 4)
+    px(f % 12 < 6 ? CALL_LIVE : CALL_FACE, sx + 12, sy + 6, 2, 2)
+    return
+  }
+  px('#0a141c', sx - 1, sy - 1, 16, 10)
+  const tiles = Math.min(calls, CALL_TILES)
+  const more = calls - tiles
+  for (let i = 0; i < tiles; i++) {
+    const x = sx - 1 + i * 8
+    const live = i === speaker
+    if (more > 0) {
+      px(live ? CALL_LIVE : CALL_BG, x, sy - 1, 7, 4)
+      px(CALL_FACE, x + 2, sy, 3, 2)
+    } else {
+      px(live ? CALL_LIVE : CALL_BG, x, sy - 1, 7, 10)
+      px(CALL_BG, x + 1, sy, 5, 8)
+      px(CALL_FACE, x + 2, sy + 2, 3, 3)
+      px(CALL_BODY, x + 1, sy + 6, 5, 2)
+    }
+  }
+  if (more > 0) drawGlyphs(px, overflowText(more), sx - 1, sy + 4, '#f9f871')
+}
+
+/** The headset over a seated head (`x`, `y` is the head sprite's top-left): band, cups and a mic. */
+export function drawHeadset(px: Px, x: number, y: number): void {
+  px(K, x + 3, y - 1, 10, 1)
+  px(HEADSET, x + 4, y - 1, 8, 1)
+  px(HEADSET, x + 2, y, 1, 5)
+  px(HEADSET, x + 13, y, 1, 5)
+  for (const cx of [x, x + 13]) {
+    px(K, cx, y + 4, 3, 5)
+    px(HEADSET, cx + 1, y + 5, 1, 3)
+  }
+  px(K, x + 2, y + 9, 1, 2)
+  px(HEADSET, x + 3, y + 10, 3, 1)
 }
 
 /** The chair back behind a desk. */
@@ -279,6 +326,8 @@ export interface Beat {
   /** Frames since the state began (a finished agent's cheer counts from here). */
   since?: number
   seed?: number
+  /** A subagent is running: the person wears a headset. */
+  headset?: boolean
 }
 
 /**
@@ -317,6 +366,7 @@ export function drawSeated(
   // idle leans back (a pixel lower); a stretch sits up tall again
   const lean = pose === 'idle' && !stretch ? 1 : 0
   spr(px, rows, cx - 8, top - 18 + lean, pal)
+  if (beat.headset) drawHeadset(px, cx - 8, top - 18 + lean)
   if (pose === 'working' && f % 2) px('rgba(127,163,249,0.35)', cx + 2, top - 14, 3, 6)
   if (pose === 'blocked' && f % 6 < 3) px('#7fd0ff', cx + 6, top - 20, 1, 2) // a drop of sweat
 }
@@ -504,13 +554,6 @@ export class OfficeScene {
   private lastBoard: Board | null = null
   private lastStates: Map<string, OfficeState> | null = null
   private lastFrame = 0
-  /** The helpers standing now, by `agentId#slot`, and from which frame they have been. */
-  private helpersNow = new Map<string, { desk: number; slot: number; at: number; seed: number }>()
-  /** Helpers on their way out: they shrink into the floor where they stood. */
-  private readonly helpersLeaving = new Map<
-    string,
-    { desk: number; slot: number; start: number; seed: number }
-  >()
   /** A card on its way between two columns (the whiteboard), from the frame it began. */
   private slide: {
     from: { column: number; slot: number }
@@ -542,7 +585,6 @@ export class OfficeScene {
     let selected: SceneAgent | undefined
     for (const a of seated) if (a.agentId === model.selectedId) selected = a
 
-    this.drawHelpers(f)
     // Back row, then whoever is walking the aisle, then the front row.
     for (let i = 0; i < 3; i++) this.station(model, i, f, away)
     for (let i = 0; i < seated.length; i++) {
@@ -572,7 +614,6 @@ export class OfficeScene {
       if (standing) drawBubble(px, at.x, 62, 'done', f)
     }
     for (let i = 3; i < 6; i++) this.station(model, i, f, away)
-    this.drawHelperPlates(model)
 
     // The ones on a break stand by the coffee machine, then the fridge.
     let slot = 0
@@ -682,7 +723,6 @@ export class OfficeScene {
   private track(model: SceneModel, f: number): void {
     const prev = this.seen
     const desks = new Map(model.seated.map((a, i) => [a.agentId, i]))
-    this.trackHelpers(model, f, prev === null || f < prev.frame)
     if (model.still || (prev && f < prev.frame)) {
       this.walkIn.clear()
       this.walkOut.clear()
@@ -726,68 +766,6 @@ export class OfficeScene {
       }
     }
     this.seen = { desks, residents: model.residents.length, frame: f }
-  }
-
-  /**
-   * Who got a helper or lost one since the last draw, from the model diff and the frame (no timer).
-   * A first draw, a rewound frame or reduced motion shows the helpers standing, with no pop-in and
-   * no walk off.
-   */
-  private trackHelpers(model: SceneModel, f: number, fresh: boolean): void {
-    const prev = this.helpersNow
-    const next = new Map<string, { desk: number; slot: number; at: number; seed: number }>()
-    model.seated.forEach((a, desk) => {
-      if (a.state === 'arriving') return
-      const shown = Math.min(HELPERS_PER_DESK, Math.max(0, Math.floor(a.helpers ?? 0)))
-      for (let slot = 0; slot < shown; slot++) {
-        const key = `${a.agentId}#${slot}`
-        const old = prev.get(key)
-        const settled = fresh || model.still
-        next.set(key, {
-          desk,
-          slot,
-          at: settled ? -Infinity : old && old.desk === desk ? old.at : f,
-          seed: seedOf(key)
-        })
-      }
-    })
-    if (fresh || model.still) this.helpersLeaving.clear()
-    else {
-      for (const [key, h] of prev) {
-        if (!next.has(key)) {
-          this.helpersLeaving.set(key, { desk: h.desk, slot: h.slot, start: f, seed: h.seed })
-        }
-      }
-    }
-    for (const [key, h] of this.helpersLeaving) {
-      if (next.has(key) || f - h.start >= HELPER_POP_FRAMES) this.helpersLeaving.delete(key)
-    }
-    this.helpersNow = next
-  }
-
-  /** The helpers beside the desks, and the "+N" plate of a desk with more than it draws. */
-  private drawHelpers(f: number): void {
-    const { px } = this
-    const total = SPRITES.helper.length
-    const rowsAt = (age: number): number => Math.ceil((total * (age + 1)) / (HELPER_POP_FRAMES + 1))
-    for (const h of this.helpersNow.values()) {
-      const rows = f - h.at >= HELPER_POP_FRAMES ? total : rowsAt(f - h.at)
-      drawHelper(px, helperSpot(h.desk, h.slot), f, h.seed, rows)
-    }
-    for (const h of this.helpersLeaving.values()) {
-      drawHelper(px, helperSpot(h.desk, h.slot), f, h.seed, total - rowsAt(f - h.start))
-    }
-  }
-
-  /** The "+N" plate of a desk with more helpers than it draws, over the desk's front panel. */
-  private drawHelperPlates(model: SceneModel): void {
-    const { px } = this
-    model.seated.forEach((a, desk) => {
-      const more = Math.floor(a.helpers ?? 0) - HELPERS_PER_DESK
-      if (a.state === 'arriving' || more <= 0) return
-      const plate = helperPlate(desk, overflowText(more).length * 4 + 3)
-      drawOverflowSign(px, plate.x, plate.y, more)
-    })
   }
 
   /**
@@ -839,8 +817,14 @@ export class OfficeScene {
     const sits =
       a && a.state !== 'break' && a.state !== 'arriving' && !walking && !gone ? a : undefined
     const look = sits ? lookFor(sits.agentId, sits.provider) : undefined
+    const calls =
+      a && a.state !== 'arriving' && !walking ? Math.max(0, Math.floor(a.subagents ?? 0)) : 0
     const beat: Beat | undefined = sits
-      ? { since: this.sinceDone(sits, f), seed: seedOf(sits.agentId) }
+      ? {
+          since: this.sinceDone(sits, f),
+          seed: seedOf(sits.agentId),
+          ...(calls > 0 ? { headset: true } : {})
+        }
       : undefined
     if (sits && look) drawSeated(px, cx, top, look, sits.state, f, beat)
     else if (a?.state === 'break' || gone) drawJacket(px, cx, top)
@@ -851,7 +835,7 @@ export class OfficeScene {
         : a?.state === 'arriving' || walking
           ? 'reserved'
           : 'free'
-    drawDesk(px, dx, top, state, f)
+    drawDesk(px, dx, top, state, f, calls, a ? seedOf(a.agentId) : 0)
     if (sits && look) {
       drawHands(px, cx, top, look, sits.state, f, beat)
       drawBubble(px, cx, top - 39, sits.state, f)
