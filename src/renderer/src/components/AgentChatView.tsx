@@ -1,3 +1,4 @@
+import type { SubagentStatus } from '@core/agentState.js'
 import {
   useEffect,
   useRef,
@@ -26,6 +27,8 @@ export interface AgentRun {
   provider: AgentProviderId
   /** What the agent said while it waits on the person; null otherwise. */
   waiting?: string | null
+  /** The agent's helpers (`AgentStatus.subagents`), for the chat's strip. */
+  subagents?: readonly SubagentStatus[]
 }
 
 /** What a chat cannot draw, as the pane says it; null when it can draw the conversation. */
@@ -204,6 +207,7 @@ export function AgentChatPane({
           commands={agent.conversation?.commands}
           attachedImages={agent.attachedImages}
           images={agent.images}
+          subagents={run.subagents}
           onRemoveImage={agent.removeImage}
           onSubmit={agent.onSubmit}
           onInterrupt={agent.onInterrupt}

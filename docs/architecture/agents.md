@@ -254,8 +254,9 @@ the dates — a string compare of the two precisions gets the order backwards.
 ### Subagents
 
 Helpers an agent spawns (Claude Code's Agent tool, a Codex child thread) show as rows on the agent's
-sidebar card and as a running count on its terminal tab and context bar. They are part of their
-parent: they never add to a count, a badge, the tray, the Inbox, the sort order or Orchestrate.
+sidebar card, as a running count on its terminal tab and context bar, and as a strip in the chat
+(`SubagentStrip`, above the composer). They are part of their parent: they never add to a count, a
+badge, the tray, the Inbox, the sort order or Orchestrate, and never make the chat "working".
 
 - **Records.** Subagent events never touch the parent's status file. Each is its own file in
   `<agentsDir>/<taskId>.subagents/` — Claude's hook names it by seconds plus the hook shell's pid,

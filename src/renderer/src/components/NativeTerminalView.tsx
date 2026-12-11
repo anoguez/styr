@@ -1,3 +1,4 @@
+import type { SubagentStatus } from '@core/agentState.js'
 import { useMemo, useRef, type CSSProperties, type MutableRefObject, type ReactNode } from 'react'
 import type { NativeUnavailableReason, ShortcutBindings, ThemeSettings } from '@core/types.js'
 import { AGENT_PROVIDER_LABELS } from '@core/types.js'
@@ -39,6 +40,7 @@ export function NativeTerminalView({
   onBlockListChange,
   agentProvider,
   agentWaiting,
+  agentSubagents,
   chat = false,
   onChatChange,
   onFallback
@@ -66,6 +68,8 @@ export function NativeTerminalView({
   agentProvider?: AgentProviderId
   /** What the agent said while it waits on the person (a permission, a question); null otherwise. */
   agentWaiting?: string | null
+  /** The agent's helpers, for the chat's strip. */
+  agentSubagents?: readonly SubagentStatus[]
   /** The tab's Chat switch: draw a running agent as a chat (`AgentBlockList`) rather than its TUI. */
   chat?: boolean
   /** The chat asked for the CLI's own interface (off) — "<agent> view", "Answer in <agent>". */
@@ -233,6 +237,7 @@ export function NativeTerminalView({
           history={agent.history}
           commands={agent.conversation?.commands}
           attachedImages={agent.attachedImages}
+          subagents={agentSubagents}
           onSubmit={agent.onSubmit}
           onInterrupt={agent.onInterrupt}
           onAnswer={agent.onAnswer}
