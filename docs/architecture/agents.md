@@ -278,6 +278,10 @@ badge, the tray, the Inbox, the sort order or Orchestrate, and never make the ch
   launch — it used to take the first thread in the cwd. Helper threads belong to whoever owns their
   parent, at any depth; idle is a stop, active again a start. The task thread going idle → active is
   a new turn (`turnStarted`), written to the folder by `recordCodexUpdate`.
+- **In the Office.** The Office is another place they show: a running subagent is a tile in a call on
+  its parent's monitor, the parent wears a headset, and the panel lists every row
+  (`docs/architecture/ui.md`, Subagents on a call).
+  Never counted, never a person: no roster, ticker, Inbox, badge or board count.
 - **Parent state** still comes from the parent's file. A subagent's `PreToolUse` and `Notification`
   carry `agent_id` and still land there (Working, Waiting on you). A background subagent that outlives
   the parent's `Stop` cannot leave it stuck on Working: Claude Code follows its stop with a new

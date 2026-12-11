@@ -756,6 +756,29 @@ nothing and shows no number that is not in the task files or the agent statuses.
   wall (`boardColumnArea`, `onOpenColumn`): it opens the board and scrolls to and focuses that
   column (`data-column`, `columnJump` in `App`). The poster, the menu board, the mug and the whiteboard tray are
   decoration; nothing with a number or a name is made up.
+- **Subagents on a call** (`office.ts`, `scene.ts`). `OfficeAgent.subagents` is the
+  `AgentStatus.subagents` of the status the agent is shown on (the more urgent task of two; the home
+  task for an agent with no active one), set only when non-empty, every row, running and done.
+  Nothing else is derived or stored: it is decoration on a real agent, never a person. It is not in
+  `cast.agents`, `size`, `seated`, `overflow`, the roster, the ticker (`officeEvents` reads states
+  only), the Inbox, board counts, badges, tray or Orchestrate, and a resident never has any. The
+  scene draws the **running** ones only (`SceneAgent.subagents`, a count from `runningSubagents`): a
+  done subagent leaves the call at once, while the panel keeps its row. Each running subagent is a
+  participant in a call on its parent's monitor, and the person wears a headset (`drawHeadset`)
+  while any runs, at the desk whatever they are doing; not for an `arriving` agent or one past the
+  desk limit. A working screen shows the call in place of its typing (`drawCall`): up to two full
+  tiles (a slate face each), and from the third a row of two small tiles and one "+N" in the 3×5
+  font, the real remainder, never a silent clamp. Every other state keeps its own screen (the "!",
+  the dim lines) and gets one small tile in the corner. The lit tile, as if speaking, is a pure
+  function of the 6 fps frame staggered by `seedOf`, so there is no timer and nothing for reduced
+  motion to stop (the loop draws frame 0). A subagent joining or leaving changes the screen at
+  once. All of it is drawn with the desk each frame, never in the cached layers, so the layer key
+  does not change. Nothing is clickable: clicking the screen is clicking the desk. The desk
+  button's name and the canvas label carry the count ("2 subagents running", `deskLabel`,
+  `sceneLabel`). `OfficePanel` shows a "Subagents" block under the "doing" line (header "N subagents
+  running", or "N subagents done" when only finished ones remain, then `SubagentRows` with its fold
+  past four); `OfficeDetails` gets it for free. The data is the same statuses `useAgents` gives the
+  sidebar, for local and remote workspaces alike.
 - **Resident wander** (`layout.ts`, `scene.ts`): `residentAt(index, frame)` is a pure function of
   the resident and the 6 fps frame, so it needs no timer and no state: they hold one of
   `RESIDENT_SPOTS` (coffee machine, fridge, water cooler, window, sofa, rug, café table, whiteboard; none is a

@@ -44,6 +44,27 @@ describe('sceneLabel', () => {
   })
 })
 
+describe('sceneLabel with subagents', () => {
+  const run = (n: number): NonNullable<OfficeAgent['subagents']> =>
+    Array.from({ length: n }, (_, i) => ({
+      id: `s${i}`,
+      label: 'x',
+      state: 'running' as const,
+      startedAt: ''
+    }))
+  it('adds the real running total, only when there is one', () => {
+    const a = { ...agents('working')[0]!, subagents: run(2) }
+    const b = {
+      ...agents('waiting')[0]!,
+      subagents: [...run(1), { ...run(1)![0]!, state: 'done' as const }]
+    }
+    expect(sceneLabel({ agents: [a, b], overflow: 0 })).toBe(
+      'Pixel office: two agents, one waiting on you, one working, 3 subagents running'
+    )
+    expect(sceneLabel({ agents: agents('working'), overflow: 0 })).not.toContain('subagent')
+  })
+})
+
 describe('nextDesk', () => {
   it('moves by arrow, stops at the ends, and ignores other keys', () => {
     expect(nextDesk(3, 0, 'ArrowRight')).toBe(1)

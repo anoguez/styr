@@ -22,6 +22,10 @@ import {
   seedOf,
   STRETCH_FRAMES,
   stretching,
+  CALL_BG,
+  CALL_FACE,
+  CALL_LIVE,
+  HEADSET,
   makePx,
   markerAt,
   OfficeScene,
@@ -688,5 +692,92 @@ describe('the wall board in motion, the daylight, the ambience and the finish cu
     g.rects = []
     scene.draw(still('working'), 0)
     expect(g.of('#c9a227')).toHaveLength(0)
+  })
+})
+
+describe('a running subagent: the headset and the call on the screen', () => {
+  const calls = (id: string, subagents: number, state: OfficeState = 'working'): SceneAgent => ({
+    ...agent(id, state),
+    subagents
+  })
+  // desk 0: its monitor's screen is x 140+36.., y 104-16..
+  const [dx, top] = deskOrigin(0)
+  const inScreen = (r: Rect): boolean =>
+    r.x >= dx + 36 && r.x + r.w <= dx + 52 && r.y >= top - 16 && r.y + r.h <= top - 6
+  const tiles = (g: RecordingCtx, h: number): Rect[] =>
+    g.of(CALL_BG).filter((r) => inScreen(r) && r.w === 7 && r.h === h)
+
+  it('draws no call and no headset without a running subagent', () => {
+    const g = render(model([calls('A', 0)]))
+    expect(g.of(CALL_FACE).filter(inScreen)).toHaveLength(0)
+    expect(g.of(HEADSET)).toHaveLength(0)
+  })
+
+  it('puts one or two full tiles on a working screen, and a headset on the person', () => {
+    const one = render(model([calls('A', 1)]))
+    expect(tiles(one, 10).length + one.of(CALL_LIVE).filter((r) => r.w === 7).length).toBe(1)
+    expect(one.of(HEADSET).length).toBeGreaterThan(0)
+    const two = render(model([calls('A', 2)]))
+    expect([
+      ...tiles(two, 10),
+      ...two.of(CALL_LIVE).filter((r) => inScreen(r) && r.w === 7)
+    ]).toHaveLength(2)
+  })
+
+  it('draws two small tiles and the real remainder from the third', () => {
+    const plus = (n: number): RecordingCtx => render(model([calls('A', n)]))
+    const glyph = (g: RecordingCtx, x: number, y: number): boolean =>
+      g.covers('#f9f871', dx + 36 + x, top - 11 + y)
+    const five = plus(5) // "+3"
+    expect(glyph(five, 1, 1)).toBe(true) // the plus
+    expect(glyph(five, 4, 0)).toBe(true) // a 3's top row
+    expect(glyph(five, 5, 1)).toBe(false) // a 1 has no middle bar here
+    const three = plus(3) // "+1"
+    expect(glyph(three, 4, 0)).toBe(false)
+    expect(glyph(three, 5, 0)).toBe(true)
+    expect([
+      ...tiles(five, 4),
+      ...five.of(CALL_LIVE).filter((r) => inScreen(r) && r.h === 4)
+    ]).toHaveLength(2)
+  })
+
+  it("keeps the other states' screens and adds one small tile and the headset", () => {
+    for (const state of ['waiting', 'blocked', 'watching', 'done'] as const) {
+      const g = render(model([calls('A', 3, state)]))
+      expect(
+        g.of(CALL_BG).some((r) => r.w === 4 && r.h === 4 && inScreen(r)),
+        state
+      ).toBe(true)
+      expect(g.of(HEADSET).length, state).toBeGreaterThan(0)
+    }
+  })
+
+  it('draws nothing for an arriving agent or a desk nobody has', () => {
+    const arriving = render(model([calls('A', 2, 'arriving')]))
+    expect(arriving.of(HEADSET)).toHaveLength(0)
+    expect(arriving.of(CALL_FACE).filter(inScreen)).toHaveLength(0)
+    expect(render(model([], { overflow: 2 })).of(HEADSET)).toHaveLength(0)
+  })
+
+  it('lights the speaking tile as a pure function of the frame', () => {
+    const lit = (f: number): number[] =>
+      render(model([calls('A', 2)]), f)
+        .of(CALL_LIVE)
+        .filter((r) => inScreen(r) && r.w === 7)
+        .map((r) => r.x)
+    expect(lit(0)).toEqual(lit(0))
+    const seen = new Set([0, 6, 12, 18].flatMap(lit))
+    expect(seen.size).toBe(2)
+  })
+
+  it('is only in the dynamic layer', () => {
+    const layers: RecordingCtx[] = []
+    const scene = new OfficeScene(new RecordingCtx(), () => {
+      const layer = recordingLayer()
+      layers.push(layer.ctx)
+      return layer
+    })
+    scene.draw(model([calls('A', 2)]), 0)
+    for (const l of layers) expect(l.of(HEADSET)).toHaveLength(0)
   })
 })

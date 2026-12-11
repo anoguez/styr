@@ -1,8 +1,11 @@
 import {
   backgroundCountLabel,
   isWatching,
+  runningSubagents,
   shownAgentState,
-  type AgentStatus
+  subagentCountLabel,
+  type AgentStatus,
+  type SubagentStatus
 } from './agentState.js'
 import { indexTasks, openBlockers } from './blocking.js'
 import type { DiffStat } from './diff.js'
@@ -100,6 +103,12 @@ export interface OfficeAgent {
   stats: OfficeStat[]
   /** ISO time of the agent's last event, for the ticker and the stats. */
   at?: string
+  /**
+   * Every subagent row of the status the agent is shown on (running and done, as the status has
+   * them), only when there are any. Decoration, never a person: the scene draws the running ones as
+   * helpers beside the desk, the panel lists them all, and nothing counts them.
+   */
+  subagents?: readonly SubagentStatus[]
 }
 
 /**
@@ -299,6 +308,11 @@ function restingState(status: AgentStatus | undefined): 'waiting' | 'working' | 
   return 'idle'
 }
 
+/** The `subagents` field of an `OfficeAgent`: the status's rows, left out when it has none. */
+function subagentsOf(status: AgentStatus | undefined): { subagents?: readonly SubagentStatus[] } {
+  return status?.subagents && status.subagents.length > 0 ? { subagents: status.subagents } : {}
+}
+
 function byUrgency(a: OfficeAgent, b: OfficeAgent): number {
   return (
     OFFICE_STATE_ORDER[a.state] - OFFICE_STATE_ORDER[b.state] ||
@@ -368,7 +382,8 @@ export function buildOffice(input: OfficeInput): OfficeCast {
                 : 'At their desk, no task in progress.',
           live,
           stats: [],
-          ...(resting !== 'idle' && status?.at ? { at: status.at } : {})
+          ...(resting !== 'idle' && status?.at ? { at: status.at } : {}),
+          ...subagentsOf(status)
         }
       })
       continue
@@ -396,7 +411,8 @@ export function buildOffice(input: OfficeInput): OfficeCast {
         ? { reviewWait: true as const }
         : {}),
       stats: statsFor(state, task, status, diffStats.get(task.id), position, now),
-      ...(status?.at ? { at: status.at } : {})
+      ...(status?.at ? { at: status.at } : {}),
+      ...subagentsOf(status)
     }
     // An agent on two active tasks sits with the more urgent one; a task beats no task.
     if (!known || !known.agent.taskId || byUrgency(agent, known.agent) < 0) {
@@ -420,11 +436,18 @@ export function buildOffice(input: OfficeInput): OfficeCast {
   return { agents: cast, size, residents, seated, overflow: Math.max(0, cast.length - size) }
 }
 
-/** The accessible name of a desk: "TASK-0012, Waiting on you: <title>". */
-export function deskLabel(agent: Pick<OfficeAgent, 'taskId' | 'state' | 'title'>): string {
-  return agent.taskId
+/**
+ * The accessible name of a desk: "TASK-0012, Waiting on you: <title>", with ", 2 subagents running"
+ * when its agent has helpers at the desk.
+ */
+export function deskLabel(
+  agent: Pick<OfficeAgent, 'taskId' | 'state' | 'title'> & Partial<Pick<OfficeAgent, 'subagents'>>
+): string {
+  const base = agent.taskId
     ? `${agent.taskId}, ${OFFICE_STATE_LABELS[agent.state]}: ${agent.title}`
     : `${agent.title}, ${OFFICE_STATE_LABELS[agent.state]}`
+  const running = runningSubagents(agent)
+  return running > 0 ? `${base}, ${subagentCountLabel(running)} running` : base
 }
 
 /**

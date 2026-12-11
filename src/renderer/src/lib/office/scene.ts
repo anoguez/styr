@@ -29,6 +29,7 @@ import {
   SLIDE_FRAMES,
   type Board
 } from './room.js'
+import { drawGlyphs, overflowText } from './digits.js'
 import { K, palFor, shade, SPRITES, spr, type Px } from './sprites.js'
 
 export { boardNotes, type Px }
@@ -64,6 +65,8 @@ export interface SceneAgent {
   agentId: string
   state: OfficeState
   provider: 'claude' | 'codex'
+  /** How many of its subagents are running: the call on its screen and its headset (`runningSubagents`). */
+  subagents?: number
 }
 
 /** A person with no task (`OfficeCast.residents`): they stay around the office. */
@@ -132,7 +135,15 @@ const shadow = (px: Px, x: number, y: number, w: number, h: number): void => {
 export type DeskState = Pose | 'away' | 'free' | 'reserved'
 
 /** The desk seen from the chair's side: drawers, keyboard and a monitor whose screen faces us. */
-export function drawDesk(px: Px, dx: number, top: number, state: DeskState, f: number): void {
+export function drawDesk(
+  px: Px,
+  dx: number,
+  top: number,
+  state: DeskState,
+  f: number,
+  calls = 0,
+  seed = 0
+): void {
   px(K, dx - 1, top - 1, 58, 22)
   px('#b8875a', dx, top, 56, 9)
   px('#d6a576', dx, top, 56, 1)
@@ -216,11 +227,79 @@ export function drawDesk(px: Px, dx: number, top: number, state: DeskState, f: n
     const by = sy + Math.abs((f % 14) - 7) * 0.9
     px('#aa75b5', Math.min(bx, sx + 12), by, 2, 2)
   }
+  if (calls > 0 && state !== 'free' && state !== 'reserved')
+    drawCall(px, sx, sy, calls, f, seed, state)
   if (state === 'free') {
     px(K, dx + 9, top + 11, 24, 7)
     px('#14293f', dx + 10, top + 12, 22, 5)
     px('#8cc98f', dx + 12, top + 14, 18, 1)
   }
+}
+
+/** The call on a monitor: its tiles, their faces and who is speaking. */
+export const CALL_BG = '#26384a'
+export const CALL_FACE = '#b6c4d0'
+export const CALL_BODY = '#7f93a6'
+export const CALL_LIVE = '#8cc98f'
+/** The headset a person wears while one of their subagents runs. */
+export const HEADSET = '#56657d'
+
+/** Tiles a call draws before the rest are one "+N" (the real number left over). */
+export const CALL_TILES = 2
+
+/**
+ * A running subagent is a participant in a call on its parent's monitor (`sx`, `sy` is the screen's
+ * top-left, 16×10 inside). A working agent's screen shows the call in place of its typing: up to two
+ * full tiles, and past two a row of two small ones and "+N", the real remainder. Every other state
+ * keeps its own picture and gets one small tile in the corner. Whose tile is lit, as if speaking,
+ * is a pure function of the 6 fps frame, staggered by `seed`.
+ */
+export function drawCall(
+  px: Px,
+  sx: number,
+  sy: number,
+  calls: number,
+  f: number,
+  seed: number,
+  state: DeskState
+): void {
+  const speaker = Math.floor((f + seed) / 6) % Math.max(1, Math.min(calls, CALL_TILES))
+  if (state !== 'working') {
+    px(CALL_BG, sx + 11, sy + 5, 4, 4)
+    px(f % 12 < 6 ? CALL_LIVE : CALL_FACE, sx + 12, sy + 6, 2, 2)
+    return
+  }
+  px('#0a141c', sx - 1, sy - 1, 16, 10)
+  const tiles = Math.min(calls, CALL_TILES)
+  const more = calls - tiles
+  for (let i = 0; i < tiles; i++) {
+    const x = sx - 1 + i * 8
+    const live = i === speaker
+    if (more > 0) {
+      px(live ? CALL_LIVE : CALL_BG, x, sy - 1, 7, 4)
+      px(CALL_FACE, x + 2, sy, 3, 2)
+    } else {
+      px(live ? CALL_LIVE : CALL_BG, x, sy - 1, 7, 10)
+      px(CALL_BG, x + 1, sy, 5, 8)
+      px(CALL_FACE, x + 2, sy + 2, 3, 3)
+      px(CALL_BODY, x + 1, sy + 6, 5, 2)
+    }
+  }
+  if (more > 0) drawGlyphs(px, overflowText(more), sx - 1, sy + 4, '#f9f871')
+}
+
+/** The headset over a seated head (`x`, `y` is the head sprite's top-left): band, cups and a mic. */
+export function drawHeadset(px: Px, x: number, y: number): void {
+  px(K, x + 3, y - 1, 10, 1)
+  px(HEADSET, x + 4, y - 1, 8, 1)
+  px(HEADSET, x + 2, y, 1, 5)
+  px(HEADSET, x + 13, y, 1, 5)
+  for (const cx of [x, x + 13]) {
+    px(K, cx, y + 4, 3, 5)
+    px(HEADSET, cx + 1, y + 5, 1, 3)
+  }
+  px(K, x + 2, y + 9, 1, 2)
+  px(HEADSET, x + 3, y + 10, 3, 1)
 }
 
 /** The chair back behind a desk. */
@@ -247,6 +326,8 @@ export interface Beat {
   /** Frames since the state began (a finished agent's cheer counts from here). */
   since?: number
   seed?: number
+  /** A subagent is running: the person wears a headset. */
+  headset?: boolean
 }
 
 /**
@@ -285,6 +366,7 @@ export function drawSeated(
   // idle leans back (a pixel lower); a stretch sits up tall again
   const lean = pose === 'idle' && !stretch ? 1 : 0
   spr(px, rows, cx - 8, top - 18 + lean, pal)
+  if (beat.headset) drawHeadset(px, cx - 8, top - 18 + lean)
   if (pose === 'working' && f % 2) px('rgba(127,163,249,0.35)', cx + 2, top - 14, 3, 6)
   if (pose === 'blocked' && f % 6 < 3) px('#7fd0ff', cx + 6, top - 20, 1, 2) // a drop of sweat
 }
@@ -735,8 +817,14 @@ export class OfficeScene {
     const sits =
       a && a.state !== 'break' && a.state !== 'arriving' && !walking && !gone ? a : undefined
     const look = sits ? lookFor(sits.agentId, sits.provider) : undefined
+    const calls =
+      a && a.state !== 'arriving' && !walking ? Math.max(0, Math.floor(a.subagents ?? 0)) : 0
     const beat: Beat | undefined = sits
-      ? { since: this.sinceDone(sits, f), seed: seedOf(sits.agentId) }
+      ? {
+          since: this.sinceDone(sits, f),
+          seed: seedOf(sits.agentId),
+          ...(calls > 0 ? { headset: true } : {})
+        }
       : undefined
     if (sits && look) drawSeated(px, cx, top, look, sits.state, f, beat)
     else if (a?.state === 'break' || gone) drawJacket(px, cx, top)
@@ -747,7 +835,7 @@ export class OfficeScene {
         : a?.state === 'arriving' || walking
           ? 'reserved'
           : 'free'
-    drawDesk(px, dx, top, state, f)
+    drawDesk(px, dx, top, state, f, calls, a ? seedOf(a.agentId) : 0)
     if (sits && look) {
       drawHands(px, cx, top, look, sits.state, f, beat)
       drawBubble(px, cx, top - 39, sits.state, f)
