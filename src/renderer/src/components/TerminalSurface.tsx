@@ -479,7 +479,8 @@ export function TerminalSurface({
       ? {
           id: running && isAgentProgram(running.command) ? running.id : null,
           provider: chatProvider,
-          waiting: agentWaiting
+          waiting: agentWaiting,
+          subagents: agentStatus?.subagents
         }
       : undefined
   const hasChat = agentRun !== undefined
@@ -654,6 +655,7 @@ export function TerminalSurface({
             onBlockListChange={setBlockList}
             agentProvider={session.provider}
             agentWaiting={agentWaiting}
+            agentSubagents={agentStatus?.subagents}
             agentRun={agentRun}
             chat={chatOn}
             onChatChange={setChat}

@@ -23,6 +23,8 @@ import type {
   DiffBlock,
   StyrBlock
 } from '@core/types/blocks.js'
+import type { SubagentStatus } from '@core/agentState.js'
+import { SubagentStrip } from './SubagentStrip.js'
 import { CommandMenu, useCommandInput } from './CommandInput.js'
 import type {
   AgentCommand,
@@ -99,6 +101,7 @@ export function AgentBlockList({
   commands,
   attachedImages = 0,
   images = NO_IMAGES,
+  subagents,
   onRemoveImage,
   onSubmit,
   onInterrupt,
@@ -123,6 +126,8 @@ export function AgentBlockList({
   commands?: AgentCommand[]
   /** Images pasted into the CLI's own input, which go with the next prompt. */
   attachedImages?: number
+  /** The agent's helpers, drawn as a strip above the composer; display only, never "working". */
+  subagents?: readonly SubagentStatus[]
   /** Images dropped on the chat, drawn as cards above the field until the next prompt. */
   images?: ChatImage[]
   onRemoveImage?: (id: string) => void
@@ -262,6 +267,7 @@ export function AgentBlockList({
           </div>
         </div>
       ) : null}
+      <SubagentStrip subagents={subagents} />
       <Composer
         label={label}
         working={working}

@@ -409,6 +409,18 @@ xterm and discard its scrollback.
 Conflicts are warned about, never refused: refusing would force a user to unbind one command before
 giving its key to another. `commandForEvent` resolves a clash by `SHORTCUT_COMMANDS` order.
 
+## Chat subagent strip
+
+`AgentBlockList` draws `SubagentStrip` between the transcript and the composer, fed by the tab's
+`agentStatus?.subagents` (`TerminalSurface` → `AgentRun.subagents` for the xterm chat, the
+`agentSubagents` prop → `NativeTerminalView` for the native one). It renders nothing for an empty or
+absent list. The header is a button (`aria-expanded`, `aria-controls`) reading "N subagents running",
+or "N subagents done" once none run; expanded, it shows the sidebar's own `SubagentRows` beside it
+(label, state, `lastMessage`, the fold past four). Display only: it never changes `working`, the Stop
+button or any count. The Agent tool's transcript block is not marked — blocks carry no `agent_id`, so
+there is nothing to match on. Remote workspaces need nothing extra: `subagents` is in
+`subagentStatusSchema`, so the status a remote tab holds carries it.
+
 ## Terminal command blocks
 
 A shell's commands are drawn as **blocks over xterm**, never instead of it: xterm still renders every

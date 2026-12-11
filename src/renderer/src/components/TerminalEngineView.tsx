@@ -1,3 +1,4 @@
+import type { SubagentStatus } from '@core/agentState.js'
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import type { NativeUnavailableReason, TerminalEngineId } from '@core/types.js'
 import type { EngineSelection } from '@core/terminalEngine.js'
@@ -35,6 +36,7 @@ export function TerminalEngineView({
   onBlockListChange,
   agentProvider,
   agentWaiting,
+  agentSubagents,
   agentRun,
   chat = false,
   onChatChange,
@@ -53,6 +55,8 @@ export function TerminalEngineView({
   agentProvider?: AgentProviderId
   /** What the agent said while it waits on the person; null otherwise. */
   agentWaiting?: string | null
+  /** The agent's helpers, for the native chat's strip. */
+  agentSubagents?: readonly SubagentStatus[]
   /** The agent this tab runs, for its chat; absent for a shell, which has no Chat switch. */
   agentRun?: AgentRun
   /** The tab's Chat switch: on draws the agent as a chat, off shows the terminal. */
@@ -126,6 +130,7 @@ export function TerminalEngineView({
           }}
           agentProvider={agentProvider}
           agentWaiting={agentWaiting}
+          agentSubagents={agentSubagents}
           chat={chat}
           onChatChange={onChatChange}
           onFallback={fallBack}
