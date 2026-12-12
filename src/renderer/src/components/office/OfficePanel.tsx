@@ -23,6 +23,17 @@ function subagentsHeader(subagents: NonNullable<OfficeAgent['subagents']>): stri
     : `${subagentCountLabel(subagents.length)} done`
 }
 
+/**
+ * Where the agent works, for the header line: its branch or worktree folder. A task's branch is
+ * named after its id (`styr/styr-TASK-0012`), so when it says the id again it is left out, and the
+ * id shows once.
+ */
+export function headerWhere(agent: Pick<OfficeAgent, 'taskId' | 'where'>): string | undefined {
+  const { taskId, where } = agent
+  if (!where) return undefined
+  return taskId && where.toLowerCase().includes(taskId.toLowerCase()) ? undefined : where
+}
+
 /** The selected agent, as designed: status, id · who · where, the task, what it is doing, stats, two buttons. */
 export function OfficePanel({
   agent,
@@ -60,7 +71,7 @@ export function OfficePanel({
           </span>
           <span className="font-mono text-[11px] text-dim">
             {agent.taskId ?? 'No task'} · {agent.who}
-            {agent.where ? ` · ${agent.where}` : ''}
+            {headerWhere(agent) ? ` · ${headerWhere(agent)}` : ''}
           </span>
         </div>
       </div>

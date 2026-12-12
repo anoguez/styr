@@ -2,6 +2,7 @@ import type { OfficeState } from '@core/office.js'
 import {
   along,
   BREAK_FEET,
+  breakSlotOf,
   coffeeX,
   deskOrigin,
   lookFor,
@@ -30,6 +31,15 @@ import {
   type Board
 } from './room.js'
 import { drawGlyphs, overflowText } from './digits.js'
+import {
+  breakMoment,
+  deskMoment,
+  standMoment,
+  type BreakMoment,
+  type DeskMoment,
+  type Moment,
+  type StandMoment
+} from './idle.js'
 import { K, palFor, shade, SPRITES, spr, type Px } from './sprites.js'
 
 export { boardNotes, type Px }
@@ -328,7 +338,21 @@ export interface Beat {
   seed?: number
   /** A subagent is running: the person wears a headset. */
   headset?: boolean
+  /** A small idle moment under way (`deskMoment`); never set for a state that has its own cue. */
+  moment?: Moment<DeskMoment>
+  /** Which way a peek at the next desk looks: 1 right, -1 left. */
+  peek?: 1 | -1
 }
+
+/** The moment a person at a desk is in: only for working and idle, and not over the idle stretch. */
+function deskMomentOf(pose: Pose, f: number, beat: Beat): Moment<DeskMoment> | undefined {
+  if (pose !== 'working' && pose !== 'idle') return undefined
+  if (pose === 'idle' && stretching(f, beat.seed ?? 0)) return undefined
+  return beat.moment
+}
+
+/** How high the mug is lifted on each frame of a sip (0 on the desk, 9 at the lips). */
+const SIP_LIFT = [2, 5, 8, 9, 9, 9, 9, 9, 8, 5, 2, 0] as const
 
 /**
  * A person at a desk: arms raised where the state calls for them, then the head and shoulders.
@@ -347,26 +371,41 @@ export function drawSeated(
   const pal = palFor(look)
   const since = beat.since ?? 0
   const cheer = pose === 'done' && since < CHEER_FRAMES
-  const stretch = pose === 'idle' && stretching(f, beat.seed ?? 0)
+  const moment = deskMomentOf(pose, f, beat)
+  const stretch = (pose === 'idle' && stretching(f, beat.seed ?? 0)) || moment?.kind === 'stretch'
   if (pose === 'waiting' || cheer || stretch) {
     spr(px, SPRITES.armUp, cx + 6 + (pose === 'waiting' && f % 4 >= 2 ? 1 : 0), top - 27, pal)
   }
   if (cheer || stretch) spr(px, SPRITES.armUp, cx - 11, top - 27, pal)
+  const peek = moment?.kind === 'peek' ? (beat.peek ?? 1) : 0
   const blink = f % 23 === 0 || stretch
   const rows =
     pose === 'blocked'
       ? blink
         ? SPRITES.seatFrownBlink
         : SPRITES.seatFrown
-      : blink
-        ? SPRITES.seatBlink
-        : pose === 'watching' && f % 12 < 6
+      : peek
+        ? peek > 0
           ? SPRITES.seatGlance
-          : SPRITES.seat
-  // idle leans back (a pixel lower); a stretch sits up tall again
+          : SPRITES.seatGlanceLeft
+        : blink
+          ? SPRITES.seatBlink
+          : pose === 'watching' && f % 12 < 6
+            ? SPRITES.seatGlance
+            : SPRITES.seat
+  // idle leans back (a pixel lower); a stretch sits up tall again; a peek leans toward the next desk
   const lean = pose === 'idle' && !stretch ? 1 : 0
-  spr(px, rows, cx - 8, top - 18 + lean, pal)
-  if (beat.headset) drawHeadset(px, cx - 8, top - 18 + lean)
+  const ox = peek && moment && moment.t >= 2 && moment.t < 10 ? peek : 0
+  spr(px, rows, cx - 8 + ox, top - 18 + lean, pal)
+  if (beat.headset) drawHeadset(px, cx - 8 + ox, top - 18 + lean)
+  if (moment?.kind === 'scratch') {
+    // the right arm comes up to the head and the hand rubs the hair
+    const rub = f % 2
+    px(K, cx + 8, top - 16, 5, 11)
+    px(pal.c!, cx + 9, top - 15, 3, 10)
+    px(pal.S!, cx + 6 + rub, top - 17, 3, 2)
+    px(K, cx + 5 + rub, top - 18, 5, 1)
+  }
   if (pose === 'working' && f % 2) px('rgba(127,163,249,0.35)', cx + 2, top - 14, 3, 6)
   if (pose === 'blocked' && f % 6 < 3) px('#7fd0ff', cx + 6, top - 20, 1, 2) // a drop of sweat
 }
@@ -383,6 +422,18 @@ export function drawHands(
 ): void {
   const pal = palFor(look)
   const since = beat.since ?? 0
+  const moment = deskMomentOf(pose, f, beat)
+  if (moment?.kind === 'stretch') return // both arms are up: nothing on the desk
+  if (moment?.kind === 'sip' || moment?.kind === 'scratch') {
+    // the left hand carries on; the right one is on the mug, or at the head
+    spr(px, SPRITES.hand, cx - 7, top + 1 - (pose === 'working' ? f % 2 : 0), pal)
+    if (moment.kind === 'sip') {
+      const my = top - 1 - (SIP_LIFT[moment.t] ?? 0)
+      spr(px, SPRITES.mug, cx + 1, my, pal)
+      spr(px, SPRITES.hand, cx + 2, my + 3, pal)
+    }
+    return
+  }
   if (pose === 'working') {
     spr(px, SPRITES.hand, cx - 7, top + 1 - (f % 2), pal)
     spr(px, SPRITES.hand, cx + 3, top + 1 - ((f + 1) % 2), pal)
@@ -403,7 +454,18 @@ export function drawHands(
   }
 }
 
-/** A person on their feet: at the coffee machine or fridge (with a mug), or walking in (a laptop). */
+/** What a person on their feet is doing besides standing: a break's step or a resident's moment. */
+export type StandAct = Moment<BreakMoment | StandMoment>
+
+/** How high the mug is lifted on each frame of a sip, out of 6. */
+const MUG_LIFT = [1, 3, 5, 6, 6, 6, 6, 5, 3, 1] as const
+
+/**
+ * A person on their feet: at the coffee machine or fridge (with a mug), or walking in (a laptop).
+ * `act` is what they are up to besides standing: a sip, a lean on the furniture, a look round and
+ * the fridge door (a break's steps), or a stretch and a phone (a resident's moments). None, as
+ * under reduced motion, is the plain pose.
+ */
 export function drawStanding(
   px: Px,
   cx: number,
@@ -412,28 +474,86 @@ export function drawStanding(
   f: number,
   walking: boolean,
   mug: boolean,
-  laptop = true
+  laptop = true,
+  act?: StandAct
 ): void {
   const pal = palFor(look)
   const frame = walking ? 1 + (f % 2) : 0
   const bob = walking && f % 2 ? 1 : 0
-  const x = cx - 8
+  const kind = walking ? undefined : act?.kind
+  const t = act?.t ?? 0
+  // leaning on the machine (to the left) or the fridge (to the right)
+  const x = cx - 8 + (kind === 'lean' ? (cx < 50 ? -2 : 2) : 0)
   const y = feet - 25 + bob
   if (mug) {
     shadow(px, x, y + 24, 16, 2)
   } else {
     shadow(px, cx - 7, feet, 14, 2)
   }
-  spr(px, (f % 23 === 0 ? SPRITES.standBlink : SPRITES.stand)[frame]!, x, y, pal)
+  if (kind === 'stretch') {
+    spr(px, SPRITES.armUp, x + 14, y - 9, pal)
+    spr(px, SPRITES.armUp, x - 3, y - 9, pal)
+  }
+  spr(
+    px,
+    (f % 23 === 0 || kind === 'stretch' ? SPRITES.standBlink : SPRITES.stand)[frame]!,
+    x,
+    y,
+    pal
+  )
+  if (kind === 'look') {
+    // the eyes go left, then right
+    const s = t < 6 ? -1 : 1
+    for (const ex of [5, 10]) {
+      px(pal.S!, x + ex, y + 6, 1, 2)
+      px(pal.e!, x + ex + s, y + 6, 1, 2)
+    }
+  } else if (kind === 'phone') {
+    // eyes down on a phone held at the chest, its screen flickering
+    for (const ex of [5, 10]) px(pal.S!, x + ex, y + 6, 1, 1)
+    px(K, x + 6, y + 15, 5, 7)
+    px(f % 6 < 3 ? '#7fb7c9' : '#bfe3ee', x + 7, y + 16, 3, 4)
+    px(pal.S!, x + 5, y + 19, 1, 2)
+    px(pal.S!, x + 11, y + 19, 1, 2)
+  }
   if (mug) {
-    spr(px, SPRITES.mug, x + 14, y + 12, pal)
-    if (f % 8 < 5) px('rgba(234,237,240,0.55)', x + 15, y + 9 - (f % 2), 1, 2)
+    if (kind === 'open') {
+      // the mug is down; the right arm reaches up to the fridge's handle
+      spr(px, SPRITES.armUp, x + 14, y - 9, pal)
+    } else if (kind === 'sip') {
+      const lift = MUG_LIFT[t] ?? 0
+      spr(
+        px,
+        SPRITES.mug,
+        x + 14 - Math.round((lift * 3) / 6),
+        y + 12 - Math.round((lift * 5) / 6),
+        pal
+      )
+    } else {
+      spr(px, SPRITES.mug, x + 14, y + 12, pal)
+      if (f % 8 < 5) px('rgba(234,237,240,0.55)', x + 15, y + 9 - (f % 2), 1, 2)
+    }
   } else if (laptop) {
     // a laptop under the arm
     px(K, x + 9, y + 14, 9, 5)
     px('#9aa4b0', x + 10, y + 15, 7, 3)
     px('#c8ced6', x + 10, y + 15, 7, 1)
   }
+}
+
+/**
+ * The fridge with its door open, over the cached room and under the person at it: the cold light
+ * inside the lower door, its shelves, the door swung out on the right and a little mist.
+ * `t` is the frame of the step (the door is shut on the first and the last).
+ */
+export function drawFridgeDoor(px: Px, t: number, f: number): void {
+  if (t < 1 || t > 8) return
+  px('#cfe9f2', 66, 66, 13, 10)
+  px('#9fc3d0', 66, 70, 13, 1)
+  px('#e8f6fa', 66, 66, 13, 1)
+  px(K, 80, 65, 4, 11)
+  px('#c8ced6', 81, 66, 2, 9)
+  px('rgba(234,237,240,0.55)', 67 + ((f + t) % 3) * 3, 63 - (f % 2), 3, 2)
 }
 
 const BUBBLE_BG: Partial<Record<Pose, string>> = {
@@ -585,6 +705,15 @@ export class OfficeScene {
     let selected: SceneAgent | undefined
     for (const a of seated) if (a.agentId === model.selectedId) selected = a
 
+    // The fridge's door opens for whoever stands at it on that step of their break.
+    const fridgeBusy =
+      model.seated.filter((a) => a.state === 'break').length > 1 ||
+      [...away.values()].some((at) => !at.walking && breakSlotOf(at.x) === 1)
+    if (fridgeBusy && !model.still) {
+      const step = breakMoment(f, 1)
+      if (step.kind === 'open') drawFridgeDoor(px, step.t, f)
+    }
+
     // Back row, then whoever is walking the aisle, then the front row.
     for (let i = 0; i < 3; i++) this.station(model, i, f, away)
     for (let i = 0; i < seated.length; i++) {
@@ -604,13 +733,26 @@ export class OfficeScene {
     // The residents stand and wander between the spots; one whose agent just left walks back.
     for (const r of model.residents) {
       const at = this.residentPoint(model, r, f)
-      drawStanding(px, at.x, at.y, residentLook(r.agentId), f, at.walking, false, false)
+      const act =
+        model.still || at.walking ? undefined : standMoment(f, seedOf(r.agentId) + r.index * 53)
+      drawStanding(px, at.x, at.y, residentLook(r.agentId), f, at.walking, false, false, act)
     }
     // A finished agent on the way to, or at, the coffee machine.
     for (const [id, at] of away) {
       const a = seated.find((x) => x.agentId === id)!
       const standing = !at.walking
-      drawStanding(px, at.x, at.y, lookFor(a.agentId, a.provider), f, at.walking, standing, false)
+      const act = model.still || !standing ? undefined : breakMoment(f, breakSlotOf(at.x))
+      drawStanding(
+        px,
+        at.x,
+        at.y,
+        lookFor(a.agentId, a.provider),
+        f,
+        at.walking,
+        standing,
+        false,
+        act
+      )
       if (standing) drawBubble(px, at.x, 62, 'done', f)
     }
     for (let i = 3; i < 6; i++) this.station(model, i, f, away)
@@ -619,9 +761,11 @@ export class OfficeScene {
     let slot = 0
     for (const a of seated) {
       if (a.state !== 'break') continue
-      const x = coffeeX(slot++)
+      const here = slot++
+      const x = coffeeX(here)
       if (x === undefined) continue
-      drawStanding(px, x, BREAK_FEET, lookFor(a.agentId, a.provider), f, false, true)
+      const act = model.still ? undefined : breakMoment(f, here)
+      drawStanding(px, x, BREAK_FEET, lookFor(a.agentId, a.provider), f, false, true, true, act)
       drawBubble(px, x, 62, 'break', f)
     }
 
@@ -819,11 +963,13 @@ export class OfficeScene {
     const look = sits ? lookFor(sits.agentId, sits.provider) : undefined
     const calls =
       a && a.state !== 'arriving' && !walking ? Math.max(0, Math.floor(a.subagents ?? 0)) : 0
+    const moment = sits && !model.still ? deskMoment(f, seedOf(sits.agentId) + i * 37) : undefined
     const beat: Beat | undefined = sits
       ? {
           since: this.sinceDone(sits, f),
           seed: seedOf(sits.agentId),
-          ...(calls > 0 ? { headset: true } : {})
+          ...(calls > 0 ? { headset: true } : {}),
+          ...(moment ? { moment, peek: i % 3 === 0 ? (1 as const) : (-1 as const) } : {})
         }
       : undefined
     if (sits && look) drawSeated(px, cx, top, look, sits.state, f, beat)
@@ -876,7 +1022,7 @@ export class OfficeScene {
       drawFrontLayer(px, shown)
     }
     drawSteam(px, f)
-    drawAmbience(px, f)
+    drawAmbience(px, f, model.still)
     const { slide } = this
     if (slide) drawSlidingNote(px, slide.from, slide.to, (f - slide.start + 1) / SLIDE_FRAMES)
     if (this.cueAt !== undefined) drawFinishCue(px, model.still ? 0 : f - this.cueAt)

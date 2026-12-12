@@ -71,6 +71,10 @@ const blink = (rows: readonly string[]): string[] => rows.map((r) => r.replace(/
 const glance = (rows: readonly string[]): string[] =>
   rows.map((r) => (r.includes('e') ? '..kSSSeSSSSesk..' : r))
 
+/** The eyes one pixel to the left: a look at the desk next door. */
+const glanceLeft = (rows: readonly string[]): string[] =>
+  rows.map((r) => (r.includes('e') ? '..kSeSSSSeSSsk..' : r))
+
 /** A frown: the mouth stays, its corners drop one row. */
 const frown = (rows: readonly string[]): string[] =>
   rows.map((r) => (r === '...kssSSSSssk...' ? '...kssmSSmssk...' : r))
@@ -79,6 +83,7 @@ export const SPRITES = {
   seat: [...HEAD, ...SEAT],
   seatBlink: [...blink(HEAD), ...SEAT],
   seatGlance: [...glance(HEAD), ...SEAT],
+  seatGlanceLeft: [...glanceLeft(HEAD), ...SEAT],
   seatFrown: [...frown(HEAD), ...SEAT],
   seatFrownBlink: [...frown(blink(HEAD)), ...SEAT],
   stand: LEGS.map((l) => [...HEAD, ...STAND, ...l]),
