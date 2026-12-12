@@ -13,7 +13,7 @@ const SKINS = ['#f1c27d', '#c68642', '#8d5524', '#e0ac69', '#ffdbac', '#a8714a']
 const HAIRS = ['#3b2a20', '#141414', '#2a1a10', '#8a5a2b', '#c9a24a', '#5a3a6b'] as const
 const SHIRTS = { claude: '#e0a458', codex: '#5f8df7' } as const
 
-function hash(text: string): number {
+export function hash(text: string): number {
   let h = 2166136261
   for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619)
   return h >>> 0
@@ -80,12 +80,17 @@ export function bubbleArea(index: number): Area {
  * Where a person on a break stands (the sprite's centre x): the coffee machine, then the fridge.
  * A third leaves just the jacket on their chair. The feet are at `BREAK_FEET`.
  */
-const BREAK_SLOTS = [32, 72] as const
+export const BREAK_SLOTS = [32, 72] as const
 export const BREAK_FEET = 101
 
 /** The standing x of the Nth person on a break, or undefined when both spots are taken. */
 export function coffeeX(n: number): number | undefined {
   return BREAK_SLOTS[n]
+}
+
+/** Which break spot (0 the coffee machine, 1 the fridge) a person standing at `x` is at, or -1. */
+export function breakSlotOf(x: number): number {
+  return BREAK_SLOTS.findIndex((s) => s === x)
 }
 
 /** The clickable area for the person standing at `x` on a break. */
@@ -96,22 +101,35 @@ export function coffeeArea(x: number): Area {
 /** The walk repeats every 12 seconds. */
 export const WALK_LOOP_SECONDS = 12
 
+/** The door's foot: where a person clocking in appears. */
+const DOOR: Point = [367, 66]
+
 /**
- * Where a person clocking in is `t` seconds into the 12 s loop: waits at the door, walks down
- * the right edge to their desk's row, then left to the chair, and stands there until the loop
- * restarts. (x, y) is the middle of the feet.
+ * A clocking-in walk: out of the door, down the right edge to the lane of the desk's row, along
+ * that lane to the desk's column, then the few pixels to the chair point. The lanes keep to the
+ * free floor (`LANE_BACK` above the back row's chairs, `LANE_FRONT` between the two rows).
+ */
+export function walkerPath(desk: number): Path {
+  const to = chairPoint(desk)
+  const lane = desk < 3 ? LANE_BACK : LANE_FRONT
+  return [DOOR, [DOOR[0], lane], [to[0], lane], to]
+}
+
+/**
+ * Where a person clocking in is `t` seconds into the 12 s loop: waits at the door, walks the
+ * `walkerPath` to their chair, and stands there until the loop restarts. (x, y) is the middle of
+ * the feet.
  */
 export function walkerAt(desk: number, t: number): { x: number; y: number; walking: boolean } {
-  const [dx, top] = deskOrigin(desk)
-  const tx = dx + 34
-  const ty = top - 22
+  const path = walkerPath(desk)
   const p = (((t % WALK_LOOP_SECONDS) + WALK_LOOP_SECONDS) % WALK_LOOP_SECONDS) / WALK_LOOP_SECONDS
-  const doorX = 367
-  const doorY = 66
-  if (p < 0.08) return { x: doorX, y: doorY, walking: false }
-  if (p < 0.55) return { x: doorX, y: doorY + ((p - 0.08) / 0.47) * (ty - doorY), walking: true }
-  if (p < 0.85) return { x: doorX - ((p - 0.55) / 0.3) * (doorX - tx), y: ty, walking: true }
-  return { x: tx, y: ty, walking: false }
+  if (p < 0.08) return { x: DOOR[0], y: DOOR[1], walking: false }
+  if (p >= 0.85) {
+    const end = path[path.length - 1]!
+    return { x: end[0], y: end[1], walking: false }
+  }
+  const at = alongPixels(path, ((p - 0.08) / 0.77) * pathLength(path))
+  return { x: at.x, y: at.y, walking: true }
 }
 
 // ——— residents: people with no task who stay around the office ———
@@ -158,6 +176,11 @@ export const RESIDENT_SPOTS: readonly Point[] = [
 
 /** The aisle on the left of the desks that every walk to or from a desk uses. */
 const AISLE_X = 134
+/** The lane above the back row's chairs, and the one between the back desks and the front chairs. */
+const LANE_BACK = 76
+const LANE_FRONT = 135
+/** The hub of the left half: the lane in front of the kitchenette meets the aisle here. */
+const HUB: Point = [AISLE_X, 101]
 
 /** Pixels a person walks per sprite frame (6 fps): 36 px/s. */
 export const WALK_SPEED = 6
@@ -165,7 +188,8 @@ export const WALK_SPEED = 6
 /** A walk: its corners, from the start to the end. */
 export type Path = readonly Point[]
 
-function length(path: Path): number {
+/** Length of a walk's axis-aligned legs, in pixels. */
+export function pathLength(path: Path): number {
   let total = 0
   for (let i = 1; i < path.length; i++) {
     total += Math.abs(path[i]![0] - path[i - 1]![0]) + Math.abs(path[i]![1] - path[i - 1]![1])
@@ -175,15 +199,15 @@ function length(path: Path): number {
 
 /** Frames a walk takes. */
 export function pathFrames(path: Path): number {
-  return Math.ceil(length(path) / WALK_SPEED)
+  return Math.ceil(pathLength(path) / WALK_SPEED)
 }
 
-/** Where someone is `frame` frames into a walk, and whether they are still moving. */
-export function along(
+/** Where someone is `pixels` along a walk, and whether they are still moving. */
+export function alongPixels(
   path: Path,
-  frame: number
+  pixels: number
 ): { x: number; y: number; walking: boolean; dir: 1 | -1 } {
-  let left = Math.max(0, frame) * WALK_SPEED
+  let left = Math.max(0, pixels)
   for (let i = 1; i < path.length; i++) {
     const [ax, ay] = path[i - 1]!
     const [bx, by] = path[i]!
@@ -198,16 +222,154 @@ export function along(
   return { x: end[0], y: end[1], walking: false, dir: 1 }
 }
 
+/** Where someone is `frame` frames into a walk, and whether they are still moving. */
+export function along(
+  path: Path,
+  frame: number
+): { x: number; y: number; walking: boolean; dir: 1 | -1 } {
+  return alongPixels(path, Math.max(0, frame) * WALK_SPEED)
+}
+
 /** Where a person sits down: the same stand-up point the clocking-in walk ends at. */
 export function chairPoint(desk: number): Point {
   const [dx, top] = deskOrigin(desk)
   return [dx + 34, top - 22]
 }
 
-/** From a spot to a desk's chair: along the floor to the aisle, up or down it, then to the chair. */
+// ——— solid furniture ———
+
+/** A piece of furniture people and the pet cannot walk through. */
+export interface Solid extends Area {
+  name: string
+}
+
+/**
+ * The one list of solid rectangles, as drawn (outline included): what each piece covers from the
+ * wall or its top down to the floor. Wall furniture is solid from where it hangs to its base, so a
+ * person never stands inside the kitchenette or the fridge. Every route in this file keeps the
+ * feet (`feetBox`) out of all of them (`walkClear.test.ts` samples every frame of every route).
+ * A person standing in front of a piece is drawn over it, as the design has it, so only the feet
+ * decide whether they are in the way.
+ */
+export const SOLIDS: readonly Solid[] = [
+  { name: 'kitchenette', x: 1, y: 47, w: 60, h: 41 },
+  { name: 'coffee machine', x: 7, y: 47, w: 18, h: 20 },
+  { name: 'fridge', x: 63, y: 49, w: 20, h: 39 },
+  { name: 'water cooler', x: 104, y: 47, w: 16, h: 41 },
+  { name: 'café table', x: 47, y: 130, w: 26, h: 31 },
+  { name: 'stool left', x: 28, y: 141, w: 12, h: 17 },
+  { name: 'stool right', x: 80, y: 141, w: 12, h: 17 },
+  { name: 'sofa', x: 9, y: 189, w: 86, h: 18 },
+  { name: 'tall plant', x: 112, y: 143, w: 20, h: 48 },
+  { name: 'whiteboard', x: 183, y: 4, w: 114, h: 48 },
+  { name: 'door', x: 355, y: 13, w: 24, h: 44 },
+  // every desk with its monitor, and the chair behind it
+  ...DESKS.flatMap(([dx, top], i): Solid[] => [
+    { name: `desk ${i}`, x: dx - 2, y: top - 20, w: 60, h: 46 },
+    { name: `chair ${i}`, x: dx + 6, y: top - 23, w: 20, h: 23 }
+  ])
+]
+
+/** True when two rectangles share at least one pixel. */
+export function overlaps(a: Area, b: Area): boolean {
+  return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+}
+
+/** What a person's feet cover on the floor at (x, y): 6 wide, 3 high. */
+export function feetBox(x: number, y: number): Area {
+  return { x: x - 3, y: y - 2, w: 6, h: 3 }
+}
+
+/** The first solid piece a rectangle runs into, if any. */
+export function solidAt(area: Area): Solid | undefined {
+  return SOLIDS.find((s) => overlaps(area, s))
+}
+
+// ——— routes ———
+
+/**
+ * Every fixed place's walk to the hub. Together they are one tree of lanes over the free floor:
+ * the lane in front of the kitchenette (y 101), a corridor down the left of the café (x 20), one
+ * on the right of the rug (x 103, to the sofa and the café), and the aisle with the two desk lanes.
+ * A route between two places joins their walks at the first point they share.
+ */
+const STEMS: readonly Path[] = [
+  // along the kitchenette lane: the break spots and the first resident spots
+  ...[14, 32, 72, 92, 112].map((x): Path => [[x, 101], HUB]),
+  [[96, 72], [96, 101], HUB],
+  [[20, 162], [20, 101], HUB],
+  [[34, 212], [103, 212], [103, 101], HUB],
+  [[70, 212], [103, 212], [103, 101], HUB],
+  [[92, 168], [103, 168], [103, 101], HUB],
+  [[250, 72], [250, LANE_BACK], [AISLE_X, LANE_BACK], HUB],
+  ...DESKS.map((_, desk): Path => {
+    const to = chairPoint(desk)
+    const lane = desk < 3 ? LANE_BACK : LANE_FRONT
+    return [to, [to[0], lane], [AISLE_X, lane], HUB]
+  })
+]
+
+const same = (a: Point, b: Point): boolean =>
+  Math.abs(a[0] - b[0]) < 1e-6 && Math.abs(a[1] - b[1]) < 1e-6
+
+function onLeg(p: Point, a: Point, b: Point): boolean {
+  const e = 1e-6
+  return (
+    p[0] >= Math.min(a[0], b[0]) - e &&
+    p[0] <= Math.max(a[0], b[0]) + e &&
+    p[1] >= Math.min(a[1], b[1]) - e &&
+    p[1] <= Math.max(a[1], b[1]) + e &&
+    (Math.abs(a[0] - b[0]) < e ? Math.abs(p[0] - a[0]) < e : Math.abs(p[1] - a[1]) < e)
+  )
+}
+
+/** A point's walk to the hub: a fixed place's own, or from part-way along someone else's. */
+function stemOf(p: Point): Path {
+  for (const stem of STEMS) {
+    for (let i = 0; i < stem.length; i++) {
+      if (same(p, stem[i]!)) return [p, ...stem.slice(i + 1)]
+      const next = stem[i + 1]
+      if (next && onLeg(p, stem[i]!, next)) return [p, ...stem.slice(i + 1)]
+    }
+  }
+  // not on the lanes (nobody should be): down to the kitchenette lane, then to the hub
+  return [p, [p[0], 101], HUB]
+}
+
+/** Drops repeated points, and the turning point of a leg that goes out and straight back. */
+function trim(points: Point[]): Path {
+  let out = points.filter((p, i) => i === 0 || !same(p, points[i - 1]!))
+  for (let again = true; again;) {
+    again = false
+    for (let i = 1; i < out.length - 1; i++) {
+      const [a, b, c] = [out[i - 1]!, out[i]!, out[i + 1]!]
+      const straight = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]) === 0
+      const back = (b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1]) < 0
+      if (straight && back) {
+        out = [...out.slice(0, i), ...out.slice(i + 1)]
+        out = out.filter((p, k) => k === 0 || !same(p, out[k - 1]!))
+        again = true
+        break
+      }
+    }
+  }
+  return out
+}
+
+/** The walk from one place to another over the lanes, a few corners long. */
+export function route(from: Point, to: Point): Path {
+  const a = stemOf(from)
+  const b = stemOf(to)
+  for (let i = 0; i < a.length; i++) {
+    const j = b.findIndex((p) => same(p, a[i]!))
+    if (j >= 0) return trim([...a.slice(0, i + 1), ...b.slice(0, j).reverse()])
+  }
+  return trim([...a, ...[...b].reverse()])
+}
+
+/** From a spot to a desk's chair, over the lanes: round the furniture, never across it. */
 export function pathToDesk(from: Point, desk: number): Path {
-  const to = chairPoint(desk)
-  return [from, [AISLE_X, from[1]], [AISLE_X, to[1]], to]
+  return route(from, chairPoint(desk))
 }
 
 /** From a desk's chair back to a spot: `pathToDesk` the other way. */
@@ -215,13 +377,13 @@ export function pathFromDesk(desk: number, to: Point): Path {
   return [...pathToDesk(to, desk)].reverse()
 }
 
-/** One walk between two spots: along the row, then up or down. */
+/** One walk between two spots. */
 function pathBetween(a: Point, b: Point): Path {
-  return [a, [b[0], a[1]], b]
+  return route(a, b)
 }
 
 /** Frames a resident stays at a spot, walk included. */
-export const RESIDENT_PERIOD = 90
+export const RESIDENT_PERIOD = 120
 
 /**
  * The spot resident `index` is at in round `round`. Every resident takes a different spot in the

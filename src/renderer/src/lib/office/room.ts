@@ -1,5 +1,6 @@
 import { TASK_STATUSES, type TaskStatus } from '@core/types.js'
 import { drawGlyphs, overflowText } from './digits.js'
+import { drawCat } from './cat.js'
 import { K, shade, type Px } from './sprites.js'
 
 /**
@@ -296,13 +297,13 @@ export function drawFront(px: Px, board: Board, overflow: number): void {
   px(K, 79, 68, 1, 8)
   px('#f9f871', 67, 53, 7, 6)
   px('#c9c84f', 68, 55, 5, 1)
-  // water cooler: a bottle on a cabinet, by the break area
-  box(px, 105, 72, 14, 20, '#c8ced6', '#e6eaef', '#9aa4b0')
-  px('#5f8df7', 109, 78, 2, 2)
-  px('#e06c75', 113, 78, 2, 2)
-  px(K, 108, 83, 8, 2)
-  box(px, 107, 54, 10, 18, '#7fb7c9', '#bfe3ee', '#4f8aa0')
-  px(K, 106, 52, 12, 3)
+  // water cooler: a bottle on a cabinet, by the break area; its base is on the fridge's floor line
+  box(px, 105, 67, 14, 20, '#c8ced6', '#e6eaef', '#9aa4b0')
+  px('#5f8df7', 109, 73, 2, 2)
+  px('#e06c75', 113, 73, 2, 2)
+  px(K, 108, 78, 8, 2)
+  box(px, 107, 49, 10, 18, '#7fb7c9', '#bfe3ee', '#4f8aa0')
+  px(K, 106, 47, 12, 3)
   // menu board on the wall
   box(px, 83, 10, 17, 16, '#14293f', null, '#0f2033')
   px('#eaedf0', 85, 13, 10, 1)
@@ -373,39 +374,17 @@ export function drawSteam(px: Px, f: number): void {
 
 /**
  * Ambience, drawn over the cached room on the 6 fps clock (so no timer): the tall plant's top leaf
- * rustles, and a small cat sleeps on the rug's corner, breathing, its tail flicking and now and
- * then a "z" rising. `f = 0` (reduced motion) is the still frame.
+ * rustles, and the cat (`drawCat`) sleeps, wakes, wanders and grooms. `still` (reduced motion)
+ * is the still frame: the leaf at rest and the cat asleep, as in the first frame.
  */
-export function drawAmbience(px: Px, f: number): void {
+export function drawAmbience(px: Px, f: number, still = false): void {
+  const t = still ? 0 : f
   // plant: the top leaf nudges a pixel to the side every few frames
-  const sway = f % 12 < 6 ? 0 : 1
+  const sway = t % 12 < 6 ? 0 : 1
   px(K, 116 + sway, 143, 10, 2)
   px('#3f8f5a', 117 + sway, 144, 7, 1)
   px('#6cc07f', 118 + sway, 144, 3, 1)
-  // cat curled on the rug, bottom right
-  const breath = f % 8 < 4 ? 0 : 1
-  const x = 44
-  const y = 166
-  px(K, x - 1, y - 1 - breath, 15, 9 + breath)
-  px('#e0a458', x, y - breath, 13, 7 + breath)
-  px('#f0c27a', x + 1, y - breath, 11, 1)
-  px('#a8743a', x + 3, y + 2, 2, 4)
-  px('#a8743a', x + 7, y + 2, 2, 4)
-  // head with ears and shut eyes
-  px(K, x + 9, y - 3 - breath, 6, 5)
-  px('#e0a458', x + 10, y - 2 - breath, 4, 3)
-  px(K, x + 10, y - 4 - breath, 1, 1)
-  px(K, x + 13, y - 4 - breath, 1, 1)
-  px(K, x + 11, y - 1 - breath, 1, 1)
-  px(K, x + 13, y - 1 - breath, 1, 1)
-  // tail: flicks up every few seconds
-  const flick = f % 18 < 3
-  px(K, x - 3, y + (flick ? 1 : 4), 3, 2)
-  px('#a8743a', x - 2, y + (flick ? 2 : 5), 2, 1)
-  if (f % 24 >= 12) {
-    const rise = Math.floor((f % 24) / 4) - 3
-    px('#eaedf0', x + 12 + rise, y - 8 - rise, 2, 1)
-  }
+  drawCat(px, t, still)
 }
 
 /** Frames a finish cue and a board slide last. */

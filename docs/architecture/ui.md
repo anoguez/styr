@@ -812,8 +812,13 @@ nothing and shows no number that is not in the task files or the agent statuses.
   - Daylight: the sun or moon crosses the window with the real local hour (`skyProgress`, in
     twelfths, so the cached room redraws a dozen times a day). It is read whenever the cast is
     derived (events, the view opening, the window shown), never on an interval.
-  - Ambience (`drawAmbience`): a cat sleeps on the rug and the tall plant's leaf rustles. Frame 0 is
-    the still pose. Keep both off `RESIDENT_SPOTS` and the desk, bubble and coffee areas (tested).
+  - Ambience (`drawAmbience`): the tall plant's leaf rustles and the cat (`cat.ts`) lives its day.
+    `catAt(frame)` is a pure state machine on the 6 fps clock: a round of `CAT_CYCLE` frames goes
+    sleep, wake, stretch, walk, sit, groom, (walk, sit,) walk home, nap, with the stops and the nap's
+    length from a hash of the round. It stays in `CAT_ZONE`, a patch of the rug that no person's
+    walk, spot or clickable area touches, so it never blocks anyone (`walkClear.test.ts` proves it
+    over every route); its sits are its pauses. It is drawn facing its way with a 2-frame walk.
+    Under reduced motion it is the sleeping frame (frame 0), as before.
   - Finish cue (`experimental.officeFinishCue`, off, Settings under Office): a silent bell on the
     wall for `CUE_FRAMES` when an agent newly reaches Done (never for one already Done on first
     sight). Under reduced motion it is one static bell, kept while that agent stays Done. No sound,
@@ -824,6 +829,25 @@ nothing and shows no number that is not in the task files or the agent statuses.
 - **CRT scanlines** are a CSS overlay (`.of-scanlines`, `pointer-events: none`, one dark line per
   scene pixel from `--of-scale`), not part of the canvas; it is dropped under
   `prefers-reduced-motion`, `prefers-contrast: more` and forced colours.
+- **Furniture is solid** (`layout.ts` `SOLIDS`, one list: kitchenette, coffee machine, fridge, water
+  cooler, café table and stools, sofa, tall plant, whiteboard, door, every desk and chair). Every
+  route runs over a small tree of lanes (`STEMS`: the kitchenette lane y 101, the aisle x 134, the
+  lane above the back row y 76, the lane between the rows y 135, and corridors down the left and
+  right of the rug), joined by `route(from, to)` at the first shared point, so a walk is a few
+  corners and never crosses a piece (`pathToDesk`, `pathFromDesk`, `walkerPath` and the residents'
+  wander all use it). `feetBox` is what a person's feet cover; `walkClear.test.ts` samples every
+  frame of every route against `SOLIDS`. A person standing in front of a piece is drawn over it as
+  designed, so only the feet count. A new piece of furniture goes in `SOLIDS` (and the test fails
+  until every route is clear of it). The water cooler's base is on the fridge's floor line (y 87).
+- **Idle moments** (`idle.ts`, pure, from the frame and a per-person seed). A worker who is
+  working or idle stretches, sips from a mug, scratches their head or looks at the next desk
+  (`deskMoment`: a round of 10 to 20 s per person, at most one moment in it, kind and start from a
+  hash, so desks never move in step); waiting, blocked, done and watching keep their own cue and
+  never get one. A person on a break loops through `BREAK_LOOPS` (hold, look round, sip, lean on
+  the machine or fridge, and for the one at the fridge the door opening, `drawFridgeDoor`); the two
+  loops differ in every step, so two people never do the same on one frame. A resident holding a
+  spot looks round, stretches or checks a phone (`standMoment`). Reduced motion passes none of
+  them (`SceneModel.still`), so the poses are the still ones.
 - **The window stays clear.** No one is drawn over the wall window (`WINDOW_FRAME` in `layout.ts`):
   not the person on a clock-in, done or resident walk, nor the selection marker over them, which
   `markerClear` drops below the sill when a walk along the row under the window would carry it
