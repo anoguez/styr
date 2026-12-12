@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.58.0](https://github.com/anoguez/styr/compare/v0.57.0...v0.58.0) (2026-12-12)
+
+
+### Features
+
+* **chat:** fold a finished turn into one Worked row ([#348](https://github.com/anoguez/styr/issues/348)) ([916dc56](https://github.com/anoguez/styr/commit/916dc56d88e6eb0c0253b952d048b605eb3d1d57))
+* **chat:** show running subagents in the chat strip ([#352](https://github.com/anoguez/styr/issues/352)) ([797d4e7](https://github.com/anoguez/styr/commit/797d4e7fbaa0aac9d5cbb2658252502d77d6ca14))
+* **office:** solid furniture, a wandering cat and livelier people ([#355](https://github.com/anoguez/styr/issues/355)) ([dfcddc5](https://github.com/anoguez/styr/commit/dfcddc567618b1504579054d7c930b3cc8cb7d5c))
+* **office:** subagents join a call on the agent's monitor ([#354](https://github.com/anoguez/styr/issues/354)) ([c38a6b8](https://github.com/anoguez/styr/commit/c38a6b84b81959568a8f62bcd15b3c8a57e01aca))
+
 ## [0.57.0](https://github.com/anoguez/styr/compare/v0.56.0...v0.57.0) (2026-12-09)
 
 
